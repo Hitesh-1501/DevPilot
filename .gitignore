@@ -1,0 +1,28 @@
+# Environment
+.env
+
+# VS Code
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Python
+__pycache__/
+
+# Node
+node_modules/
+
+# Build
+dist/
+
+# Coverage
+coverage/
+
+# Temporary
+*.tmp
+*.temp

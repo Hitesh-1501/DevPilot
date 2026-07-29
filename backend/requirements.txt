@@ -1,0 +1,63 @@
+# Core Framework
+fastapi==0.140.13
+uvicorn==0.52.0
+pydantic==2.13.4
+pydantic-settings==2.0.3
+
+# Database
+sqlalchemy==2.0.51
+alembic==1.18.5
+psycopg==3.3.4
+psycopg-binary==3.3.4
+asyncpg==0.30.0
+
+# Authentication & Security
+fastapi-jwt-auth==0.5.0
+PyJWT==2.13.0
+passlib==1.7.4
+python-multipart==0.0.6
+bcrypt==5.0.0
+
+# API Client
+httpx==0.28.1
+aiohttp==3.10.10
+requests==2.32.3
+
+# AI/LLM Stack
+openai==1.56.2
+langchain==0.3.13
+langgraph==0.1.30
+langchain-openai==0.2.9
+langchain-core==0.3.23
+
+# GitHub Integration
+PyGithub==2.4.0
+python-github-api==0.8.0
+
+# Async & Background Jobs
+celery==5.4.0
+redis==5.2.1
+aioredis==2.0.1
+rq==1.18.1
+
+# Data Validation & Serialization
+marshmallow==3.23.1
+python-dotenv==1.2.2
+
+# Utilities
+python-jose==3.3.0
+email-validator==2.2.1
+python-slugify==8.0.4
+pytz==2024.2
+
+# Development & Testing
+pytest==8.3.5
+pytest-asyncio==0.25.2
+pytest-cov==6.0.0
+black==24.10.0
+flake8==7.1.1
+isort==5.13.2
+mypy==1.14.1
+
+# Logging & Monitoring
+python-json-logger==3.2.1

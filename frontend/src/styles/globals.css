@@ -1,0 +1,17 @@
+/* Tailwind CSS */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global styles */
+body {
+  @apply bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-50 transition-colors;
+}
+
+a {
+  @apply text-blue-600 hover:underline;
+}
+
+button {
+  @apply transition-colors duration-200;
+}
