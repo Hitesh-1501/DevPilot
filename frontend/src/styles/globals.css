@@ -1,17 +1,28 @@
-/* Tailwind CSS */
+@import "./theme.css";
+@import "./dark.css";
+@import "./typography.css";
+@import "./animations.css";
+@import "./components.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Global styles */
-body {
-  @apply bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-50 transition-colors;
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
 }
 
-a {
-  @apply text-blue-600 hover:underline;
+html,
+body,
+#root{
+    width:100%;
+    height:100%;
 }
 
-button {
-  @apply transition-colors duration-200;
+body{
+    background:var(--background);
+    color:var(--text-primary);
+    font-family:Inter,sans-serif;
 }

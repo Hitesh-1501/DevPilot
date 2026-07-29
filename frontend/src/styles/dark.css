@@ -1,0 +1,120 @@
+:root{
+
+/* ==========================
+   BACKGROUND
+========================== */
+
+--background:#0D1117;
+--background-secondary:#161B22;
+--surface:#1C2128;
+--surface-elevated:#21262D;
+--sidebar:#010409;
+--hover:#262C36;
+--selected:#1F2937;
+--overlay:rgba(0,0,0,.70);
+
+/* ==========================
+   TEXT
+========================== */
+
+--text-primary:#F0F6FC;
+--text-secondary:#C9D1D9;
+--text-muted:#8B949E;
+--text-disabled:#6E7681;
+--text-placeholder:#7D8590;
+--text-link:#58A6FF;
+
+/* ==========================
+   BRAND
+========================== */
+
+--primary:#4F46E5;
+--primary-hover:#6366F1;
+--primary-active:#4338CA;
+
+--secondary:#8B5CF6;
+
+--accent:#06B6D4;
+--accent-hover:#0891B2;
+
+/* ==========================
+   STATUS
+========================== */
+
+--success:#22C55E;
+--warning:#F59E0B;
+--error:#EF4444;
+--info:#3B82F6;
+
+--success-bg:#16351F;
+--warning-bg:#3B2F00;
+--error-bg:#3D1117;
+--info-bg:#0C2D6B;
+
+--success-border:#2EA043;
+--warning-border:#D29922;
+--error-border:#F85149;
+--info-border:#388BFD;
+
+/* ==========================
+   BORDER
+========================== */
+
+--border:#30363D;
+--border-hover:#484F58;
+--border-focus:#4F46E5;
+
+/* ==========================
+   AGENTS
+========================== */
+
+--agent-coordinator:#4F46E5;
+--agent-issue:#F59E0B;
+--agent-repository:#0EA5E9;
+--agent-coding:#10B981;
+--agent-testing:#06B6D4;
+--agent-review:#8B5CF6;
+--agent-documentation:#EC4899;
+
+/* ==========================
+   REPOSITORY
+========================== */
+
+--repo-connected:#22C55E;
+--repo-public:#3B82F6;
+--repo-private:#8B5CF6;
+--repo-archived:#94A3B8;
+--repo-pending:#F59E0B;
+--repo-failed:#EF4444;
+
+/* ==========================
+   CHARTS
+========================== */
+
+--chart-primary:#4F46E5;
+--chart-success:#22C55E;
+--chart-warning:#F59E0B;
+--chart-error:#EF4444;
+--chart-info:#06B6D4;
+--chart-purple:#8B5CF6;
+
+/* ==========================
+   GRADIENTS
+========================== */
+
+--gradient-primary:
+linear-gradient(135deg,#4F46E5,#06B6D4);
+
+--gradient-ai:
+linear-gradient(135deg,#06B6D4,#3B82F6);
+
+--gradient-purple:
+linear-gradient(135deg,#7C3AED,#4F46E5);
+
+--gradient-success:
+linear-gradient(135deg,#22C55E,#16A34A);
+
+--gradient-error:
+linear-gradient(135deg,#EF4444,#DC2626);
+
+}
