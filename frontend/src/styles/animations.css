@@ -1,0 +1,86 @@
+/* ===============================
+   TRANSITIONS
+================================ */
+
+.fade {
+  transition: all 250ms ease;
+}
+
+.fast {
+  transition: all 150ms ease;
+}
+
+.slow {
+  transition: all 350ms ease;
+}
+
+/* ===============================
+   KEYFRAMES
+================================ */
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pulseGlow {
+  0% {
+    box-shadow: 0 0 0 rgba(79,70,229,0.3);
+  }
+
+  50% {
+    box-shadow: 0 0 25px rgba(79,70,229,0.7);
+  }
+
+  100% {
+    box-shadow: 0 0 0 rgba(79,70,229,0.3);
+  }
+}
+
+/* ===============================
+   UTILITY CLASSES
+================================ */
+
+.fade-in {
+  animation: fadeIn .3s ease;
+}
+
+.slide-up {
+  animation: slideUp .35s ease;
+}
+
+.scale-in {
+  animation: scaleIn .25s ease;
+}
+
+.ai-glow {
+  animation: pulseGlow 2s infinite;
+}

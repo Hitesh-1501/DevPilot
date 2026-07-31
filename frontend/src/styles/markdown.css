@@ -1,0 +1,96 @@
+/* ==========================================
+   MARKDOWN
+========================================== */
+
+.markdown {
+  color: var(--text-primary);
+  line-height: 1.8;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  color: var(--text-primary);
+  margin-top: 1.5rem;
+  margin-bottom: .75rem;
+  font-weight: 700;
+}
+
+.markdown p {
+  margin-bottom: 1rem;
+  color: var(--text-secondary);
+}
+
+.markdown a {
+  color: var(--text-link);
+  text-decoration: none;
+}
+
+.markdown a:hover {
+  text-decoration: underline;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.markdown li {
+  margin-bottom: .4rem;
+}
+
+.markdown blockquote {
+  border-left: 4px solid var(--primary);
+  padding-left: 1rem;
+  color: var(--text-muted);
+  margin: 1rem 0;
+}
+
+.markdown hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 2rem 0;
+}
+
+.markdown code {
+  background: var(--surface-elevated);
+  color: var(--accent);
+  padding: .2rem .4rem;
+  border-radius: var(--radius-sm);
+  font-family: "JetBrains Mono", monospace;
+}
+
+.markdown pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+  overflow-x: auto;
+}
+
+.markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border);
+  padding: .75rem;
+}
+
+.markdown th {
+  background: var(--surface);
+}
+
+.markdown img {
+  max-width: 100%;
+  border-radius: var(--radius-lg);
+}
