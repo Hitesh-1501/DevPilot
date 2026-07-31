@@ -3,26 +3,29 @@
 @import "./typography.css";
 @import "./animations.css";
 @import "./components.css";
+@import "./scrollbar.css";
+@import "./utilities.css";
+@import "./markdown.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
 html,
 body,
-#root{
-    width:100%;
-    height:100%;
+#root {
+  width: 100%;
+  height: 100%;
 }
 
-body{
-    background:var(--background);
-    color:var(--text-primary);
-    font-family:Inter,sans-serif;
+body {
+  background: var(--background);
+  color: var(--text-primary);
+  font-family: var(--font-family);
 }
