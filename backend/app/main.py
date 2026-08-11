@@ -17,9 +17,26 @@ settings = get_settings()
 setup_logging()
 
 
+tags_metadata = [
+    {
+        "name": "Root",
+        "description": "Basic API information.",
+    },
+    {
+        "name": "Health",
+        "description": "API availability and health checks.",
+    },
+]
+
+
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
+    description=(
+        "Backend REST API for DevPilot, "
+        "an AI-powered Engineering Execution Platform."
+    ),
+    openapi_tags=tags_metadata,
     debug=settings.debug,
     docs_url="/docs",
     redoc_url="/redoc",
@@ -69,15 +86,3 @@ async def root() -> dict[str, str]:
     return {
         "message": "Welcome to DevPilot API",
     }
-for route in app.routes:
-    print(
-        f"PATH={route.path} | "
-        f"METHODS={route.methods} | "
-        f"NAME={route.name} | "
-        f"IN_SCHEMA={getattr(route, 'include_in_schema', 'N/A')}"
-    )
-
-print("\n========== OPENAPI PATHS ==========")
-print(
-    list(app.openapi()["paths"].keys())
-)

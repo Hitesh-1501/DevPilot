@@ -1,6 +1,5 @@
 from fastapi import APIRouter
 
-from app.core.exceptions import AppException
 from app.schemas.health import HealthResponse
 
 
@@ -13,8 +12,13 @@ router = APIRouter(
 @router.get(
     "",
     response_model=HealthResponse,
+    status_code=200,
     summary="Check API health",
-    description="Returns the current health status of the DevPilot API.",
+    description=(
+        "Returns the current health status of the DevPilot API. "
+        "This endpoint verifies that the FastAPI application is running."
+    ),
+    response_description="Current API health status.",
 )
 async def health_check() -> HealthResponse:
     """Return the health status of the DevPilot API."""
@@ -23,4 +27,3 @@ async def health_check() -> HealthResponse:
         status="ok",
         service="DevPilot API",
     )
-
