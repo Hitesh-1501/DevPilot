@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.core.exceptions import AppException
 from app.schemas.health import HealthResponse
 
 
@@ -22,3 +23,4 @@ async def health_check() -> HealthResponse:
         status="ok",
         service="DevPilot API",
     )
+
