@@ -4,6 +4,7 @@ from app.api.dependencies import AuthServiceDependency, CurrentUser
 from app.schemas.user import UserResponse
 from app.schemas.auth import (
     AuthTokenResponse,
+    MessageResponse,
     RefreshTokenRequest,
 )
 
@@ -43,4 +44,21 @@ async def refresh_access_token(
 
     return await auth_service.refresh_access_token(
         request.refresh_token
+    )
+
+@router.post(
+    "/logout",
+    response_model=MessageResponse,
+    summary="Logout current session",
+)
+async def logout(
+    request: RefreshTokenRequest,
+    auth_service: AuthServiceDependency,
+) -> MessageResponse:
+    """Revoke the current authentication session."""
+
+    await auth_service.logout(request.refresh_token)
+
+    return MessageResponse(
+        message="Successfully logged out."
     )

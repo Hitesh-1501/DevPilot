@@ -74,3 +74,21 @@ class AuthService:
             token_type="bearer",
             expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         )
+
+    async def logout(
+        self,
+        refresh_token: str,
+    ) -> None:
+        """Revoke the session associated with a refresh token."""
+
+        if not refresh_token:
+            raise ValueError("Refresh token is required.")
+
+        session = await self.session_service.get_session_by_refresh_token(
+            refresh_token
+        )
+
+        if session is None:
+            raise ValueError("Invalid refresh token.")
+
+        await self.session_service.revoke_session(session)
