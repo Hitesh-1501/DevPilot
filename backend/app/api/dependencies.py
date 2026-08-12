@@ -11,6 +11,9 @@ from app.models.user import User
 from app.repositories.user_repository import UserRepository
 
 
+from app.services.auth_service import AuthService
+
+
 security_scheme = HTTPBearer(
     auto_error=False,
 )
@@ -55,8 +58,20 @@ async def get_current_user(
 
     return user
 
+def get_auth_service(
+    db: AsyncSession = Depends(get_db),
+) -> AuthService:
+    """Provide an authentication service instance."""
+
+    return AuthService(db)
+
 
 CurrentUser = Annotated[
     User,
     Depends(get_current_user),
+]
+
+AuthServiceDependency = Annotated[
+    AuthService,
+    Depends(get_auth_service),
 ]
