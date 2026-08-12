@@ -1,8 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from app.core.config import settings
 from app.api.router import api_router
-from app.config.settings import get_settings
 from app.core.exception_handlers import (
     app_exception_handler,
     unhandled_exception_handler,
@@ -12,7 +11,6 @@ from app.core.logging import setup_logging
 from app.middleware.request_logging import request_logging_middleware
 
 
-settings = get_settings()
 
 setup_logging()
 
@@ -30,14 +28,14 @@ tags_metadata = [
 
 
 app = FastAPI(
-    title=settings.app_name,
+    title=settings.APP_NAME,
     version="1.0.0",
     description=(
         "Backend REST API for DevPilot, "
         "an AI-powered Engineering Execution Platform."
     ),
     openapi_tags=tags_metadata,
-    debug=settings.debug,
+    debug=settings.DEBUG,
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -58,12 +56,15 @@ app.add_exception_handler(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
+    allow_origins=[
+        origin.strip()
+        for origin in settings.CORS_ORIGINS.split(",")
+        if origin.strip()
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 app.middleware("http")(request_logging_middleware)
 
@@ -71,7 +72,7 @@ app.middleware("http")(request_logging_middleware)
 
 app.include_router(
     api_router,
-    prefix=settings.api_v1_prefix,
+    prefix=settings.API_V1_PREFIX,
 )
 
 
