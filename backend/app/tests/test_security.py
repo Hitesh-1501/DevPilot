@@ -3,6 +3,10 @@ from app.core.security import (
     decode_access_token,
     get_user_id_from_token,
 )
+from app.core.security import (
+    create_refresh_token,
+    get_refresh_token_expiration,
+)
 
 
 def test_create_access_token() -> None:
@@ -32,3 +36,9 @@ def test_get_user_id_from_token() -> None:
     token = create_access_token(user_id)
 
     assert get_user_id_from_token(token) == user_id
+
+def test_create_refresh_token() -> None:
+    token = create_refresh_token()
+
+    assert isinstance(token, str)
+    assert len(token) > 50

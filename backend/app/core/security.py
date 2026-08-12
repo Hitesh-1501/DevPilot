@@ -3,6 +3,7 @@ from typing import Any
 
 import jwt
 
+import secrets
 from app.core.config import settings
 
 
@@ -55,3 +56,21 @@ def get_user_id_from_token(token: str) -> str:
         raise ValueError("Access token does not contain a valid user ID.")
 
     return user_id
+
+
+def create_refresh_token() -> str:
+    """
+    Create a cryptographically secure opaque refresh token.
+    """
+
+    return secrets.token_urlsafe(64)
+
+
+def get_refresh_token_expiration() -> datetime:
+    """
+    Return the expiration timestamp for a refresh token.
+    """
+
+    return datetime.now(timezone.utc) + timedelta(
+        days=settings.REFRESH_TOKEN_EXPIRE_DAYS
+    )
