@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from fastapi import HTTPException, status
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.schemas.auth import AuthTokenResponse
@@ -33,6 +33,44 @@ class AuthService:
         return AuthTokenResponse(
             access_token=access_token,
             refresh_token=session.refresh_token,
+            token_type="bearer",
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        )
+
+    async def refresh_access_token(
+        self,
+        refresh_token: str,
+    ) -> AuthTokenResponse:
+        
+        """Create a new access token using a valid refresh token."""
+
+        if not refresh_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token is required.",
+            )
+
+        session = await self.session_service.get_session_by_refresh_token(
+            refresh_token
+        )
+
+        if session is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid refresh token.",
+            )
+
+        if not self.session_service.is_session_valid(session):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token has expired.",
+            )
+
+        access_token = create_access_token(str(session.user_id))
+
+        return AuthTokenResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
             token_type="bearer",
             expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         )
