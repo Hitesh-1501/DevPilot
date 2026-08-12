@@ -1,5 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException, status
+from app.core.exceptions import AuthenticationError
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.schemas.auth import AuthTokenResponse
@@ -45,26 +46,17 @@ class AuthService:
         """Create a new access token using a valid refresh token."""
 
         if not refresh_token:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Refresh token is required.",
-            )
+            raise AuthenticationError("Refresh token is required.")
 
         session = await self.session_service.get_session_by_refresh_token(
             refresh_token
         )
 
         if session is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid refresh token.",
-            )
+            raise AuthenticationError("Invalid refresh token.")
 
         if not self.session_service.is_session_valid(session):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Refresh token has expired.",
-            )
+            raise AuthenticationError("Refresh token has expired.")
 
         access_token = create_access_token(str(session.user_id))
 
@@ -82,13 +74,16 @@ class AuthService:
         """Revoke the session associated with a refresh token."""
 
         if not refresh_token:
-            raise ValueError("Refresh token is required.")
-
+            raise AuthenticationError(
+                "Refresh token is required."
+            )
         session = await self.session_service.get_session_by_refresh_token(
             refresh_token
         )
 
         if session is None:
-            raise ValueError("Invalid refresh token.")
+            raise AuthenticationError(
+                "Invalid refresh token."
+            )
 
         await self.session_service.revoke_session(session)

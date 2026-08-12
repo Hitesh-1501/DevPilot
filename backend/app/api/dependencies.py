@@ -1,7 +1,8 @@
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, status
+from app.core.exceptions import AuthenticationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,10 +29,8 @@ async def get_current_user(
     """Return the authenticated DevPilot user."""
 
     if credentials is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication credentials were not provided.",
-            headers={"WWW-Authenticate": "Bearer"},
+        raise AuthenticationError(
+            "Authentication credentials were not provided."
         )
 
     token = credentials.credentials
@@ -39,10 +38,8 @@ async def get_current_user(
     try:
         user_id = get_user_id_from_token(token)
     except (ValueError, jwt.PyJWTError):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired authentication token.",
-            headers={"WWW-Authenticate": "Bearer"},
+        raise AuthenticationError(
+            "Invalid or expired authentication token."
         )
 
     repository = UserRepository(db)
@@ -50,10 +47,8 @@ async def get_current_user(
     user = await repository.get_by_id(user_id)
 
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authenticated user was not found.",
-            headers={"WWW-Authenticate": "Bearer"},
+        raise AuthenticationError(
+            "Authenticated user was not found."
         )
 
     return user
