@@ -7,9 +7,7 @@ from app.core.config import settings
 
 
 def create_access_token(user_id: str) -> str:
-    """
-    Create a signed JWT access token for a user.
-    """
+    """Create a signed JWT access token for a user."""
 
     now = datetime.now(timezone.utc)
 
@@ -30,10 +28,9 @@ def create_access_token(user_id: str) -> str:
         algorithm=settings.JWT_ALGORITHM,
     )
 
+
 def decode_access_token(token: str) -> dict[str, Any]:
-    """
-    Decode and validate a JWT access token.
-    """
+    """Decode a JWT and validate its signature and expiration."""
 
     return jwt.decode(
         token,
@@ -41,19 +38,20 @@ def decode_access_token(token: str) -> dict[str, Any]:
         algorithms=[settings.JWT_ALGORITHM],
     )
 
+
 def get_user_id_from_token(token: str) -> str:
     """
-    Extract and validate the user ID from an access token.
+    Validate an access token and return the authenticated user ID.
     """
 
     payload = decode_access_token(token)
 
+    if payload.get("type") != "access":
+        raise ValueError("Invalid access token type.")
+
     user_id = payload.get("sub")
 
     if not isinstance(user_id, str) or not user_id:
-        raise ValueError("Token does not contain a valid user ID.")
-
-    if payload.get("type") != "access":
-        raise ValueError("Invalid token type.")
+        raise ValueError("Access token does not contain a valid user ID.")
 
     return user_id
