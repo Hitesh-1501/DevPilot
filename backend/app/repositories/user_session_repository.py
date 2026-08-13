@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,35 +11,35 @@ from app.models.user_session import UserSession
 
 class UserSessionRepository:
     """Database operations for UserSession records."""
-    
-    @staticmethod
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
     async def get_by_id(
-        db: AsyncSession,
+        self,
         session_id: uuid.UUID,
     ) -> UserSession | None:
-        result = await db.execute(
+        result = await self.db.execute(
             select(UserSession).where(UserSession.id == session_id)
         )
         return result.scalar_one_or_none()
-    
-    @staticmethod
+
     async def get_by_refresh_token(
-        db: AsyncSession,
+        self,
         refresh_token: str,
     ) -> UserSession | None:
-        result = await db.execute(
+        result = await self.db.execute(
             select(UserSession).where(
                 UserSession.refresh_token == refresh_token
             )
         )
         return result.scalar_one_or_none()
-    
-    @staticmethod
+
     async def create(
-        db: AsyncSession,
+        self,
         user_id: uuid.UUID,
         refresh_token: str,
-        expires_at,
+        expires_at: datetime,
     ) -> UserSession:
         session = UserSession(
             user_id=user_id,
@@ -46,16 +47,15 @@ class UserSessionRepository:
             expires_at=expires_at,
         )
 
-        db.add(session)
-        await db.flush()
-        await db.refresh(session)
+        self.db.add(session)
+        await self.db.flush()
+        await self.db.refresh(session)
 
         return session
-    
-    @staticmethod
+
     async def delete(
-        db: AsyncSession,
+        self,
         session: UserSession,
     ) -> None:
-        await db.delete(session)
-        await db.flush()
+        await self.db.delete(session)
+        await self.db.flush()
