@@ -31,6 +31,11 @@ class Settings(BaseSettings):
 
     GITHUB_TOKEN: str | None = None
 
+    GITHUB_CLIENT_ID: str
+    GITHUB_CLIENT_SECRET: str
+    GITHUB_REDIRECT_URI: str
+    GITHUB_OAUTH_SCOPES: str = "read:user,user:email"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
