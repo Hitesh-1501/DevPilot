@@ -7,6 +7,12 @@ from app.schemas.auth import (
     MessageResponse,
     RefreshTokenRequest,
 )
+from fastapi.responses import RedirectResponse
+
+from app.utils.github_oauth import (
+    build_github_authorization_url,
+    generate_oauth_state,
+)
 
 router = APIRouter(
     prefix="/auth",
@@ -61,4 +67,23 @@ async def logout(
 
     return MessageResponse(
         message="Successfully logged out."
+    )
+
+
+@router.get(
+    "/github",
+    summary="Start GitHub OAuth authentication",
+)
+async def github_login() -> RedirectResponse:
+    """Redirect the user to GitHub for authentication."""
+
+    state = generate_oauth_state()
+
+    authorization_url = build_github_authorization_url(
+        state=state,
+    )
+
+    return RedirectResponse(
+        url=authorization_url,
+        status_code=302,
     )
