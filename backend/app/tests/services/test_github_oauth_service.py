@@ -164,3 +164,44 @@ async def test_github_response_without_access_token(
 
     assert exc_info.value.status_code == 502
     assert exc_info.value.code == "GITHUB_ACCESS_TOKEN_MISSING"
+
+
+@pytest.mark.asyncio
+async def test_get_github_user_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MockAsyncClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            pass
+
+        async def get(self, *args, **kwargs):
+            return httpx.Response(
+                status_code=200,
+                json={
+                    "id": 12345,
+                    "login": "test-user",
+                    "name": "Test User",
+                    "email": "test@example.com",
+                    "avatar_url": "https://example.com/avatar.png",
+                    "html_url": "https://github.com/test-user",
+                },
+            )
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: MockAsyncClient(),
+    )
+
+    service = GitHubOAuthService()
+
+    user = await service.get_github_user(
+        "test-github-access-token"
+    )
+
+    assert user.id == 12345
+    assert user.login == "test-user"
+    assert user.email == "test@example.com"

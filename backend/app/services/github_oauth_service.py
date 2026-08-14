@@ -2,7 +2,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.exceptions import AppException
-from backend.app.schemas.github import GitHubUser
+from app.schemas.github import GitHubUser
 
 
 GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token"
