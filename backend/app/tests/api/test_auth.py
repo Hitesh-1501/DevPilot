@@ -98,3 +98,55 @@ async def test_logout_rejects_invalid_token() -> None:
         )
 
     assert response.status_code == 401
+
+
+
+@pytest.mark.asyncio
+async def test_github_callback_requires_code() -> None:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/api/v1/auth/github/callback",
+            params={"state": "test-state"},
+        )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_github_callback_requires_state() -> None:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/api/v1/auth/github/callback",
+            params={"code": "test-code"},
+        )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_github_callback_rejects_invalid_state() -> None:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/api/v1/auth/github/callback",
+            params={
+                "code": "test-code",
+                "state": "invalid-state",
+            },
+        )
+
+    assert response.status_code == 401

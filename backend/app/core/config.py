@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     JWT_SECRET_KEY: str
 
+    REDIS_URL: str = "redis://localhost:6379/0"
+
     JWT_ALGORITHM: str = "HS256"
 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30

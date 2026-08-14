@@ -13,6 +13,12 @@ from app.utils.github_oauth import (
     build_github_authorization_url,
     generate_oauth_state,
 )
+from fastapi import Query
+from fastapi.responses import JSONResponse
+
+from app.core.exceptions import AuthenticationError
+from app.services.oauth_state_service import OAuthStateService
+
 
 router = APIRouter(
     prefix="/auth",
@@ -79,6 +85,10 @@ async def github_login() -> RedirectResponse:
 
     state = generate_oauth_state()
 
+    state_service = OAuthStateService()
+
+    await state_service.store_state(state)
+
     authorization_url = build_github_authorization_url(
         state=state,
     )
@@ -86,4 +96,47 @@ async def github_login() -> RedirectResponse:
     return RedirectResponse(
         url=authorization_url,
         status_code=302,
+    )
+
+@router.get(
+    "/github/callback",
+    summary="Handle GitHub OAuth callback",
+)
+async def github_callback(
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    error: str | None = Query(default=None),
+) -> JSONResponse:
+    """Handle the callback returned by GitHub."""
+
+    if error:
+        raise AuthenticationError(
+            "GitHub authorization was denied."
+        )
+
+    if not code:
+        raise AuthenticationError(
+            "GitHub authorization code is missing."
+        )
+
+    if not state:
+        raise AuthenticationError(
+            "GitHub OAuth state is missing."
+        )
+
+    state_service = OAuthStateService()
+
+    is_valid = await state_service.validate_and_consume_state(
+        state
+    )
+
+    if not is_valid:
+        raise AuthenticationError(
+            "Invalid or expired OAuth state."
+        )
+
+    return JSONResponse(
+        content={
+            "message": "GitHub OAuth callback validated successfully."
+        }
     )
