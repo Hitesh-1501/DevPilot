@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.exceptions import AuthenticationError
 from app.services.oauth_state_service import OAuthStateService
+from backend.app.services.github_oauth_service import GitHubOAuthService
 
 
 router = APIRouter(
@@ -135,8 +136,14 @@ async def github_callback(
             "Invalid or expired OAuth state."
         )
 
+    github_service = GitHubOAuthService()
+
+    github_access_token = (
+        await github_service.exchange_code_for_token(code)
+    )
+
     return JSONResponse(
         content={
-            "message": "GitHub OAuth callback validated successfully."
+            "message": "GitHub authentication successful.",
         }
     )
