@@ -2,6 +2,7 @@ import secrets
 from urllib.parse import urlencode
 
 from app.core.config import settings
+from app.core.exceptions import AuthenticationError
 
 
 GITHUB_AUTHORIZE_URL = (
@@ -28,3 +29,15 @@ def build_github_authorization_url(
     }
 
     return f"{GITHUB_AUTHORIZE_URL}?{urlencode(params)}"
+
+
+def validate_oauth_state(
+    expected_state: str,
+    received_state: str,
+) -> None:
+    """Validate the OAuth state value."""
+
+    if not expected_state or expected_state != received_state:
+        raise AuthenticationError(
+            "Invalid OAuth state."
+        )
