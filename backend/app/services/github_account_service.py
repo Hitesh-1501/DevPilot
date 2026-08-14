@@ -8,6 +8,7 @@ from app.repositories.github_account_repository import (
 )
 from app.repositories.user_repository import UserRepository
 from app.schemas.github import GitHubUser
+from app.core.exceptions import AppException
 
 
 class GitHubAccountService:
@@ -17,11 +18,12 @@ class GitHubAccountService:
         self.db = db
         self.github_repository = GitHubAccountRepository(db)
 
+
     async def synchronize(
-        self,
-        github_user: GitHubUser,
-        access_token: str,
-        email: str,
+    self,
+    github_user: GitHubUser,
+    access_token: str,
+    email: str,
     ) -> User:
         """Find or create the DevPilot user and GitHub account."""
 
@@ -40,8 +42,10 @@ class GitHubAccountService:
             )
 
             if user is None:
-                raise ValueError(
-                    "GitHub account is linked to a missing user."
+                raise AppException(
+                    message="GitHub account is linked to an invalid user.",
+                    status_code=409,
+                    code="GITHUB_ACCOUNT_ORPHANED",
                 )
 
             await self.github_repository.update(
@@ -66,6 +70,22 @@ class GitHubAccountService:
 
         # 4. Create a new DevPilot user if necessary.
         if user is None:
+
+            # Check whether GitHub username is already taken.
+            existing_username_user = (
+                await UserRepository.get_by_username(
+                    self.db,
+                    github_user.login,
+                )
+            )
+
+            if existing_username_user is not None:
+                raise AppException(
+                    message="GitHub username is already in use.",
+                    status_code=409,
+                    code="USERNAME_ALREADY_EXISTS",
+                )
+
             user = await UserRepository.create(
                 self.db,
                 email=email,

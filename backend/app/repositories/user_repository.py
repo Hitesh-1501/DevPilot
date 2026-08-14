@@ -46,6 +46,19 @@ class UserRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
+    async def get_by_username(
+        db: AsyncSession,
+        username: str,
+    ) -> User | None:
+        """Find a user by username."""
+
+        result = await db.execute(
+            select(User).where(User.username == username)
+        )
+
+        return result.scalar_one_or_none()
+
+    @staticmethod
     async def get_by_email(
         db: AsyncSession,
         email: str,
