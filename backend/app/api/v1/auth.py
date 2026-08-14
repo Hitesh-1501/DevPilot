@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.exceptions import AuthenticationError
 from app.services.oauth_state_service import OAuthStateService
-from backend.app.services.github_oauth_service import GitHubOAuthService
+from app.services.github_oauth_service import GitHubOAuthService
 
 
 router = APIRouter(

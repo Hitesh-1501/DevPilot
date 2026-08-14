@@ -12,6 +12,29 @@ from app.models.user import User
 class UserRepository:
     """Database operations for User records."""
 
+
+    @staticmethod
+    async def create(
+        db: AsyncSession,
+        *,
+        email: str,
+        username: str,
+        avatar_url: str | None = None,
+    ) -> User:
+        """Create a new User record."""
+        user = User(
+            email=email,
+            username=username,
+            avatar_url=avatar_url,
+        )
+
+        db.add(user)
+
+        await db.flush()
+        await db.refresh(user)
+
+        return user
+
     @staticmethod
     async def get_by_id(
         db: AsyncSession,
