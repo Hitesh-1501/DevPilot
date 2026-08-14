@@ -5,7 +5,7 @@ class OAuthStateService:
     """Manage temporary OAuth state values."""
 
     KEY_PREFIX = "oauth:state:"
-    STATE_TTL_SECONDS = 300
+    STATE_TTL_SECONDS = 600
 
     async def store_state(self, state: str) -> None:
         """Store OAuth state for a short period."""
@@ -26,11 +26,9 @@ class OAuthStateService:
 
         key = f"{self.KEY_PREFIX}{state}"
 
-        print(f"OAuth state received: {state}")
 
         exists = await redis_client.exists(key)
 
-        print(f"OAuth state exists: {exists}")
 
         if not exists:
             return False
