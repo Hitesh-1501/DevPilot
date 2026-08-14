@@ -26,7 +26,11 @@ class OAuthStateService:
 
         key = f"{self.KEY_PREFIX}{state}"
 
+        print(f"OAuth state received: {state}")
+
         exists = await redis_client.exists(key)
+
+        print(f"OAuth state exists: {exists}")
 
         if not exists:
             return False
