@@ -16,7 +16,7 @@ from app.main import app
 
 
 @pytest_asyncio.fixture
-async def client() -> AsyncClient:
+async def client():
     transport = ASGITransport(app=app)
 
     async with AsyncClient(
