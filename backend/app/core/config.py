@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     JWT_SECRET_KEY: str
 
+    REDIS_URL: str = "redis://localhost:6379/0"
+
     JWT_ALGORITHM: str = "HS256"
 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
@@ -30,6 +32,11 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = None
 
     GITHUB_TOKEN: str | None = None
+
+    GITHUB_CLIENT_ID: str
+    GITHUB_CLIENT_SECRET: str
+    GITHUB_REDIRECT_URI: str
+    GITHUB_OAUTH_SCOPES: str = "read:user,user:email"
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter,Depends, Query
 
 from app.api.dependencies import AuthServiceDependency, CurrentUser
 from app.schemas.user import UserResponse
@@ -7,6 +7,27 @@ from app.schemas.auth import (
     MessageResponse,
     RefreshTokenRequest,
 )
+from fastapi.responses import RedirectResponse
+
+from app.utils.github_oauth import (
+    build_github_authorization_url,
+    generate_oauth_state,
+)
+from fastapi import Query
+from fastapi.responses import JSONResponse
+
+from app.core.exceptions import AuthenticationError
+from app.services.oauth_state_service import OAuthStateService
+from app.services.github_oauth_service import GitHubOAuthService
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.dependencies import get_db
+from app.services.auth_service import AuthService
+from app.services.github_account_service import GitHubAccountService
+from app.services.github_oauth_service import GitHubOAuthService
+from app.services.oauth_state_service import OAuthStateService
+
 
 router = APIRouter(
     prefix="/auth",
@@ -61,4 +82,112 @@ async def logout(
 
     return MessageResponse(
         message="Successfully logged out."
+    )
+
+
+@router.get(
+    "/github",
+    summary="Start GitHub OAuth authentication",
+)
+async def github_login() -> RedirectResponse:
+    """Redirect the user to GitHub for authentication."""
+
+    state = generate_oauth_state()
+
+    state_service = OAuthStateService()
+
+    await state_service.store_state(state)
+
+    authorization_url = build_github_authorization_url(
+        state=state,
+    )
+
+    return RedirectResponse(
+        url=authorization_url,
+        status_code=302,
+    )
+
+@router.get(
+    "/github/callback",
+    response_model=AuthTokenResponse,
+    summary="Handle GitHub OAuth callback",
+)
+async def github_callback(
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    error: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> AuthTokenResponse:
+    """Authenticate a DevPilot user through GitHub OAuth."""
+
+    
+    if error:
+        raise AuthenticationError(
+            "GitHub authorization was denied."
+        )
+
+   
+    if not code:
+        raise AuthenticationError(
+            "GitHub authorization code is missing."
+        )
+
+    
+    if not state:
+        raise AuthenticationError(
+            "GitHub OAuth state is missing."
+        )
+
+    # 1. Validate OAuth state
+    state_service = OAuthStateService()
+
+    is_valid = await state_service.validate_and_consume_state(
+        state
+    )
+
+    if not is_valid:
+        raise AuthenticationError(
+            "Invalid or expired OAuth state."
+        )
+
+    # 2. Exchange authorization code for GitHub access token
+    github_service = GitHubOAuthService()
+
+    github_access_token = (
+        await github_service.exchange_code_for_token(
+            code
+        )
+    )
+
+    # 3. Get GitHub user
+    github_user = await github_service.get_github_user(
+        github_access_token
+    )
+
+    # 4. Get primary verified GitHub email
+    github_email = (
+        await github_service.get_primary_github_email(
+            github_access_token
+        )
+    )
+
+    if not github_email:
+        raise AuthenticationError(
+            "A verified GitHub email is required."
+        )
+
+    # 5. Synchronize User + GitHubAccount
+    github_account_service = GitHubAccountService(db)
+
+    user = await github_account_service.synchronize(
+        github_user=github_user,
+        access_token=github_access_token,
+        email=github_email,
+    )
+
+    # 6. Create DevPilot JWT + refresh session
+    auth_service = AuthService(db)
+
+    return await auth_service.create_authentication_tokens(
+        user_id=str(user.id),
     )
