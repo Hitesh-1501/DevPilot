@@ -1,6 +1,13 @@
-import { FileText,Grid2X2, LockKeyhole, Settings, ShieldCheck } from "lucide-react";
+import {
+  FileText,
+  Grid2X2,
+  LockKeyhole,
+  Settings,
+  ShieldCheck,
+} from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import logoSrc from "../../../assets/devpilot-logo.png";
+import { getGitHubLoginUrl } from "../api/authApi";
 import "../styles/login.css";
 
 const steps = [
@@ -12,6 +19,10 @@ const steps = [
 ];
 
 export default function LoginPage() {
+  const handleGitHubLogin = () => {
+    window.location.assign(getGitHubLoginUrl());
+  };
+
   return (
     <main className="devpilot-login">
       <div className="devpilot-login__ambient devpilot-login__ambient--purple" />
@@ -40,7 +51,11 @@ export default function LoginPage() {
           </p>
         </header>
 
-        <button type="button" className="devpilot-login__github-button">
+        <button
+          type="button"
+          className="devpilot-login__github-button"
+          onClick={handleGitHubLogin}
+        >
           <FaGithub size={28} aria-hidden="true" />
           <span>Continue with GitHub</span>
         </button>
@@ -81,10 +96,15 @@ export default function LoginPage() {
         </div>
       </section>
 
-      <nav className="devpilot-login__steps" aria-label="GitHub connection progress">
+      <nav
+        className="devpilot-login__steps"
+        aria-label="GitHub connection progress"
+      >
         {steps.map(({ label, icon: Icon, active }, index) => (
           <div className="devpilot-login__step-group" key={label}>
-            <div className={`devpilot-login__step ${active ? "is-active" : ""}`}>
+            <div
+              className={`devpilot-login__step ${active ? "is-active" : ""}`}
+            >
               <Icon size={29} strokeWidth={1.8} aria-hidden="true" />
             </div>
 

@@ -122,7 +122,7 @@ async def github_callback(
     state: str | None = Query(default=None),
     error: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-) -> AuthTokenResponse:
+) -> RedirectResponse:
     """Authenticate a DevPilot user through GitHub OAuth."""
 
     
