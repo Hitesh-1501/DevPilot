@@ -4,6 +4,7 @@ from app.api.dependencies import AuthServiceDependency, CurrentUser
 from app.schemas.user import UserResponse
 from app.schemas.auth import (
     AuthTokenResponse,
+    GitHubOAuthExchangeRequest,
     MessageResponse,
     RefreshTokenRequest,
 )
@@ -27,6 +28,11 @@ from app.services.auth_service import AuthService
 from app.services.github_account_service import GitHubAccountService
 from app.services.github_oauth_service import GitHubOAuthService
 from app.services.oauth_state_service import OAuthStateService
+from app.services.oauth_handoff_service import OAuthHandoffService
+from app.core.redis import redis_client
+from app.core.config import settings
+
+
 
 
 router = APIRouter(
@@ -109,7 +115,6 @@ async def github_login() -> RedirectResponse:
 
 @router.get(
     "/github/callback",
-    response_model=AuthTokenResponse,
     summary="Handle GitHub OAuth callback",
 )
 async def github_callback(
@@ -188,6 +193,49 @@ async def github_callback(
     # 6. Create DevPilot JWT + refresh session
     auth_service = AuthService(db)
 
-    return await auth_service.create_authentication_tokens(
+    tokens = await auth_service.create_authentication_tokens(
         user_id=str(user.id),
+    )
+
+    handoff_service = OAuthHandoffService(redis_client)
+
+    code = await handoff_service.create_handoff(
+        access_token=tokens.access_token,
+        refresh_token=tokens.refresh_token,
+        token_type=tokens.token_type,
+        expires_in=tokens.expires_in,
+    )
+
+    frontend_url = settings.FRONTEND_OAUTH_CALLBACK_URL
+
+    return RedirectResponse(
+        url=f"{frontend_url}?code={code}",
+    )
+    
+@router.post(
+    "/github/exchange",
+    response_model=AuthTokenResponse,
+    summary="Exchange GitHub OAuth handoff code",
+)
+async def github_oauth_exchange(
+    request: GitHubOAuthExchangeRequest,
+) -> AuthTokenResponse:
+    """Exchange a one-time GitHub OAuth handoff code for DevPilot tokens."""
+
+    handoff_service = OAuthHandoffService(redis_client)
+
+    tokens = await handoff_service.consume_handoff(
+        request.code,
+    )
+
+    if tokens is None:
+        raise AuthenticationError(
+            "Invalid or expired GitHub OAuth handoff code."
+        )
+
+    return AuthTokenResponse(
+        access_token=tokens["access_token"],
+        refresh_token=tokens["refresh_token"],
+        token_type=tokens["token_type"],
+        expires_in=int(tokens["expires_in"]),
     )
