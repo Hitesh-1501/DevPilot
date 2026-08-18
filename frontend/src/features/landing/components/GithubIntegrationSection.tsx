@@ -1,4 +1,5 @@
-import { CheckCircle2, GitBranch } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { FaGithub } from "react-icons/fa";
 import { githubBenefits } from "../data/landing.data";
 import githubImage from "../../../assets/github-integration.png";
 
@@ -28,7 +29,7 @@ export function GithubIntegrationSection() {
             </ul>
 
             <a className="landing-button landing-button--gradient" href="/login">
-              <GitBranch size={19} aria-hidden="true" />
+              <FaGithub size={19} aria-hidden="true" />
               <span>Connect GitHub</span>
             </a>
           </div>

@@ -1,4 +1,5 @@
-import { Bird, Code2, GitBranch, Globe } from "lucide-react";
+import { Code2 } from "lucide-react";
+import { FaGithub, FaLinkedinIn, FaTwitter } from "react-icons/fa";
 import logoSrc from "../../../assets/devpilot-logo.png";
 
 export function LandingFooter() {
@@ -13,9 +14,9 @@ export function LandingFooter() {
             <p>AI Engineering Execution Platform</p>
 
             <div className="landing-socials" aria-label="Social links">
-              <a href="#" aria-label="GitHub"><GitBranch size={16} /></a>
-              <a href="#" aria-label="Twitter"><Bird size={16} /></a>
-              <a href="#" aria-label="LinkedIn"><Globe size={16} /></a>
+              <a href="#" aria-label="GitHub"><FaGithub size={16} /></a>
+              <a href="#" aria-label="Twitter"><FaTwitter size={16} /></a>
+              <a href="#" aria-label="LinkedIn"><FaLinkedinIn size={16} /></a>
             </div>
           </div>
 

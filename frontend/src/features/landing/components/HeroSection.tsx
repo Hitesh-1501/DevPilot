@@ -1,4 +1,5 @@
-import { ArrowRight, GitBranch, Sparkles } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
+import { FaGithub } from "react-icons/fa";
 import { technologyStack } from "../data/landing.data";
 import heroImage from "../../../assets/devpilot-ai-workflow.png";
 
@@ -26,7 +27,7 @@ export function HeroSection() {
 
           <div className="landing-hero__actions">
             <a className="landing-button landing-button--gradient landing-button--hero" href="/login">
-              <GitBranch size={19} aria-hidden="true" />
+              <FaGithub size={19} aria-hidden="true" />
               <span>Connect GitHub</span>
             </a>
 
