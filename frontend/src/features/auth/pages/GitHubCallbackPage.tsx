@@ -1,81 +1,106 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-
-import { exchangeGitHubCode, getCurrentUser } from "../api/authApi";
-
-import { useAuthStore } from "../../../store/authStore";
-import "../styles/callback.css";
+import { useLocation, useNavigate } from "react-router-dom";
+import { exchangeGitHubHandoffCode } from "../api/authApi";
+import { useAuthStore } from "../store/authStore";
+import "../styles/github-callback.css";
 
 export default function GitHubCallbackPage() {
-  const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const setTokens = useAuthStore((state) => state.setTokens);
 
-  const setSession = useAuthStore((state) => state.setSession);
+  // React StrictMode can run an effect, clean it up, and run it again.
+  // Keep the one-time OAuth exchange promise stable across that cycle.
+  const exchangePromiseRef = useRef<
+    ReturnType<typeof exchangeGitHubHandoffCode> | null
+  >(null);
 
   const [error, setError] = useState<string | null>(null);
 
-  const hasStarted = useRef(false);
-
   useEffect(() => {
-    if (hasStarted.current) {
+    const params = new URLSearchParams(location.search);
+    const code = params.get("code");
+    const oauthError = params.get("error");
+    const oauthErrorDescription = params.get("error_description");
+
+    if (oauthError || !code) {
+      setError(
+        oauthErrorDescription ||
+          oauthError ||
+          "GitHub authorization could not be completed.",
+      );
       return;
     }
 
-    hasStarted.current = true;
+    let active = true;
 
-    const completeAuthentication = async () => {
-      const code = searchParams.get("code");
+    if (!exchangePromiseRef.current) {
+      exchangePromiseRef.current = exchangeGitHubHandoffCode(code);
+    }
 
-      if (!code) {
-        setError("GitHub authentication code is missing.");
-        return;
-      }
-
+    const completeOAuth = async () => {
       try {
-        const tokens = await exchangeGitHubCode(code);
+        const tokens = await exchangePromiseRef.current!;
 
-        const user = await getCurrentUser(tokens.access_token);
+        // The first StrictMode effect may have been cleaned up while the
+        // request was in flight. The second effect reuses this same promise.
+        if (!active) return;
 
-        setSession(tokens, user);
+        setTokens(tokens);
 
-        navigate("/onboarding/github-connected", { replace: true });
-      } catch (err) {
-        console.error("GitHub authentication failed:", err);
-
-        setError(
-          err instanceof Error ? err.message : "GitHub authentication failed.",
+        // The handoff code is one-time. Remove it from browser history
+        // before moving into onboarding.
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname,
         );
+
+        navigate("/onboarding/configuration", { replace: true });
+      } catch (requestError) {
+        if (!active) return;
+
+        const message =
+          requestError instanceof Error
+            ? requestError.message
+            : "Unable to complete GitHub sign in.";
+
+        setError(message);
       }
     };
 
-    void completeAuthentication();
-  }, [navigate, searchParams, setSession]);
+    void completeOAuth();
+
+    return () => {
+      active = false;
+    };
+  }, [location.search, navigate, setTokens]);
 
   if (error) {
     return (
-      <main className="auth-callback">
-        <div className="auth-callback__content">
-          <h1>Authentication failed</h1>
-
+      <main className="devpilot-oauth-callback">
+        <section className="devpilot-oauth-callback__card" role="alert">
+          <div className="devpilot-oauth-callback__icon">!</div>
+          <h1>GitHub connection failed</h1>
           <p>{error}</p>
-
-          <button type="button" onClick={() => navigate("/login")}>
-            Return to login
+          <button
+            type="button"
+            onClick={() => navigate("/login", { replace: true })}
+          >
+            Back to GitHub login
           </button>
-        </div>
+        </section>
       </main>
     );
   }
 
   return (
-    <main className="auth-callback">
-      <div className="auth-callback__content">
-        <div className="auth-callback__spinner" />
-
+    <main className="devpilot-oauth-callback" aria-live="polite">
+      <section className="devpilot-oauth-callback__card">
+        <div className="devpilot-oauth-callback__spinner" />
         <h1>Connecting GitHub</h1>
-
-        <p>Please wait while DevPilot completes authentication.</p>
-      </div>
+        <p>Securely completing your DevPilot sign in…</p>
+      </section>
     </main>
   );
 }

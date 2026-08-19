@@ -1,59 +1,32 @@
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1";
+import { apiClient, API_BASE_URL } from "../../../api/client";
 
-export interface AuthTokens {
+export interface AuthTokenResponse {
   access_token: string;
   refresh_token: string;
   token_type: string;
   expires_in: number;
 }
 
-export interface CurrentUser {
-  id: string;
-  email: string;
-  name: string | null;
-  avatar_url: string | null;
-  created_at: string;
-  last_login_at: string | null;
+export interface GitHubOAuthExchangeRequest {
+  code: string;
 }
 
-export const getGitHubLoginUrl = () => {
-  return `${API_BASE_URL}/auth/github`;
-};
+/**
+ * Starts the backend-owned GitHub OAuth flow.
+ *
+ * The backend creates and validates the OAuth state, then redirects
+ * GitHub back to the frontend callback URL.
+ */
+export const getGitHubLoginUrl = (): string =>
+  `${API_BASE_URL}/auth/github`;
 
-export async function exchangeGitHubCode(
+export const exchangeGitHubHandoffCode = async (
   code: string,
-): Promise<AuthTokens> {
-  const response = await fetch(
-    `${API_BASE_URL}/auth/github/exchange`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ code }),
-    },
+): Promise<AuthTokenResponse> => {
+  const { data } = await apiClient.post<AuthTokenResponse>(
+    "/auth/github/exchange",
+    { code } satisfies GitHubOAuthExchangeRequest,
   );
 
-  if (!response.ok) {
-    throw new Error("Unable to complete GitHub authentication.");
-  }
-
-  return response.json();
-}
-
-export async function getCurrentUser(
-  accessToken: string,
-): Promise<CurrentUser> {
-  const response = await fetch(`${API_BASE_URL}/auth/me`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error("Unable to load the authenticated user.");
-  }
-
-  return response.json();
-}
+  return data;
+};

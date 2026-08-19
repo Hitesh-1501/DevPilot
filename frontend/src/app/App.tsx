@@ -1,25 +1,33 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
+import LandingPage from "../features/landing/pages/LandingPage";
 import LoginPage from "../features/auth/pages/LoginPage";
 import GitHubCallbackPage from "../features/auth/pages/GitHubCallbackPage";
-import GitHubConnectedPage from "../features/onboarding/pages/GitHubConnectedPage";
+import ConfigurationPage from "../features/onboarding/pages/ConfigurationPage";
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
 
-        <Route path="/auth/github/callback" element={<GitHubCallbackPage />} />
-
+        {/* Backend GitHub OAuth redirects here with ?code=... */}
         <Route
-          path="/onboarding/github-connected"
-          element={<GitHubConnectedPage />}
+          path="/auth/github/callback"
+          element={<GitHubCallbackPage />}
         />
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        {/* Successful OAuth exchange lands here */}
+        <Route
+          path="/onboarding/configuration"
+          element={<ConfigurationPage />}
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
     </BrowserRouter>
   );
