@@ -42,9 +42,7 @@ async def get_current_user(
             "Invalid or expired authentication token."
         )
 
-    repository = UserRepository(db)
-
-    user = await repository.get_by_id(user_id)
+    user = await UserRepository.get_by_id(db, user_id)
 
     if user is None:
         raise AuthenticationError(

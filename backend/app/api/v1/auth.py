@@ -196,6 +196,8 @@ async def github_callback(
     tokens = await auth_service.create_authentication_tokens(
         user_id=str(user.id),
     )
+    
+    await db.commit()
 
     handoff_service = OAuthHandoffService(redis_client)
 
