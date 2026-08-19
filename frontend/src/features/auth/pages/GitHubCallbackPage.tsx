@@ -8,16 +8,14 @@ export default function GitHubCallbackPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const setTokens = useAuthStore((state) => state.setTokens);
-
-  // React StrictMode can run an effect, clean it up, and run it again.
-  // Keep the one-time OAuth exchange promise stable across that cycle.
-  const exchangePromiseRef = useRef<
-    ReturnType<typeof exchangeGitHubHandoffCode> | null
-  >(null);
+  const hasStarted = useRef(false);
 
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (hasStarted.current) return;
+    hasStarted.current = true;
+
     const params = new URLSearchParams(location.search);
     const code = params.get("code");
     const oauthError = params.get("error");
@@ -32,23 +30,17 @@ export default function GitHubCallbackPage() {
       return;
     }
 
-    let active = true;
-
-    if (!exchangePromiseRef.current) {
-      exchangePromiseRef.current = exchangeGitHubHandoffCode(code);
-    }
+    let cancelled = false;
 
     const completeOAuth = async () => {
       try {
-        const tokens = await exchangePromiseRef.current!;
+        const tokens = await exchangeGitHubHandoffCode(code);
 
-        // The first StrictMode effect may have been cleaned up while the
-        // request was in flight. The second effect reuses this same promise.
-        if (!active) return;
+        if (cancelled) return;
 
         setTokens(tokens);
 
-        // The handoff code is one-time. Remove it from browser history
+        // The handoff code is one-time. Remove it from the browser history
         // before moving into onboarding.
         window.history.replaceState(
           null,
@@ -58,7 +50,7 @@ export default function GitHubCallbackPage() {
 
         navigate("/onboarding/configuration", { replace: true });
       } catch (requestError) {
-        if (!active) return;
+        if (cancelled) return;
 
         const message =
           requestError instanceof Error
@@ -72,7 +64,7 @@ export default function GitHubCallbackPage() {
     void completeOAuth();
 
     return () => {
-      active = false;
+      cancelled = true;
     };
   }, [location.search, navigate, setTokens]);
 

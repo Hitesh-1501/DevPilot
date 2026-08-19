@@ -1,4 +1,6 @@
 import type { LucideIcon } from "lucide-react";
+import type { IconType } from "react-icons";
+import { FaGithub } from "react-icons/fa";
 import {
   Bot,
   ClipboardList,
@@ -15,7 +17,7 @@ import {
 export interface FeatureItem {
   title: string;
   description: string;
-  icon: LucideIcon;
+  icon: LucideIcon | IconType;
   iconClassName: string;
 }
 
@@ -23,14 +25,14 @@ export interface WorkflowItem {
   step: number;
   title: string;
   description: string;
-  icon: LucideIcon;
+  icon: LucideIcon | IconType;
   iconClassName: string;
 }
 
 export interface AgentItem {
   title: string;
   description: string;
-  icon: LucideIcon;
+  icon: LucideIcon | IconType;
   iconClassName: string;
 }
 
@@ -45,7 +47,7 @@ export const features: FeatureItem[] = [
   {
     title: "GitHub Integration",
     description: "Connect repositories and access issues, branches, and pull requests.",
-    icon: GitBranch,
+    icon: FaGithub,
     iconClassName: "landing-icon--github",
   },
   {
@@ -73,7 +75,7 @@ export const workflow: WorkflowItem[] = [
     step: 1,
     title: "GitHub Issue",
     description: "Select an issue from your repository.",
-    icon: GitBranch,
+    icon: FaGithub,
     iconClassName: "landing-icon--github",
   },
   {
@@ -149,5 +151,5 @@ export const technologyStack = [
   { label: "React", icon: Code2, className: "stack-react" },
   { label: "FastAPI", icon: FlaskConical, className: "stack-fastapi" },
   { label: "LangGraph", icon: GitBranch, className: "stack-langgraph" },
-  { label: "GitHub", icon: GitBranch, className: "stack-github" },
+  { label: "GitHub", icon: FaGithub, className: "stack-github" },
 ];

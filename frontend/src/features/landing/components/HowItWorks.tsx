@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import { workflow } from "../data/landing.data";
 import { SectionHeading } from "./SectionHeading";
 
@@ -12,7 +11,7 @@ export function HowItWorks() {
         />
 
         <div className="landing-workflow-grid">
-          {workflow.map(({ step, title, description, icon: Icon, iconClassName }, index) => (
+          {workflow.map(({ step, title, description, icon: Icon, iconClassName }) => (
             <div className="landing-workflow-item" key={title}>
               <article className="landing-workflow-card">
                 <span className="landing-step-number">{step}</span>
@@ -24,9 +23,6 @@ export function HowItWorks() {
               <h3>{title}</h3>
               <p>{description}</p>
 
-              {index < workflow.length - 1 && (
-                <ArrowRight className="landing-workflow-arrow" size={25} aria-hidden="true" />
-              )}
             </div>
           ))}
         </div>

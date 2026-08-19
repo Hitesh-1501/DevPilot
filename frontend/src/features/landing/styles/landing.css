@@ -180,13 +180,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1.03fr) minmax(420px, 0.97fr);
   align-items: center;
-  gap: 28px;
+  gap: 22px;
 }
 
 .landing-hero__content {
   position: relative;
   z-index: 2;
-  padding: 40px 0 34px;
+  padding: 37px 0 31px;
 }
 
 .landing-eyebrow {
@@ -211,7 +211,7 @@
 .landing-hero__title {
   max-width: 600px;
   margin-top: 16px;
-  font-size: clamp(40px, 4.4vw, 57px);
+  font-size: clamp(40px, 4.25vw, 56px);
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.035em;
@@ -226,9 +226,9 @@
 
 .landing-hero__description {
   max-width: 580px;
-  margin-top: 17px;
+  margin-top: 16px;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.72;
 }
 
@@ -236,7 +236,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 19px;
+  margin-top: 18px;
 }
 
 .landing-built-with {
@@ -244,7 +244,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-  margin-top: 28px;
+  margin-top: 25px;
   color: var(--text-muted);
   font-size: 11px;
 }
@@ -351,7 +351,7 @@
 }
 
 .landing-feature-card {
-  min-height: 184px;
+  min-height: 182px;
   padding: 17px 16px;
 }
 
@@ -422,7 +422,7 @@
 }
 
 .landing-workflow {
-  padding: 17px 0 18px;
+  padding: 18px 0 19px;
 }
 
 .landing-workflow-grid {
@@ -433,7 +433,24 @@
 
 .landing-workflow-item {
   position: relative;
+  min-width: 0;
   text-align: center;
+}
+
+.landing-workflow-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 40px;
+  left: calc(50% + 54px);
+  width: calc(100% - 84px);
+  border-top: 2px dashed rgba(112, 124, 145, 0.72);
+  pointer-events: none;
+}
+
+.landing-workflow-item > * {
+  position: relative;
+  z-index: 1;
 }
 
 .landing-workflow-card {
@@ -487,14 +504,11 @@
 }
 
 .landing-workflow-arrow {
-  position: absolute;
-  top: 40px;
-  right: -33px;
-  color: #7c8798;
+  display: none;
 }
 
 .landing-agents {
-  padding: 18px 0 20px;
+  padding: 19px 0 20px;
 }
 
 .landing-agent-grid {
@@ -533,7 +547,7 @@
 }
 
 .landing-github-section {
-  padding: 15px 0 18px;
+  padding: 16px 0 18px;
 }
 
 .landing-github-panel {
@@ -608,12 +622,12 @@
 }
 
 .landing-final-cta__panel {
-  min-height: 96px;
+  min-height: 98px;
   display: grid;
   grid-template-columns: 110px 1fr auto;
   align-items: center;
-  gap: 25px;
-  padding: 18px 27px;
+  gap: 22px;
+  padding: 17px 27px;
   border: 1px solid #344257;
   border-radius: var(--radius-md);
   background:
