@@ -1,0 +1,363 @@
+.devpilot-config {
+  --config-bg: #020713;
+  --config-panel: rgba(8, 16, 29, 0.92);
+  --config-border: #38485e;
+  --config-muted: #aeb7c8;
+  --config-purple: #7a3cff;
+  --config-cyan: #19d9ff;
+  --config-green: #43d65b;
+
+  min-height: 100vh;
+  padding: 22px 20px;
+  background:
+    radial-gradient(circle at 15% 54%, rgba(92, 42, 255, 0.16), transparent 23rem),
+    radial-gradient(circle at 85% 54%, rgba(0, 209, 255, 0.08), transparent 22rem),
+    var(--config-bg);
+  color: #f7f9ff;
+}
+
+.devpilot-config__shell {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+}
+
+.devpilot-config__brand {
+  display: flex;
+  justify-content: center;
+}
+
+.devpilot-config__brand img {
+  width: 180px;
+  height: auto;
+}
+
+.devpilot-config__progress {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin: 22px auto 0;
+  padding: 0 36px;
+}
+
+.devpilot-config__progress-item {
+  position: relative;
+  min-width: 138px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  text-align: center;
+  z-index: 1;
+}
+
+.devpilot-config__progress-item > span {
+  color: #d5dbe6;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.devpilot-config__progress-circle {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #526174;
+  border-radius: 50%;
+  background: #0b1422;
+  color: #e7ebf2;
+  font-size: 13px;
+}
+
+.devpilot-config__progress-circle.is-complete {
+  border-color: var(--config-green);
+  color: var(--config-green);
+  background: rgba(45, 197, 73, 0.08);
+}
+
+.devpilot-config__progress-circle.is-active {
+  border-color: #8b45ff;
+  background: linear-gradient(135deg, #7b31ff, #8f47ff);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(123, 49, 255, 0.32);
+}
+
+.devpilot-config__progress-line {
+  position: absolute;
+  z-index: -1;
+  top: 15px;
+  left: calc(50% + 15px);
+  width: calc(100% - 30px);
+  height: 1px;
+  background: #455365;
+}
+
+.devpilot-config__header {
+  margin: 28px auto 20px;
+  text-align: center;
+}
+
+.devpilot-config__header h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.devpilot-config__header p {
+  margin: 7px 0 0;
+  color: var(--config-muted);
+  font-size: 14px;
+}
+
+.devpilot-config__panel {
+  border: 1px solid var(--config-border);
+  border-radius: 9px;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(11, 20, 34, 0.96), rgba(6, 14, 26, 0.96));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+}
+
+.devpilot-config__row {
+  min-height: 91px;
+  display: grid;
+  grid-template-columns: 58px 1fr auto;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 16px;
+}
+
+.devpilot-config__row + .devpilot-config__row {
+  border-top: 1px solid rgba(70, 83, 103, 0.48);
+}
+
+.devpilot-config__setting-icon {
+  width: 51px;
+  height: 51px;
+  display: grid;
+  place-items: center;
+  border: 1px solid;
+  border-radius: 7px;
+}
+
+.devpilot-config__setting-icon--purple {
+  border-color: rgba(149, 76, 255, 0.88);
+  color: #b276ff;
+  background: rgba(113, 44, 255, 0.08);
+}
+
+.devpilot-config__setting-icon--cyan {
+  border-color: rgba(17, 214, 255, 0.76);
+  color: #34e1ff;
+  background: rgba(0, 207, 255, 0.06);
+}
+
+.devpilot-config__setting-copy h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.devpilot-config__setting-copy p {
+  margin: 4px 0 0;
+  color: #9da7b9;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.devpilot-config__control {
+  justify-self: end;
+}
+
+.devpilot-config__select {
+  position: relative;
+  width: 112px;
+  display: block;
+}
+
+.devpilot-config__select select {
+  width: 100%;
+  height: 39px;
+  appearance: none;
+  padding: 0 34px 0 13px;
+  border: 1px solid #415067;
+  border-radius: 6px;
+  background: #0a1423;
+  color: #eef2f8;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.devpilot-config__select svg {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  pointer-events: none;
+  color: #c6ceda;
+}
+
+.devpilot-config__select select:focus-visible {
+  border-color: #8c48ff;
+  box-shadow: 0 0 0 2px rgba(140, 72, 255, 0.18);
+}
+
+.devpilot-config__toggle {
+  position: relative;
+  width: 47px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #3c4656;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.devpilot-config__toggle span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #f6f7fb;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  transition: transform 160ms ease;
+}
+
+.devpilot-config__toggle.is-on {
+  background: linear-gradient(90deg, #7033ef, #8e51ff);
+}
+
+.devpilot-config__toggle.is-on span {
+  transform: translateX(22px);
+}
+
+.devpilot-config__toggle:focus-visible {
+  outline: 2px solid #27ddff;
+  outline-offset: 3px;
+}
+
+.devpilot-config__actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 19px;
+}
+
+.devpilot-config__back,
+.devpilot-config__continue {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 19px;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.devpilot-config__back {
+  border: 1px solid #46556b;
+  background: rgba(7, 15, 27, 0.72);
+  color: #e4e9f1;
+}
+
+.devpilot-config__continue {
+  min-width: 140px;
+  border: 1px solid rgba(155, 92, 255, 0.8);
+  background: linear-gradient(100deg, #6d2df3, #7344ff);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(100, 43, 235, 0.2);
+}
+
+.devpilot-config__back:focus-visible,
+.devpilot-config__continue:focus-visible {
+  outline: 2px solid #25dfff;
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 760px) {
+  .devpilot-config {
+    padding: 18px 14px 28px;
+  }
+
+  .devpilot-config__progress {
+    padding: 0;
+  }
+
+  .devpilot-config__progress-item {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .devpilot-config__progress-item > span {
+    max-width: 82px;
+    font-size: 9px;
+    white-space: normal;
+  }
+
+  .devpilot-config__progress-line {
+    width: calc(100% - 30px);
+  }
+
+  .devpilot-config__row {
+    grid-template-columns: 46px 1fr auto;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .devpilot-config__setting-icon {
+    width: 43px;
+    height: 43px;
+  }
+
+  .devpilot-config__setting-copy p {
+    font-size: 11px;
+  }
+
+  .devpilot-config__control {
+    align-self: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .devpilot-config__brand img {
+    width: 145px;
+  }
+
+  .devpilot-config__header h1 {
+    font-size: 24px;
+  }
+
+  .devpilot-config__header p {
+    font-size: 12px;
+  }
+
+  .devpilot-config__row {
+    grid-template-columns: 43px 1fr;
+  }
+
+  .devpilot-config__control {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 4px;
+  }
+
+  .devpilot-config__select {
+    width: 125px;
+  }
+}
