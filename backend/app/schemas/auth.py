@@ -37,3 +37,8 @@ class MessageResponse(BaseModel):
     """Generic API message response."""
 
     message: str
+
+class GitHubOAuthExchangeRequest(BaseModel):
+    """Request payload for exchanging a GitHub OAuth handoff code."""
+
+    code: str

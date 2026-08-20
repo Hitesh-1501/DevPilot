@@ -1,0 +1,81 @@
+.devpilot-oauth-callback {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 18% 48%, rgba(103, 53, 255, 0.22), transparent 25rem),
+    radial-gradient(circle at 84% 48%, rgba(0, 209, 255, 0.13), transparent 23rem),
+    #020713;
+  color: #f7f9ff;
+}
+
+.devpilot-oauth-callback__card {
+  width: min(460px, 100%);
+  padding: 42px 34px;
+  border: 1px solid rgba(116, 132, 160, 0.62);
+  border-radius: 20px;
+  text-align: center;
+  background: rgba(7, 14, 27, 0.94);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.42);
+}
+
+.devpilot-oauth-callback__spinner {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 24px;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  border-top-color: #7b3dff;
+  border-right-color: #24d8ff;
+  border-radius: 50%;
+  animation: devpilot-oauth-spin 800ms linear infinite;
+}
+
+.devpilot-oauth-callback__card h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.devpilot-oauth-callback__card p {
+  margin: 12px 0 0;
+  color: #aeb7c9;
+  line-height: 1.55;
+}
+
+.devpilot-oauth-callback__icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 20px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 83, 110, 0.55);
+  border-radius: 50%;
+  color: #ff7388;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.devpilot-oauth-callback__card button {
+  margin-top: 28px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(100deg, #6933ff, #7040ed);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@keyframes devpilot-oauth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devpilot-oauth-callback__spinner {
+    animation: none;
+  }
+}

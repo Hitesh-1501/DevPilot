@@ -1,28 +1,34 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { Layout, Header } from "../components/layout";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-// Placeholder pages
-const Dashboard = () => <div><h2>Dashboard</h2></div>;
-const Repositories = () => <div><h2>Repositories</h2></div>;
-const Issues = () => <div><h2>Issues</h2></div>;
-const EngineeringPlan = () => <div><h2>Engineering Plan</h2></div>;
-const Reports = () => <div><h2>Reports</h2></div>;
+import LandingPage from "../features/landing/pages/LandingPage";
+import LoginPage from "../features/auth/pages/LoginPage";
+import GitHubCallbackPage from "../features/auth/pages/GitHubCallbackPage";
+import ConfigurationPage from "../features/onboarding/pages/ConfigurationPage";
 
 function App() {
   return (
     <BrowserRouter>
-      <Layout>
-        <Header title="DevPilot AI" />
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
 
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/repositories" element={<Repositories />} />
-          <Route path="/issues" element={<Issues />} />
-          <Route path="/engineering-plan" element={<EngineeringPlan />} />
-          <Route path="/reports" element={<Reports />} />
-        </Routes>
-      </Layout>
+        {/* Backend GitHub OAuth redirects here with ?code=... */}
+        <Route
+          path="/auth/github/callback"
+          element={<GitHubCallbackPage />}
+        />
+
+        {/* Successful OAuth exchange lands here */}
+        <Route
+          path="/onboarding/configuration"
+          element={<ConfigurationPage />}
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
+      </Routes>
     </BrowserRouter>
   );
 }

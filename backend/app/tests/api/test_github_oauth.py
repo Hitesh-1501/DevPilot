@@ -1,5 +1,9 @@
 import pytest
 from httpx import AsyncClient
+from app.schemas.auth import AuthTokenResponse
+from unittest.mock import AsyncMock, patch
+
+from app.models.user import User
 
 
 @pytest.mark.asyncio
@@ -69,9 +73,6 @@ async def test_github_authorization_denied(
 
 
 
-from unittest.mock import AsyncMock, patch
-
-from app.models.user import User
 
 
 @pytest.mark.asyncio
@@ -84,12 +85,12 @@ async def test_github_callback_success(
         username="testuser",
     )
 
-    fake_tokens = {
-        "access_token": "test-access-token",
-        "refresh_token": "test-refresh-token",
-        "token_type": "bearer",
-        "expires_in": 1800,
-    }
+    fake_tokens = AuthTokenResponse(
+        access_token="test-access-token",
+        refresh_token="test-refresh-token",
+        token_type="bearer",
+        expires_in=1800,
+    )
 
     with (
         patch(
@@ -104,6 +105,9 @@ async def test_github_callback_success(
         patch(
             "app.api.v1.auth.AuthService"
         ) as mock_auth,
+        patch(
+            "app.api.v1.auth.OAuthHandoffService"
+        ) as mock_handoff,
     ):
         mock_state.return_value.validate_and_consume_state = (
             AsyncMock(return_value=True)
@@ -129,19 +133,22 @@ async def test_github_callback_success(
             AsyncMock(return_value=fake_tokens)
         )
 
+        mock_handoff.return_value.create_handoff = (
+            AsyncMock(return_value="test-handoff-code")
+        )
+
         response = await client.get(
             "/api/v1/auth/github/callback",
             params={
                 "code": "github-code",
                 "state": "valid-state",
             },
+            follow_redirects=False,
         )
 
-    assert response.status_code == 200
+    assert response.status_code in (302, 307)
 
-    data = response.json()
-
-    assert data["access_token"] == "test-access-token"
-    assert data["refresh_token"] == "test-refresh-token"
-    assert data["token_type"] == "bearer"
-    assert data["expires_in"] == 1800
+    assert response.headers["location"] == (
+        "http://localhost:5173/auth/github/callback"
+        "?code=test-handoff-code"
+    )

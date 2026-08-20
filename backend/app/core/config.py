@@ -23,6 +23,10 @@ class Settings(BaseSettings):
 
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    FRONTEND_OAUTH_CALLBACK_URL: str = (
+    "http://localhost:5173/auth/github/callback"
+    )
+    
     JWT_ALGORITHM: str = "HS256"
 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
