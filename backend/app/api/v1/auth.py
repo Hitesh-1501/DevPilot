@@ -58,12 +58,6 @@ async def get_current_user_profile(
     response_model=AuthTokenResponse,
     summary="Refresh access token",
 )
-
-@router.post(
-    "/refresh",
-    response_model=AuthTokenResponse,
-    summary="Refresh access token",
-)
 async def refresh_access_token(
     request: RefreshTokenRequest,
     auth_service: AuthServiceDependency,
