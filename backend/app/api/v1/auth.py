@@ -1,0 +1,237 @@
+from fastapi import APIRouter,Depends, Query
+
+from app.api.dependencies import AuthServiceDependency, CurrentUser
+from app.schemas.user import UserResponse
+from app.schemas.auth import (
+    AuthTokenResponse,
+    GitHubOAuthExchangeRequest,
+    MessageResponse,
+    RefreshTokenRequest,
+)
+from fastapi.responses import RedirectResponse
+
+from app.utils.github_oauth import (
+    build_github_authorization_url,
+    generate_oauth_state,
+)
+from fastapi import Query
+from fastapi.responses import JSONResponse
+
+from app.core.exceptions import AuthenticationError
+from app.services.oauth_state_service import OAuthStateService
+from app.services.github_oauth_service import GitHubOAuthService
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.dependencies import get_db
+from app.services.auth_service import AuthService
+from app.services.github_account_service import GitHubAccountService
+from app.services.github_oauth_service import GitHubOAuthService
+from app.services.oauth_state_service import OAuthStateService
+from app.services.oauth_handoff_service import OAuthHandoffService
+from app.core.redis import redis_client
+from app.core.config import settings
+
+
+
+
+router = APIRouter(
+    prefix="/auth",
+    tags=["Authentication"],
+)
+
+
+@router.get(
+    "/me",
+    response_model=UserResponse,
+    summary="Get current authenticated user",
+)
+async def get_current_user_profile(
+    current_user: CurrentUser,
+) -> UserResponse:
+    """Return the currently authenticated user."""
+
+    return UserResponse.model_validate(current_user)
+
+@router.post(
+    "/refresh",
+    response_model=AuthTokenResponse,
+    summary="Refresh access token",
+)
+async def refresh_access_token(
+    request: RefreshTokenRequest,
+    auth_service: AuthServiceDependency,
+) -> AuthTokenResponse:
+
+    return await auth_service.refresh_access_token(
+        request.refresh_token
+    )
+
+@router.post(
+    "/logout",
+    response_model=MessageResponse,
+    summary="Logout current session",
+)
+async def logout(
+    request: RefreshTokenRequest,
+    auth_service: AuthServiceDependency,
+) -> MessageResponse:
+    """Revoke the current authentication session."""
+
+    await auth_service.logout(request.refresh_token)
+
+    return MessageResponse(
+        message="Successfully logged out."
+    )
+
+
+@router.get(
+    "/github",
+    summary="Start GitHub OAuth authentication",
+)
+async def github_login() -> RedirectResponse:
+    """Redirect the user to GitHub for authentication."""
+
+    state = generate_oauth_state()
+
+    state_service = OAuthStateService()
+
+    await state_service.store_state(state)
+
+    authorization_url = build_github_authorization_url(
+        state=state,
+    )
+
+    return RedirectResponse(
+        url=authorization_url,
+        status_code=302,
+    )
+
+@router.get(
+    "/github/callback",
+    summary="Handle GitHub OAuth callback",
+)
+async def github_callback(
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    error: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> RedirectResponse:
+    """Authenticate a DevPilot user through GitHub OAuth."""
+
+    
+    if error:
+        raise AuthenticationError(
+            "GitHub authorization was denied."
+        )
+
+   
+    if not code:
+        raise AuthenticationError(
+            "GitHub authorization code is missing."
+        )
+
+    
+    if not state:
+        raise AuthenticationError(
+            "GitHub OAuth state is missing."
+        )
+
+    # 1. Validate OAuth state
+    state_service = OAuthStateService()
+
+    is_valid = await state_service.validate_and_consume_state(
+        state
+    )
+
+    if not is_valid:
+        raise AuthenticationError(
+            "Invalid or expired OAuth state."
+        )
+
+    # 2. Exchange authorization code for GitHub access token
+    github_service = GitHubOAuthService()
+
+    github_access_token = (
+        await github_service.exchange_code_for_token(
+            code
+        )
+    )
+
+    # 3. Get GitHub user
+    github_user = await github_service.get_github_user(
+        github_access_token
+    )
+
+    # 4. Get primary verified GitHub email
+    github_email = (
+        await github_service.get_primary_github_email(
+            github_access_token
+        )
+    )
+
+    if not github_email:
+        raise AuthenticationError(
+            "A verified GitHub email is required."
+        )
+
+    # 5. Synchronize User + GitHubAccount
+    github_account_service = GitHubAccountService(db)
+
+    user = await github_account_service.synchronize(
+        github_user=github_user,
+        access_token=github_access_token,
+        email=github_email,
+    )
+
+    # 6. Create DevPilot JWT + refresh session
+    auth_service = AuthService(db)
+
+    tokens = await auth_service.create_authentication_tokens(
+        user_id=str(user.id),
+    )
+    
+    await db.commit()
+
+    handoff_service = OAuthHandoffService(redis_client)
+
+    code = await handoff_service.create_handoff(
+        access_token=tokens.access_token,
+        refresh_token=tokens.refresh_token,
+        token_type=tokens.token_type,
+        expires_in=tokens.expires_in,
+    )
+
+    frontend_url = settings.FRONTEND_OAUTH_CALLBACK_URL
+
+    return RedirectResponse(
+        url=f"{frontend_url}?code={code}",
+    )
+    
+@router.post(
+    "/github/exchange",
+    response_model=AuthTokenResponse,
+    summary="Exchange GitHub OAuth handoff code",
+)
+async def github_oauth_exchange(
+    request: GitHubOAuthExchangeRequest,
+) -> AuthTokenResponse:
+    """Exchange a one-time GitHub OAuth handoff code for DevPilot tokens."""
+
+    handoff_service = OAuthHandoffService(redis_client)
+
+    tokens = await handoff_service.consume_handoff(
+        request.code,
+    )
+
+    if tokens is None:
+        raise AuthenticationError(
+            "Invalid or expired GitHub OAuth handoff code."
+        )
+
+    return AuthTokenResponse(
+        access_token=tokens["access_token"],
+        refresh_token=tokens["refresh_token"],
+        token_type=tokens["token_type"],
+        expires_in=int(tokens["expires_in"]),
+    )

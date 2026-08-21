@@ -1,0 +1,441 @@
+.devpilot-config {
+  min-height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 18% 48%, rgba(91, 43, 255, 0.15), transparent 24rem),
+    radial-gradient(circle at 82% 48%, rgba(0, 207, 255, 0.09), transparent 24rem),
+    var(--background, #0d1117);
+  color: var(--text-primary, #f0f6fc);
+}
+
+.devpilot-config__shell {
+  width: min(900px, 100%);
+  box-sizing: border-box;
+  padding: 22px 30px 24px;
+  border: 1px solid rgba(72, 84, 105, 0.78);
+  border-radius: 10px;
+  background:
+    linear-gradient(145deg, rgba(7, 17, 30, 0.97), rgba(3, 12, 23, 0.97));
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.devpilot-config__brand {
+  display: flex;
+  justify-content: center;
+}
+
+.devpilot-config__brand img {
+  display: block;
+  width: 142px;
+  height: auto;
+  max-width: 100%;
+}
+
+/* ------------------------- Progress ------------------------- */
+
+.devpilot-config__progress {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: start;
+  margin: 18px auto 0;
+}
+
+.devpilot-config__progress-item {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  z-index: 1;
+}
+
+.devpilot-config__progress-item > span {
+  color: var(--text-primary, #f0f6fc);
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.devpilot-config__progress-circle {
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1px solid #536075;
+  border-radius: 50%;
+  background: #101925;
+  color: #e4e9f1;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.devpilot-config__progress-circle.is-active {
+  border-color: #9b5cff;
+  background: linear-gradient(135deg, #7133f2, #8e49ff);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(126, 60, 255, 0.3);
+}
+
+.devpilot-config__progress-line {
+  position: absolute;
+  z-index: -1;
+  top: 13px;
+  left: calc(50% + 13px);
+  width: calc(100% - 26px);
+  height: 1px;
+  background: #455164;
+}
+
+/* ------------------------- Heading ------------------------- */
+
+.devpilot-config__header {
+  margin: 27px auto 18px;
+  text-align: center;
+}
+
+.devpilot-config__header h1 {
+  margin: 0;
+  color: var(--text-primary, #f0f6fc);
+  font-size: 23px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.devpilot-config__header p {
+  margin: 9px 0 0;
+  color: var(--text-secondary, #c9d1d9);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ------------------------- GitHub card ------------------------- */
+
+.devpilot-config__github-card {
+  width: min(760px, 100%);
+  min-height: 122px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 22px 35px;
+  border: 1px solid #46536a;
+  border-radius: 9px;
+  background:
+    linear-gradient(145deg, rgba(15, 27, 44, 0.92), rgba(7, 18, 31, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.018);
+}
+
+.devpilot-config__github-avatar {
+  position: relative;
+  flex: 0 0 auto;
+  width: 78px;
+  height: 78px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f1f4f8;
+  color: #0b1320;
+}
+
+.devpilot-config__github-avatar > svg {
+  width: 58px;
+  height: 58px;
+}
+
+.devpilot-config__success-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #07121f;
+  border-radius: 50%;
+  background: #22c55e;
+  color: #fff;
+}
+
+.devpilot-config__success-badge svg {
+  width: 22px;
+  height: 22px;
+}
+
+.devpilot-config__github-copy {
+  min-width: 0;
+}
+
+.devpilot-config__github-copy h2 {
+  margin: 0 0 13px;
+  color: #f4f6fa;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.devpilot-config__username {
+  margin: 0;
+  color: #f1f4f8;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.devpilot-config__status {
+  margin: 3px 0 0;
+  color: #aab4c4;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* ------------------------- Notice ------------------------- */
+
+.devpilot-config__notice {
+  width: min(760px, 100%);
+  box-sizing: border-box;
+  margin: 17px auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 0 5px;
+  color: #c6d0df;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.devpilot-config__notice svg {
+  flex: 0 0 auto;
+  color: var(--accent, #06b6d4);
+}
+
+/* ------------------------- Actions ------------------------- */
+
+.devpilot-config__actions {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 53px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.devpilot-config__back,
+.devpilot-config__continue {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    filter 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.devpilot-config__back {
+  border: 1px solid #4a576a;
+  background: rgba(8, 17, 29, 0.72);
+  color: #e7ebf2;
+}
+
+.devpilot-config__continue {
+  border: 1px solid rgba(137, 67, 255, 0.82);
+  background: linear-gradient(100deg, #6b31ef, #7138f4 55%, #513cff);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(93, 47, 237, 0.22);
+}
+
+.devpilot-config__back:hover,
+.devpilot-config__continue:hover {
+  transform: translateY(-1px);
+}
+
+.devpilot-config__continue:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 11px 24px rgba(93, 47, 237, 0.3);
+}
+
+.devpilot-config__back:focus-visible,
+.devpilot-config__continue:focus-visible {
+  outline: 2px solid var(--accent, #06b6d4);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devpilot-config__back,
+  .devpilot-config__continue {
+    transition: none;
+  }
+}
+
+/* ------------------------- Responsive ------------------------- */
+
+@media (max-width: 700px) {
+  .devpilot-config {
+    min-height: 100svh;
+    align-items: flex-start;
+    padding: 16px 12px;
+  }
+
+  .devpilot-config__shell {
+    padding: 20px 16px 19px;
+    border-radius: 9px;
+  }
+
+  .devpilot-config__brand img {
+    width: 125px;
+  }
+
+  .devpilot-config__progress {
+    margin-top: 17px;
+  }
+
+  .devpilot-config__progress-item {
+    gap: 7px;
+  }
+
+  .devpilot-config__progress-item > span {
+    max-width: 72px;
+    white-space: normal;
+    font-size: 9px;
+  }
+
+  .devpilot-config__progress-circle {
+    width: 25px;
+    height: 25px;
+    font-size: 11px;
+  }
+
+  .devpilot-config__progress-line {
+    top: 12px;
+  }
+
+  .devpilot-config__header {
+    margin-top: 25px;
+  }
+
+  .devpilot-config__header h1 {
+    font-size: 21px;
+  }
+
+  .devpilot-config__header p {
+    font-size: 11px;
+  }
+
+  .devpilot-config__github-card {
+    min-height: 108px;
+    gap: 18px;
+    padding: 17px 20px;
+  }
+
+  .devpilot-config__github-avatar {
+    width: 68px;
+    height: 68px;
+  }
+
+  .devpilot-config__github-avatar > svg {
+    width: 51px;
+    height: 51px;
+  }
+
+  .devpilot-config__github-copy h2 {
+    margin-bottom: 10px;
+    font-size: 14px;
+  }
+
+  .devpilot-config__username {
+    font-size: 12px;
+  }
+
+  .devpilot-config__status,
+  .devpilot-config__notice {
+    font-size: 10px;
+  }
+
+  .devpilot-config__actions {
+    margin-top: 40px;
+  }
+}
+
+@media (max-width: 440px) {
+  .devpilot-config {
+    padding: 10px 8px;
+  }
+
+  .devpilot-config__shell {
+    padding: 18px 12px 17px;
+  }
+
+  .devpilot-config__progress-item > span {
+    font-size: 8px;
+  }
+
+  .devpilot-config__github-card {
+    gap: 14px;
+    padding-inline: 15px;
+  }
+
+  .devpilot-config__github-avatar {
+    width: 61px;
+    height: 61px;
+  }
+
+  .devpilot-config__github-avatar > svg {
+    width: 45px;
+    height: 45px;
+  }
+
+  .devpilot-config__success-badge {
+    width: 27px;
+    height: 27px;
+  }
+
+  .devpilot-config__success-badge svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .devpilot-config__github-copy h2 {
+    font-size: 13px;
+  }
+
+  .devpilot-config__status {
+    font-size: 9px;
+  }
+
+  .devpilot-config__notice {
+    align-items: flex-start;
+  }
+
+  .devpilot-config__actions {
+    margin-top: 34px;
+  }
+
+  .devpilot-config__back,
+  .devpilot-config__continue {
+    min-height: 36px;
+    padding-inline: 14px;
+    font-size: 11px;
+  }
+}
