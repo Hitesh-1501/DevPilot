@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+
 class GitHubError(Exception):
     """Base exception for GitHub integration errors."""
 
@@ -32,7 +35,7 @@ class GitHubValidationError(GitHubError):
 
 
 class GitHubRateLimitError(GitHubError):
-    """GitHub API rate limit was exceeded."""
+    """GitHub rate limit was exceeded."""
 
 
 class GitHubServerError(GitHubError):

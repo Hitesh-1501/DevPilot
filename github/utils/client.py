@@ -4,13 +4,24 @@ from typing import Any
 
 import httpx
 
+from backend.app.core.config import settings
+
+from github.utils.exceptions import (
+    GitHubAuthenticationError,
+    GitHubConnectionError,
+    GitHubError,
+    GitHubNotFoundError,
+    GitHubPermissionError,
+    GitHubRateLimitError,
+    GitHubServerError,
+    GitHubValidationError,
+)
+
+from github.utils.rate_limit import GitHubRateLimit
+
 
 class GitHubClient:
-    """Async client for authenticated GitHub REST API requests."""
-
-    BASE_URL = "https://api.github.com"
-    API_VERSION = "2026-03-10"
-    USER_AGENT = "DevPilot"
+    """Authenticated asynchronous GitHub REST API client."""
 
     def __init__(
         self,
@@ -22,15 +33,17 @@ class GitHubClient:
             raise ValueError("GitHub access token is required.")
 
         self._client = httpx.AsyncClient(
-            base_url=self.BASE_URL,
+            base_url=settings.GITHUB_API_BASE_URL,
             timeout=timeout,
             headers={
                 "Accept": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",
-                "X-GitHub-Api-Version": self.API_VERSION,
-                "User-Agent": self.USER_AGENT,
+                "X-GitHub-Api-Version": settings.GITHUB_API_VERSION,
+                "User-Agent": "DevPilot",
             },
         )
+
+        self.last_rate_limit: GitHubRateLimit | None = None
 
     async def get(
         self,
@@ -38,14 +51,11 @@ class GitHubClient:
         *,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        response = await self._client.get(
+        return await self._request(
+            "GET",
             endpoint,
             params=params,
         )
-
-        response.raise_for_status()
-
-        return response.json()
 
     async def post(
         self,
@@ -54,15 +64,12 @@ class GitHubClient:
         json: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        response = await self._client.post(
+        return await self._request(
+            "POST",
             endpoint,
             json=json,
             params=params,
         )
-
-        response.raise_for_status()
-
-        return response.json()
 
     async def patch(
         self,
@@ -71,15 +78,12 @@ class GitHubClient:
         json: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        response = await self._client.patch(
+        return await self._request(
+            "PATCH",
             endpoint,
             json=json,
             params=params,
         )
-
-        response.raise_for_status()
-
-        return response.json()
 
     async def put(
         self,
@@ -88,15 +92,12 @@ class GitHubClient:
         json: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        response = await self._client.put(
+        return await self._request(
+            "PUT",
             endpoint,
             json=json,
             params=params,
         )
-
-        response.raise_for_status()
-
-        return response.json()
 
     async def delete(
         self,
@@ -104,17 +105,142 @@ class GitHubClient:
         *,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        response = await self._client.delete(
+        return await self._request(
+            "DELETE",
             endpoint,
             params=params,
         )
 
-        response.raise_for_status()
+    async def _request(
+        self,
+        method: str,
+        endpoint: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> Any:
+        try:
+            response = await self._client.request(
+                method,
+                endpoint,
+                params=params,
+                json=json,
+            )
 
+        except httpx.TimeoutException as exc:
+            raise GitHubConnectionError(
+                "GitHub request timed out."
+            ) from exc
+
+        except httpx.RequestError as exc:
+            raise GitHubConnectionError(
+                "Unable to communicate with GitHub."
+            ) from exc
+
+        self.last_rate_limit = GitHubRateLimit.from_headers(
+            response.headers
+        )
+
+        if response.is_success:
+            return self._parse_success_response(response)
+
+        raise self._build_error(response)
+
+    @staticmethod
+    def _parse_success_response(
+        response: httpx.Response,
+    ) -> Any:
         if response.status_code == 204:
             return None
 
-        return response.json()
+        if not response.content:
+            return None
+
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise GitHubError(
+                "GitHub returned an invalid JSON response.",
+                status_code=response.status_code,
+            ) from exc
+
+    @staticmethod
+    def _build_error(
+        response: httpx.Response,
+    ) -> GitHubError:
+        try:
+            response_data = response.json()
+        except ValueError:
+            response_data = None
+
+        status_code = response.status_code
+
+        message = "GitHub API request failed."
+
+        if isinstance(response_data, dict):
+            github_message = response_data.get("message")
+
+            if isinstance(github_message, str):
+                message = github_message
+
+        if status_code == 401:
+            return GitHubAuthenticationError(
+                message,
+                status_code=status_code,
+                response_data=response_data,
+            )
+
+        if status_code == 403:
+            remaining = response.headers.get(
+                "x-ratelimit-remaining"
+            )
+
+            if remaining == "0":
+                return GitHubRateLimitError(
+                    "GitHub API rate limit exceeded.",
+                    status_code=status_code,
+                    response_data=response_data,
+                )
+
+            return GitHubPermissionError(
+                message,
+                status_code=status_code,
+                response_data=response_data,
+            )
+
+        if status_code == 404:
+            return GitHubNotFoundError(
+                message,
+                status_code=status_code,
+                response_data=response_data,
+            )
+
+        if status_code == 422:
+            return GitHubValidationError(
+                message,
+                status_code=status_code,
+                response_data=response_data,
+            )
+
+        if status_code == 429:
+            return GitHubRateLimitError(
+                "GitHub API rate limit exceeded.",
+                status_code=status_code,
+                response_data=response_data,
+            )
+
+        if 500 <= status_code <= 599:
+            return GitHubServerError(
+                message,
+                status_code=status_code,
+                response_data=response_data,
+            )
+
+        return GitHubError(
+            message,
+            status_code=status_code,
+            response_data=response_data,
+        )
 
     async def close(self) -> None:
         """Close the underlying HTTP client."""
