@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from github.repositories.models import RepositoryPage
+from github.repositories.models import RepositoryPage, RepositorySearchResult
 from github.utils.client import GitHubClient
 
 
@@ -30,7 +30,7 @@ class RepositoryFetcher:
 
         repositories: list[dict[str, Any]] = response.json()
 
-        pagination = await self._client.get_pagination(response)
+        pagination = self._client.get_pagination(response)
 
         return RepositoryPage(
             repositories=repositories,
@@ -69,16 +69,35 @@ class RepositoryFetcher:
         *,
         page: int = 1,
         per_page: int = 30,
-    ) -> dict[str, Any]:
+    ) -> RepositorySearchResult:
         """Search GitHub repositories."""
 
-        return await self._client.get(
+        if not query.strip():
+            raise ValueError(
+                "Repository search query is required."
+            )
+
+        response = await self._client.get_response(
             "/search/repositories",
             params={
                 "q": query,
                 "page": page,
                 "per_page": per_page,
             },
+        )
+
+        data = response.json()
+
+        pagination = self._client.get_pagination(response)
+
+        return RepositorySearchResult(
+            total_count=data.get("total_count", 0),
+            incomplete_results=data.get(
+                "incomplete_results",
+                False,
+            ),
+            repositories=data.get("items", []),
+            pagination=pagination,
         )
 
     async def get_contents(
