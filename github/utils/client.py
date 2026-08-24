@@ -16,6 +16,10 @@ from github.utils.exceptions import (
     GitHubServerError,
     GitHubValidationError,
 )
+from github.utils.pagination import (
+    PaginationInfo,
+    parse_link_header,
+)
 
 from github.utils.rate_limit import GitHubRateLimit
 
@@ -45,18 +49,77 @@ class GitHubClient:
 
         self.last_rate_limit: GitHubRateLimit | None = None
 
+    async def _request_raw(
+        self,
+        method: str,
+        endpoint: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        try:
+            response = await self._client.request(
+                method,
+                endpoint,
+                params=params,
+                json=json,
+            )
+
+        except httpx.TimeoutException as exc:
+            raise GitHubConnectionError(
+                "GitHub request timed out."
+            ) from exc
+
+        except httpx.RequestError as exc:
+            raise GitHubConnectionError(
+                "Unable to communicate with GitHub."
+            ) from exc
+
+        self.last_rate_limit = (
+            GitHubRateLimit.from_headers(response.headers)
+        )
+
+        if response.is_success:
+            return response
+
+        raise self._build_error(response)
+
     async def get(
         self,
         endpoint: str,
         *,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        return await self._request(
+        response = await self._request_raw(
             "GET",
             endpoint,
             params=params,
         )
 
+        return self._parse_success_response(response)
+
+    async def get_response(
+        self,
+        endpoint: str,
+        *,
+        params: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        return await self._request_raw(
+            "GET",
+            endpoint,
+            params=params,
+        )
+
+    def get_pagination(
+        self,
+        response: httpx.Response,
+    ) -> PaginationInfo:
+        """Extract pagination information from a GitHub response."""
+
+        return parse_link_header(
+            response.headers.get("link")
+        )
+            
     async def post(
         self,
         endpoint: str,

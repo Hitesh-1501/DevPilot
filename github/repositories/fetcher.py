@@ -19,7 +19,7 @@ class RepositoryFetcher:
     ) -> list[dict[str, Any]]:
         """List repositories accessible to the authenticated user."""
 
-        return await self._client.get(
+        return await self._client.get_response(
             "/user/repos",
             params={
                 "page": page,
