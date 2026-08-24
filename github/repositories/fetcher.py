@@ -37,6 +37,17 @@ class RepositoryFetcher:
             pagination=pagination,
         )
 
+    @staticmethod
+    def _validate_repository_identifier(
+        owner: str,
+        repo: str,
+    ) -> None:
+        if not owner.strip():
+            raise ValueError("Repository owner is required.")
+
+        if not repo.strip():
+            raise ValueError("Repository name is required.")
+
     async def get_repository(
         self,
         owner: str,
@@ -44,10 +55,14 @@ class RepositoryFetcher:
     ) -> dict[str, Any]:
         """Get repository details."""
 
+        self._validate_repository_identifier(
+            owner,
+            repo,
+        )
+
         return await self._client.get(
             f"/repos/{owner}/{repo}"
         )
-
     async def search_repositories(
         self,
         query: str,
