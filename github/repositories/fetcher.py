@@ -1,1 +1,79 @@
-"""Module stub."""
+from __future__ import annotations
+
+from typing import Any
+
+from github.utils.client import GitHubClient
+
+
+class RepositoryFetcher:
+    """GitHub repository API operations."""
+
+    def __init__(self, client: GitHubClient) -> None:
+        self._client = client
+
+    async def list_user_repositories(
+        self,
+        *,
+        page: int = 1,
+        per_page: int = 30,
+    ) -> list[dict[str, Any]]:
+        """List repositories accessible to the authenticated user."""
+
+        return await self._client.get(
+            "/user/repos",
+            params={
+                "page": page,
+                "per_page": per_page,
+            },
+        )
+
+    async def get_repository(
+        self,
+        owner: str,
+        repo: str,
+    ) -> dict[str, Any]:
+        """Get repository details."""
+
+        return await self._client.get(
+            f"/repos/{owner}/{repo}"
+        )
+
+    async def search_repositories(
+        self,
+        query: str,
+        *,
+        page: int = 1,
+        per_page: int = 30,
+    ) -> dict[str, Any]:
+        """Search GitHub repositories."""
+
+        return await self._client.get(
+            "/search/repositories",
+            params={
+                "q": query,
+                "page": page,
+                "per_page": per_page,
+            },
+        )
+
+    async def get_contents(
+        self,
+        owner: str,
+        repo: str,
+        *,
+        path: str = "",
+        ref: str | None = None,
+    ) -> Any:
+        """Get repository contents."""
+
+        params: dict[str, str] = {}
+
+        if ref is not None:
+            params["ref"] = ref
+
+        endpoint = f"/repos/{owner}/{repo}/contents/{path}"
+
+        return await self._client.get(
+            endpoint,
+            params=params or None,
+        )
