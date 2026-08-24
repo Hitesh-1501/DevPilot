@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from github.repositories.models import RepositoryPage
 from github.utils.client import GitHubClient
 
 
@@ -16,15 +17,24 @@ class RepositoryFetcher:
         *,
         page: int = 1,
         per_page: int = 30,
-    ) -> list[dict[str, Any]]:
+    ) -> RepositoryPage:
         """List repositories accessible to the authenticated user."""
 
-        return await self._client.get_response(
+        response = await self._client.get_response(
             "/user/repos",
             params={
                 "page": page,
                 "per_page": per_page,
             },
+        )
+
+        repositories: list[dict[str, Any]] = response.json()
+
+        pagination = await self._client.get_pagination(response)
+
+        return RepositoryPage(
+            repositories=repositories,
+            pagination=pagination,
         )
 
     async def get_repository(
