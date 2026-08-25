@@ -324,8 +324,8 @@ async def test_search_repositories_integration() -> None:
         assert "full_name" in repository
 
 
-    @pytest.mark.asyncio
-    async def test_get_repository_root_contents() -> None:
+@pytest.mark.asyncio
+async def test_get_repository_root_contents() -> None:
         client = AsyncMock()
         client.get.return_value = []
 
@@ -344,8 +344,8 @@ async def test_search_repositories_integration() -> None:
         assert result == []
 
 
-    @pytest.mark.asyncio
-    async def test_get_file_contents() -> None:
+@pytest.mark.asyncio
+async def test_get_file_contents() -> None:
         client = AsyncMock()
         client.get.return_value = {
             "type": "file",
@@ -367,8 +367,8 @@ async def test_search_repositories_integration() -> None:
 
         assert result["type"] == "file"
 
-    @pytest.mark.asyncio
-    async def test_get_directory_contents() -> None:
+@pytest.mark.asyncio
+async def test_get_directory_contents() -> None:
         client = AsyncMock()
         client.get.return_value = [
             {
@@ -393,8 +393,8 @@ async def test_search_repositories_integration() -> None:
         assert isinstance(result, list)
 
 
-    @pytest.mark.asyncio
-    async def test_get_contents_encodes_path() -> None:
+@pytest.mark.asyncio
+async def test_get_contents_encodes_path() -> None:
         client = AsyncMock()
         client.get.return_value = {}
 
@@ -413,8 +413,8 @@ async def test_search_repositories_integration() -> None:
         )
 
 
-    @pytest.mark.asyncio
-    async def test_get_contents_with_ref() -> None:
+@pytest.mark.asyncio
+async def test_get_contents_with_ref() -> None:
         client = AsyncMock()
         client.get.return_value = {}
 
@@ -433,8 +433,8 @@ async def test_search_repositories_integration() -> None:
         )
 
     
-    @pytest.mark.asyncio
-    async def test_get_contents_rejects_empty_ref() -> None:
+@pytest.mark.asyncio
+async def test_get_contents_rejects_empty_ref() -> None:
         client = AsyncMock()
         fetcher = RepositoryFetcher(client)
 
@@ -452,8 +452,8 @@ async def test_search_repositories_integration() -> None:
         client.get.assert_not_awaited()
 
 
-    @pytest.mark.asyncio
-    async def test_get_repository_contents_integration() -> None:
+@pytest.mark.asyncio
+async def test_get_repository_contents_integration() -> None:
         github_account = GitHubAccount(
             user_id="test-user-id",
             github_id=123456789,
