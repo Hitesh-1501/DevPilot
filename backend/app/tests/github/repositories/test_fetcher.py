@@ -322,3 +322,156 @@ async def test_search_repositories_integration() -> None:
         assert "id" in repository
         assert "name" in repository
         assert "full_name" in repository
+
+
+    @pytest.mark.asyncio
+    async def test_get_repository_root_contents() -> None:
+        client = AsyncMock()
+        client.get.return_value = []
+
+        fetcher = RepositoryFetcher(client)
+
+        result = await fetcher.get_contents(
+            "Hitesh-1501",
+            "DevPilot",
+        )
+
+        client.get.assert_awaited_once_with(
+            "/repos/Hitesh-1501/DevPilot/contents",
+            params=None,
+        )
+
+        assert result == []
+
+
+    @pytest.mark.asyncio
+    async def test_get_file_contents() -> None:
+        client = AsyncMock()
+        client.get.return_value = {
+            "type": "file",
+            "name": "README.md",
+        }
+
+        fetcher = RepositoryFetcher(client)
+
+        result = await fetcher.get_contents(
+            "Hitesh-1501",
+            "DevPilot",
+            path="README.md",
+        )
+
+        client.get.assert_awaited_once_with(
+            "/repos/Hitesh-1501/DevPilot/contents/README.md",
+            params=None,
+        )
+
+        assert result["type"] == "file"
+
+    @pytest.mark.asyncio
+    async def test_get_directory_contents() -> None:
+        client = AsyncMock()
+        client.get.return_value = [
+            {
+                "type": "file",
+                "name": "MainActivity.kt",
+            }
+        ]
+
+        fetcher = RepositoryFetcher(client)
+
+        result = await fetcher.get_contents(
+            "Hitesh-1501",
+            "DevPilot",
+            path="app/src",
+        )
+
+        client.get.assert_awaited_once_with(
+            "/repos/Hitesh-1501/DevPilot/contents/app/src",
+            params=None,
+        )
+
+        assert isinstance(result, list)
+
+
+    @pytest.mark.asyncio
+    async def test_get_contents_encodes_path() -> None:
+        client = AsyncMock()
+        client.get.return_value = {}
+
+        fetcher = RepositoryFetcher(client)
+
+        await fetcher.get_contents(
+            "Hitesh-1501",
+            "DevPilot",
+            path="docs/My Project/readme.md",
+        )
+
+        client.get.assert_awaited_once_with(
+            "/repos/Hitesh-1501/DevPilot/contents/"
+            "docs/My%20Project/readme.md",
+            params=None,
+        )
+
+
+    @pytest.mark.asyncio
+    async def test_get_contents_with_ref() -> None:
+        client = AsyncMock()
+        client.get.return_value = {}
+
+        fetcher = RepositoryFetcher(client)
+
+        await fetcher.get_contents(
+            "Hitesh-1501",
+            "DevPilot",
+            path="README.md",
+            ref="develop",
+        )
+
+        client.get.assert_awaited_once_with(
+            "/repos/Hitesh-1501/DevPilot/contents/README.md",
+            params={"ref": "develop"},
+        )
+
+    
+    @pytest.mark.asyncio
+    async def test_get_contents_rejects_empty_ref() -> None:
+        client = AsyncMock()
+        fetcher = RepositoryFetcher(client)
+
+        with pytest.raises(
+            ValueError,
+            match="Repository ref cannot be empty",
+        ):
+            await fetcher.get_contents(
+                "Hitesh-1501",
+                "DevPilot",
+                path="README.md",
+                ref="   ",
+            )
+
+        client.get.assert_not_awaited()
+
+
+    @pytest.mark.asyncio
+    async def test_get_repository_contents_integration() -> None:
+        github_account = GitHubAccount(
+            user_id="test-user-id",
+            github_id=123456789,
+            github_username="testuser",
+            access_token=settings.GITHUB_TEST_ACCESS_TOKEN,
+        )
+
+        async with GitHubAccountClientService.create_client(
+            github_account
+        ) as github:
+            fetcher = RepositoryFetcher(github)
+
+            result = await fetcher.get_contents(
+                "Hitesh-1501",
+                "DevPilot",
+                path="README.md",
+            )
+
+        assert isinstance(result, dict)
+        assert result["type"] == "file"
+        assert result["name"] == "README.md"

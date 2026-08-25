@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from urllib.parse import quote
+
+
 from github.repositories.models import RepositoryPage, RepositorySearchResult
 from github.utils.client import GitHubClient
 
@@ -100,6 +103,19 @@ class RepositoryFetcher:
             pagination=pagination,
         )
 
+
+    @staticmethod
+    def _encode_repository_path(path: str) -> str:
+        """URL-encode a repository path while preserving separators."""
+
+        if not path:
+            return ""
+
+        return quote(
+            path.strip("/"),
+            safe="/",
+        )
+
     async def get_contents(
         self,
         owner: str,
@@ -108,14 +124,31 @@ class RepositoryFetcher:
         path: str = "",
         ref: str | None = None,
     ) -> Any:
-        """Get repository contents."""
+        """Get repository file or directory contents."""
+
+        self._validate_repository_identifier(
+            owner,
+            repo,
+        )
+
+        if ref is not None and not ref.strip():
+            raise ValueError(
+                "Repository ref cannot be empty."
+            )
+
+        encoded_path = self._encode_repository_path(path)
+
+        endpoint = (
+            f"/repos/{owner}/{repo}/contents"
+        )
+
+        if encoded_path:
+            endpoint += f"/{encoded_path}"
 
         params: dict[str, str] = {}
 
         if ref is not None:
             params["ref"] = ref
-
-        endpoint = f"/repos/{owner}/{repo}/contents/{path}"
 
         return await self._client.get(
             endpoint,
