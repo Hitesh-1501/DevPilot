@@ -58,3 +58,9 @@ class GitHubAccount(Base):
         "User",
         back_populates="github_account",
     )
+    
+    repositories: Mapped[list["Repository"]] = relationship(
+        "Repository",
+        back_populates="github_account",
+        cascade="all, delete-orphan",
+    )
