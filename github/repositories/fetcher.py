@@ -5,8 +5,9 @@ from typing import Any
 from urllib.parse import quote
 
 
-from github.repositories.models import RepositoryPage, RepositorySearchResult
+from github.repositories.models import BranchPage, RepositoryPage, RepositoryPermissions, RepositorySearchResult
 from github.utils.client import GitHubClient
+from github.utils.exceptions import GitHubError
 
 
 class RepositoryFetcher:
@@ -153,4 +154,61 @@ class RepositoryFetcher:
         return await self._client.get(
             endpoint,
             params=params or None,
+        )
+
+    async def list_branches(
+        self,
+        owner: str,
+        repo: str,
+        *,
+        page: int = 1,
+        per_page: int = 30,
+    ) -> BranchPage:
+        """List branches for a repository."""
+
+        self._validate_repository_identifier(
+            owner,
+            repo,
+        )
+
+        response = await self._client.get_response(
+            f"/repos/{owner}/{repo}/branches",
+            params={
+                "page": page,
+                "per_page": per_page,
+            },
+        )
+
+        branches = response.json()
+
+        return BranchPage(
+            branches=branches,
+            pagination=self._client.get_pagination(response),
+        )
+
+
+    async def get_repository_permissions(
+        self,
+        owner: str,
+        repo: str,
+    ) -> RepositoryPermissions:
+        """Get authenticated user's permissions for a repository."""
+
+        repository = await self.get_repository(
+            owner,
+            repo,
+        )
+
+        permissions = repository.get("permissions")
+
+        if not isinstance(permissions, dict):
+            raise GitHubError(
+                "Repository response does not contain "
+                "permissions."
+            )
+
+        return RepositoryPermissions(
+            pull=bool(permissions.get("pull", False)),
+            push=bool(permissions.get("push", False)),
+            admin=bool(permissions.get("admin", False)),
         )

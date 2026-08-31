@@ -22,3 +22,16 @@ class RepositorySearchResult:
     incomplete_results: bool
     repositories: list[dict[str, Any]]
     pagination: PaginationInfo
+
+
+@dataclass(frozen=True)
+class BranchPage:
+    branches: list[dict[str, Any]]
+    pagination: PaginationInfo
+
+
+@dataclass(frozen=True)
+class RepositoryPermissions:
+    pull: bool
+    push: bool
+    admin: bool

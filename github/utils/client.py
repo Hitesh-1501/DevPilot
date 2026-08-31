@@ -82,6 +82,15 @@ class GitHubClient:
         if response.is_success:
             return response
 
+        
+        print(
+            f"GitHub API error: "
+            f"{response.status_code} "
+            f"{response.request.method} "
+            f"{response.request.url}"
+        )
+        print(f"GitHub response: {response.text}")
+
         raise self._build_error(response)
 
     async def get(
