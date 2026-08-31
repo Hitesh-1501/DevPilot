@@ -1,14 +1,7 @@
 import type { ReactNode } from "react";
-
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-} from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import LandingPage from "../features/landing/pages/LandingPage";
-
 import LoginPage from "../features/auth/pages/LoginPage";
 import GitHubCallbackPage from "../features/auth/pages/GitHubCallbackPage";
 
@@ -31,11 +24,7 @@ function ProtectedShell({ children }: { children: ReactNode }) {
   );
 }
 
-function ProtectedOnboarding({
-  children,
-}: {
-  children: ReactNode;
-}) {
+function ProtectedOnboarding({ children }: { children: ReactNode }) {
   return <ProtectedRoute>{children}</ProtectedRoute>;
 }
 
@@ -51,16 +40,12 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-
-        {/* Public routes */}
+        {/* Public */}
         <Route path="/" element={<LandingPage />} />
 
         <Route path="/login" element={<LoginPage />} />
 
-        <Route
-          path="/auth/github/callback"
-          element={<GitHubCallbackPage />}
-        />
+        <Route path="/auth/github/callback" element={<GitHubCallbackPage />} />
 
         {/* Onboarding */}
         <Route
@@ -173,11 +158,7 @@ function App() {
         />
 
         {/* Fallback */}
-        <Route
-          path="*"
-          element={<Navigate to="/" replace />}
-        />
-
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
