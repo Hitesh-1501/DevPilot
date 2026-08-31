@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.services.github_account_client_service import GitHubAccountClientService
 from app.models.github_account import GitHubAccount
 from github.repositories.fetcher import RepositoryFetcher
+from github.utils.exceptions import GitHubError
 from github.utils.pagination import PaginationInfo
 
 
@@ -475,3 +476,241 @@ async def test_get_repository_contents_integration() -> None:
         assert isinstance(result, dict)
         assert result["type"] == "file"
         assert result["name"] == "README.md"
+        
+
+@pytest.mark.asyncio
+async def test_list_branches() -> None:
+    client = AsyncMock()
+
+    response = httpx.Response(
+        200,
+        json=[
+            {
+                "name": "main",
+                "commit": {
+                    "sha": "abc123",
+                },
+                "protected": False,
+            },
+            {
+                "name": "develop",
+                "commit": {
+                    "sha": "def456",
+                },
+                "protected": True,
+            },
+        ],
+    )
+
+    client.get_response.return_value = response
+    client.get_pagination.return_value = PaginationInfo()
+
+    fetcher = RepositoryFetcher(client)
+
+    result = await fetcher.list_branches(
+        "Hitesh-1501",
+        "DevPilot",
+    )
+
+    client.get_response.assert_awaited_once_with(
+        "/repos/Hitesh-1501/DevPilot/branches",
+        params={
+            "page": 1,
+            "per_page": 30,
+        },
+    )
+
+    assert len(result.branches) == 2
+    assert result.branches[0]["name"] == "main"
+    assert result.branches[1]["name"] == "develop"
+
+
+@pytest.mark.asyncio
+async def test_list_branches_passes_pagination_parameters() -> None:
+    client = AsyncMock()
+
+    response = httpx.Response(
+        200,
+         json=[
+            {
+                "name": "main",
+                "commit": {
+                    "sha": "abc123",
+                },
+                "protected": False,
+            }
+        ],
+        headers={
+            "Link": (
+                '<https://api.github.com/repos/'
+                'Hitesh-1501/DevPilot/branches?page=2>; rel="next", '
+                '<https://api.github.com/repos/'
+                'Hitesh-1501/DevPilot/branches?page=5>; rel="last"'
+            )
+        },
+    )
+
+    client.get_response.return_value = response
+    client.get_pagination.return_value = PaginationInfo()
+
+    fetcher = RepositoryFetcher(client)
+
+    await fetcher.list_branches(
+        "Hitesh-1501",
+        "DevPilot",
+        page=3,
+        per_page=20,
+    )
+
+    client.get_response.assert_awaited_once_with(
+        "/repos/Hitesh-1501/DevPilot/branches",
+        params={
+            "page": 3,
+            "per_page": 20,
+        },
+    )
+
+@pytest.mark.asyncio
+async def test_list_branches_integration() -> None:
+    github_account = GitHubAccount(
+        user_id="test-user-id",
+        github_id=123456789,
+        github_username="testuser",
+        access_token=settings.GITHUB_TEST_ACCESS_TOKEN,
+    )
+
+    async with GitHubAccountClientService.create_client(
+        github_account
+    ) as github:
+        fetcher = RepositoryFetcher(github)
+
+        result = await fetcher.list_branches(
+            "Hitesh-1501",
+            "DevPilot",
+        )
+
+    assert isinstance(result.branches, list)
+    assert result.pagination is not None
+
+    for branch in result.branches:
+        assert "name" in branch
+        assert "commit" in branch
+
+
+@pytest.mark.asyncio
+async def test_get_repository_permissions() -> None:
+    client = AsyncMock()
+
+    client.get.return_value = {
+        "id": 123,
+        "name": "DevPilot",
+        "permissions": {
+            "pull": True,
+            "push": True,
+            "admin": False,
+        },
+    }
+
+    fetcher = RepositoryFetcher(client)
+
+    result = await fetcher.get_repository_permissions(
+        "Hitesh-1501",
+        "DevPilot",
+    )
+
+    assert result.pull is True
+    assert result.push is True
+    assert result.admin is False
+
+
+@pytest.mark.asyncio
+async def test_repository_permissions_read_only() -> None:
+    client = AsyncMock()
+    fetcher = RepositoryFetcher(client)
+
+    fetcher.get_repository = AsyncMock(
+        return_value={
+            "permissions": {
+                "pull": True,
+                "push": False,
+                "admin": False,
+            },
+        }
+    )
+
+    result = await fetcher.get_repository_permissions(
+        "owner",
+        "repo",
+    )
+
+    assert result.pull is True
+    assert result.push is False
+    assert result.admin is False
+
+@pytest.mark.asyncio
+async def test_repository_permissions_admin() -> None:
+    client = AsyncMock()
+    fetcher = RepositoryFetcher(client)
+
+    fetcher.get_repository = AsyncMock(
+        return_value={
+            "permissions": {
+                "pull": True,
+                "push": True,
+                "admin": True,
+            },
+        }
+    )
+
+    result = await fetcher.get_repository_permissions(
+        "owner",
+        "repo",
+    )
+
+    assert result.pull is True
+    assert result.push is True
+    assert result.admin is True
+
+
+@pytest.mark.asyncio
+async def test_repository_permissions_missing() -> None:
+    client = AsyncMock()
+    fetcher = RepositoryFetcher(client)
+
+    fetcher.get_repository = AsyncMock(
+        return_value={
+            "id": 123,
+            "name": "DevPilot",
+        }
+    )
+
+    with pytest.raises(GitHubError, match="Repository response does not contain permissions"):
+        await fetcher.get_repository_permissions(
+            "owner",
+            "repo",
+        )
+        
+@pytest.mark.asyncio
+async def test_get_repository_permissions_integration() -> None:
+    github_account = GitHubAccount(
+        user_id="test-user-id",
+        github_id=123456789,
+        github_username="testuser",
+        access_token=settings.GITHUB_TEST_ACCESS_TOKEN,
+    )
+
+    async with GitHubAccountClientService.create_client(
+        github_account
+    ) as github:
+        fetcher = RepositoryFetcher(github)
+
+        permissions = (
+            await fetcher.get_repository_permissions(
+                "Hitesh-1501",
+                "DevPilot",
+            )
+        )
+
+    assert isinstance(permissions.pull, bool)
+    assert isinstance(permissions.push, bool)
+    assert isinstance(permissions.admin, bool)
