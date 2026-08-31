@@ -8,7 +8,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
-
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from app.models.github_account import GitHubAccount
+    from app.models.project_configuration import ProjectConfiguration
 
 class Repository(Base):
     __tablename__ = "repositories"
@@ -89,4 +92,11 @@ class Repository(Base):
     github_account: Mapped["GitHubAccount"] = relationship(
         "GitHubAccount",
         back_populates="repositories",
+    )
+
+    configuration: Mapped["ProjectConfiguration | None"] = relationship(
+        "ProjectConfiguration",
+        back_populates="repository",
+        uselist=False,
+        cascade="all, delete-orphan",
     )
