@@ -13,9 +13,7 @@ export function OnboardingFrame({ currentStep, children, className = "" }: Onboa
   return (
     <main className="devpilot-onboarding">
       <section className={`devpilot-onboarding__shell ${className}`}>
-        <header className="devpilot-onboarding__brand">
-          <img src={logoSrc} alt="DevPilot" />
-        </header>
+        <header className="devpilot-onboarding__brand"><img src={logoSrc} alt="DevPilot" /></header>
         <OnboardingStepper currentStep={currentStep} />
         {children}
       </section>

@@ -276,7 +276,7 @@ export default function RepositoryAccessPage() {
         <button
           type="button"
           className="onboarding-button onboarding-button--back"
-          onClick={() => navigate("/onboarding/configuration")}
+          onClick={() => navigate("/onboarding/github-connected")}
         >
           <ArrowLeft size={17} aria-hidden="true" />
           Back

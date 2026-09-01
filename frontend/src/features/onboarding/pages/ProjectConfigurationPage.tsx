@@ -1,14 +1,24 @@
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Bot,
   FileText,
   GitBranch,
+  LoaderCircle,
   Sparkles,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
+import {
+  getAllRepositoryBranches,
+  getRepositoryConfiguration,
+  saveRepositoryConfiguration,
+  validateRepositoryConfiguration,
+  type GitHubBranch,
+} from "../api/githubApi";
 import { useOnboardingStore } from "../store/onboardingStore";
 import "../styles/project-configuration.css";
 
@@ -44,48 +54,173 @@ const booleanSettings: Array<{
   },
 ];
 
+function getApiErrorMessage(error: unknown): string {
+  const response = (
+    error as {
+      response?: { data?: { message?: string; detail?: string } };
+    }
+  )?.response;
+
+  return (
+    response?.data?.message ??
+    response?.data?.detail ??
+    "Unable to save the project configuration. Please try again."
+  );
+}
+
 export default function ProjectConfigurationPage() {
   const navigate = useNavigate();
 
-  const configuration = useOnboardingStore(
-    (state) => state.configuration,
-  );
-
+  const configuration = useOnboardingStore((state) => state.configuration);
   const selectedRepository = useOnboardingStore(
     (state) => state.selectedRepository,
   );
-
   const setConfiguration = useOnboardingStore(
     (state) => state.setConfiguration,
   );
+  const setConfigurationSaved = useOnboardingStore(
+    (state) => state.setConfigurationSaved,
+  );
+  const setOnboardingCompleted = useOnboardingStore(
+    (state) => state.setOnboardingCompleted,
+  );
+
+  const [branches, setBranches] = useState<GitHubBranch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedRepository) {
+      navigate("/onboarding/repository-access", { replace: true });
+      return;
+    }
+
+    let mounted = true;
+
+    const loadConfigurationData = async () => {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const [branchItems, savedConfiguration] = await Promise.all([
+          getAllRepositoryBranches(selectedRepository.id),
+          getRepositoryConfiguration(selectedRepository.id),
+        ]);
+
+        if (!mounted) return;
+
+        setBranches(branchItems);
+
+        setConfiguration({
+          defaultBranch:
+            savedConfiguration.configured_branch ??
+            selectedRepository.default_branch ??
+            branchItems[0]?.name ??
+            "",
+          aiAnalysis: savedConfiguration.ai_analysis_enabled,
+          automaticIssueAnalysis:
+            savedConfiguration.automatic_issue_analysis_enabled,
+          draftPullRequests:
+            savedConfiguration.draft_pull_requests_enabled,
+        });
+      } catch {
+        try {
+          const branchItems = await getAllRepositoryBranches(
+            selectedRepository.id,
+          );
+
+          if (!mounted) return;
+
+          setBranches(branchItems);
+          setConfiguration({
+            defaultBranch:
+              selectedRepository.default_branch ??
+              branchItems[0]?.name ??
+              "",
+          });
+        } catch {
+          if (mounted) {
+            setError("Unable to load repository branches.");
+          }
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    void loadConfigurationData();
+
+    return () => {
+      mounted = false;
+    };
+  }, [navigate, selectedRepository, setConfiguration]);
 
   const toggle = (key: BooleanConfigurationKey) => {
-    setConfiguration({
-      [key]: !configuration[key],
-    });
+    setConfiguration({ [key]: !configuration[key] });
   };
 
-  const branches = selectedRepository?.default_branch
-    ? [selectedRepository.default_branch]
-    : [];
+  const handleContinue = async () => {
+    if (!selectedRepository) return;
+
+    if (!configuration.defaultBranch.trim()) {
+      setError("Select a default branch before continuing.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    setConfigurationSaved(false);
+    setOnboardingCompleted(false);
+
+    const request = {
+      repository_id: selectedRepository.id,
+      configured_branch: configuration.defaultBranch,
+      ai_analysis_enabled: configuration.aiAnalysis,
+      automatic_issue_analysis_enabled: configuration.automaticIssueAnalysis,
+      draft_pull_requests_enabled: configuration.draftPullRequests,
+    };
+
+    try {
+      const validation = await validateRepositoryConfiguration(
+        selectedRepository.id,
+        request,
+      );
+
+      if (!validation.valid) {
+        setError(
+          validation.errors.length > 0
+            ? validation.errors.join(" ")
+            : "GitHub permissions do not satisfy the selected configuration.",
+        );
+        return;
+      }
+
+      // Validation is intentionally separate from persistence.
+      // Ready is reached only after this POST returns successfully.
+      await saveRepositoryConfiguration(selectedRepository.id, request);
+
+      setConfigurationSaved(true);
+      setOnboardingCompleted(true);
+      navigate("/onboarding/ready", { replace: true });
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <OnboardingFrame
-      currentStep={4}
-      className="project-configuration"
-    >
+    <OnboardingFrame currentStep={4} className="project-configuration">
       <header className="onboarding-page-header">
         <h1>Project Configuration</h1>
         <p>
-          Choose a few basic settings for how DevPilot should work
-          with your repository.
+          Choose a few basic settings for how DevPilot should work with your
+          repository.
         </p>
       </header>
 
-      <section
-        className="configuration-card"
-        aria-label="Project settings"
-      >
+      <section className="configuration-card" aria-label="Project settings">
         <div className="configuration-row">
           <span className="configuration-icon">
             <GitBranch size={21} aria-hidden="true" />
@@ -102,22 +237,18 @@ export default function ProjectConfigurationPage() {
             aria-label="Default branch"
             value={configuration.defaultBranch}
             onChange={(event) =>
-              setConfiguration({
-                defaultBranch: event.target.value,
-              })
+              setConfiguration({ defaultBranch: event.target.value })
             }
-            disabled={branches.length === 0}
+            disabled={loading || branches.length === 0 || saving}
           >
             {branches.length === 0 ? (
               <option value="">
-                {selectedRepository
-                  ? "No branch available"
-                  : "Select repository first"}
+                {loading ? "Loading branches..." : "No branch available"}
               </option>
             ) : (
               branches.map((branch) => (
-                <option key={branch} value={branch}>
-                  {branch}
+                <option key={branch.name} value={branch.name}>
+                  {branch.name}
                 </option>
               ))
             )}
@@ -145,6 +276,7 @@ export default function ProjectConfigurationPage() {
                   configuration[key] ? "is-on" : ""
                 }`}
                 onClick={() => toggle(key)}
+                disabled={saving}
               >
                 <span />
               </button>
@@ -153,13 +285,19 @@ export default function ProjectConfigurationPage() {
         )}
       </section>
 
+      {error && (
+        <div className="configuration-error" role="alert">
+          <AlertCircle size={17} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <footer className="onboarding-actions">
         <button
           type="button"
           className="onboarding-button onboarding-button--back"
-          onClick={() =>
-            navigate("/onboarding/repository-permissions")
-          }
+          onClick={() => navigate("/onboarding/repository-permissions")}
+          disabled={saving}
         >
           <ArrowLeft size={17} aria-hidden="true" />
           Back
@@ -168,11 +306,20 @@ export default function ProjectConfigurationPage() {
         <button
           type="button"
           className="onboarding-button onboarding-button--primary"
-          disabled={!selectedRepository}
-          onClick={() => navigate("/onboarding/ready")}
+          disabled={!selectedRepository || loading || saving || !configuration.defaultBranch}
+          onClick={() => void handleContinue()}
         >
-          Continue
-          <ArrowRight size={17} aria-hidden="true" />
+          {saving ? (
+            <>
+              <LoaderCircle size={17} className="configuration-spinner" />
+              Saving...
+            </>
+          ) : (
+            <>
+              Save & Continue
+              <ArrowRight size={17} aria-hidden="true" />
+            </>
+          )}
         </button>
       </footer>
     </OnboardingFrame>

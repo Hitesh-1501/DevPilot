@@ -9,7 +9,6 @@ export interface GitHubRepositoryPermissions {
 }
 
 export interface GitHubRepository {
-  // The backend stores the DevPilot repository id as UUID text.
   id: string;
   github_id: number;
   name: string;
@@ -20,6 +19,7 @@ export interface GitHubRepository {
   default_branch?: string;
   html_url?: string;
   language?: string | null;
+  permissions?: GitHubRepositoryPermissions;
 }
 
 export interface RepositoryPagination {
@@ -38,10 +38,7 @@ export interface RepositoriesResponse {
 
 export interface GitHubBranch {
   name: string;
-  commit?: {
-    sha?: string;
-    url?: string;
-  };
+  commit?: { sha?: string; url?: string };
   protected?: boolean;
 }
 
@@ -62,20 +59,20 @@ export interface RepositoryPermissionsResponse {
   };
 }
 
-export interface ConfigurationValidationResponse {
-  valid: boolean;
-  repository_id: string;
-  configured_branch: string;
-  permissions: Record<string, boolean>;
-  errors: string[];
-}
-
 export interface ConfigurationRequest {
   repository_id: string;
   configured_branch: string;
   ai_analysis_enabled: boolean;
   automatic_issue_analysis_enabled: boolean;
   draft_pull_requests_enabled: boolean;
+}
+
+export interface ConfigurationValidationResponse {
+  valid: boolean;
+  repository_id: string;
+  configured_branch: string;
+  permissions: Record<string, boolean>;
+  errors: string[];
 }
 
 export interface GitHubConfigurationResponse {
@@ -106,10 +103,7 @@ export const getAllRepositories = async (): Promise<GitHubRepository[]> => {
     const response = await getRepositories(page, 100);
     repositories.push(...response.repositories);
 
-    if (!response.pagination?.has_next) {
-      break;
-    }
-
+    if (!response.pagination?.has_next) break;
     page += 1;
   }
 
@@ -138,10 +132,7 @@ export const getAllRepositoryBranches = async (
     const response = await getRepositoryBranches(repositoryId, page, 100);
     branches.push(...response.branches);
 
-    if (!response.pagination?.has_next) {
-      break;
-    }
-
+    if (!response.pagination?.has_next) break;
     page += 1;
   }
 
@@ -151,18 +142,20 @@ export const getAllRepositoryBranches = async (
 export const getRepositoryPermissions = async (
   repositoryId: string,
 ): Promise<RepositoryPermissionsResponse> => {
-  const { data } = await authenticatedClient.get<RepositoryPermissionsResponse>(
-    `/github/repositories/${repositoryId}/permissions`,
-  );
+  const { data } =
+    await authenticatedClient.get<RepositoryPermissionsResponse>(
+      `/github/repositories/${repositoryId}/permissions`,
+    );
   return data;
 };
 
 export const getRepositoryConfiguration = async (
   repositoryId: string,
 ): Promise<GitHubConfigurationResponse> => {
-  const { data } = await authenticatedClient.get<GitHubConfigurationResponse>(
-    `/github/repositories/${repositoryId}/configuration`,
-  );
+  const { data } =
+    await authenticatedClient.get<GitHubConfigurationResponse>(
+      `/github/repositories/${repositoryId}/configuration`,
+    );
   return data;
 };
 
@@ -170,13 +163,14 @@ export const validateRepositoryConfiguration = async (
   repositoryId: string,
   request: ConfigurationRequest,
 ): Promise<ConfigurationValidationResponse> => {
-  const { data } = await authenticatedClient.post<ConfigurationValidationResponse>(
-    `/github/repositories/${repositoryId}/configuration/validate`,
-    {
-      repository_id: request.repository_id,
-      configured_branch: request.configured_branch,
-    },
-  );
+  const { data } =
+    await authenticatedClient.post<ConfigurationValidationResponse>(
+      `/github/repositories/${repositoryId}/configuration/validate`,
+      {
+        repository_id: request.repository_id,
+        configured_branch: request.configured_branch,
+      },
+    );
   return data;
 };
 
@@ -184,9 +178,10 @@ export const saveRepositoryConfiguration = async (
   repositoryId: string,
   request: ConfigurationRequest,
 ): Promise<GitHubConfigurationResponse> => {
-  const { data } = await authenticatedClient.post<GitHubConfigurationResponse>(
-    `/github/repositories/${repositoryId}/configuration`,
-    request,
-  );
+  const { data } =
+    await authenticatedClient.post<GitHubConfigurationResponse>(
+      `/github/repositories/${repositoryId}/configuration`,
+      request,
+    );
   return data;
 };

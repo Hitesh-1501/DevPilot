@@ -266,6 +266,71 @@ async def get_repository_permissions(
         await github_client.close()
 
 
+@router.get(
+    "/repositories/{repository_id}/configuration",
+    response_model=GitHubConfigurationResponse,
+    summary="Get repository configuration",
+)
+async def get_repository_configuration(
+    repository_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> GitHubConfigurationResponse:
+    """Return the saved configuration for a repository."""
+
+    repository_repository = RepositoryRepository(db)
+    repository = await repository_repository.get_by_id(repository_id)
+
+    if repository is None:
+        raise AppException(
+            message="Repository not found.",
+            status_code=404,
+            code="REPOSITORY_NOT_FOUND",
+        )
+
+    github_account_repository = GitHubAccountRepository(db)
+    github_account = await github_account_repository.get_by_user_id(
+        current_user.id
+    )
+
+    if github_account is None:
+        raise AppException(
+            message="GitHub account is not connected.",
+            status_code=404,
+            code="GITHUB_ACCOUNT_NOT_CONNECTED",
+        )
+
+    if repository.github_account_id != github_account.id:
+        raise AppException(
+            message="You do not have access to this repository.",
+            status_code=403,
+            code="REPOSITORY_ACCESS_DENIED",
+        )
+
+    configuration_service = ProjectConfigurationService(db)
+    configuration = await configuration_service.get_by_repository_id(
+        repository_id
+    )
+
+    if configuration is None:
+        raise AppException(
+            message="Repository configuration not found.",
+            status_code=404,
+            code="CONFIGURATION_NOT_FOUND",
+        )
+
+    return GitHubConfigurationResponse(
+        repository_owner=repository.owner,
+        repository_name=repository.name,
+        configured_branch=configuration.configured_branch,
+        ai_analysis_enabled=configuration.ai_analysis_enabled,
+        automatic_issue_analysis_enabled=(
+            configuration.automatic_issue_analysis_enabled
+        ),
+        draft_pull_requests_enabled=configuration.draft_pull_requests_enabled,
+    )
+
+
 @router.post(
     "/repositories/{repository_id}/configuration/validate",
     response_model=ConfigurationValidationResponse,

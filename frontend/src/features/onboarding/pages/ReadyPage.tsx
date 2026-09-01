@@ -1,9 +1,5 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Rocket,
-} from "lucide-react";
+import { Check, LoaderCircle, Rocket } from "lucide-react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
@@ -16,92 +12,59 @@ export default function ReadyPage() {
   const selectedRepository = useOnboardingStore(
     (state) => state.selectedRepository,
   );
-
-  const configuration = useOnboardingStore(
-    (state) => state.configuration,
+  const configurationSaved = useOnboardingStore(
+    (state) => state.configurationSaved,
+  );
+  const onboardingCompleted = useOnboardingStore(
+    (state) => state.onboardingCompleted,
   );
 
-  const repositoryReady = Boolean(selectedRepository);
-  const permissionsReady = Boolean(selectedRepository);
-  const configurationReady =
-    Boolean(configuration.defaultBranch) ||
-    Boolean(selectedRepository?.default_branch);
+  useEffect(() => {
+    if (
+      !selectedRepository ||
+      !configurationSaved ||
+      !onboardingCompleted
+    ) {
+      navigate("/onboarding/project-configuration", { replace: true });
+    }
+  }, [
+    configurationSaved,
+    navigate,
+    onboardingCompleted,
+    selectedRepository,
+  ]);
 
-  const allReady =
-    repositoryReady &&
-    permissionsReady &&
-    configurationReady;
-
-  const completedItems = [
-    {
-      label: "GitHub Connected",
-      complete: true,
-    },
-    {
-      label: "Repository Selected",
-      complete: repositoryReady,
-    },
-    {
-      label: "Permissions Granted",
-      complete: permissionsReady,
-    },
-    {
-      label: "Configuration Saved",
-      complete: configurationReady,
-    },
-  ];
+  if (
+    !selectedRepository ||
+    !configurationSaved ||
+    !onboardingCompleted
+  ) {
+    return null;
+  }
 
   return (
-    <OnboardingFrame
-      currentStep={5}
-      className="ready-page"
-    >
+    <OnboardingFrame currentStep={5} className="ready-page">
       <header className="onboarding-page-header">
-        <h1>
-          {allReady
-            ? "You’re Ready to Go!"
-            : "Setup Incomplete"}
-        </h1>
-
-        <p>
-          {allReady
-            ? "Your DevPilot project is configured and ready to use."
-            : "DevPilot could not complete the setup yet. Please check the previous steps."}
-        </p>
+        <h1>You’re Ready to Go!</h1>
+        <p>Your DevPilot project is configured and ready to use.</p>
       </header>
 
-      <section
-        className={`ready-card ${
-          allReady ? "ready-card--success" : "ready-card--failure"
-        }`}
-        aria-label={
-          allReady
-            ? "Onboarding completed"
-            : "Onboarding incomplete"
-        }
-      >
+      <section className="ready-card ready-card--success" aria-label="Onboarding completed">
         <div className="ready-check">
-          <Check
-            size={50}
-            strokeWidth={2.5}
-            aria-hidden="true"
-          />
+          <Check size={50} strokeWidth={2.5} aria-hidden="true" />
         </div>
 
         <div className="ready-items">
-          {completedItems.map(({ label, complete }) => (
-            <div
-              key={label}
-              className={
-                complete
-                  ? "ready-item ready-item--complete"
-                  : "ready-item ready-item--failed"
-              }
-            >
+          {[
+            "GitHub Connected",
+            "Repository Selected",
+            "Permissions Granted",
+            "Configuration Saved",
+          ].map((label) => (
+            <div className="ready-item ready-item--complete" key={label}>
               <span>
                 <Check size={13} aria-hidden="true" />
               </span>
-
               {label}
             </div>
           ))}
@@ -110,44 +73,21 @@ export default function ReadyPage() {
 
       <div className="ready-message">
         <Rocket size={28} aria-hidden="true" />
-
         <p>
-          {allReady ? (
-            <>
-              DevPilot is ready to help you analyze issues
-              <br />
-              and improve your development workflow.
-            </>
-          ) : (
-            <>
-              Some setup information is missing.
-              <br />
-              Go back and complete the required step.
-            </>
-          )}
+          DevPilot is ready to help you analyze issues
+          <br />
+          and improve your development workflow.
         </p>
       </div>
 
       <footer className="onboarding-actions">
         <button
           type="button"
-          className="onboarding-button onboarding-button--back"
-          onClick={() =>
-            navigate("/onboarding/project-configuration")
-          }
-        >
-          <ArrowLeft size={17} aria-hidden="true" />
-          Back
-        </button>
-
-        <button
-          type="button"
           className="onboarding-button onboarding-button--primary"
-          disabled={!allReady}
-          onClick={() => navigate("/dashboard")}
+          onClick={() => navigate("/dashboard", { replace: true })}
         >
           Go to Dashboard
-          <ArrowRight size={17} aria-hidden="true" />
+          <Rocket size={17} aria-hidden="true" />
         </button>
       </footer>
     </OnboardingFrame>
