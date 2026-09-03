@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.repository import Repository
+
+
+class RepositoryRepository:
+    """Database operations for Repository records."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def get_by_id(
+        self,
+        repository_id: uuid.UUID,
+    ) -> Repository | None:
+        result = await self.db.execute(
+            select(Repository).where(
+                Repository.id == repository_id
+            )
+        )
+
+        return result.scalar_one_or_none()
+
+    async def get_by_github_id(
+        self,
+        github_id: int,
+    ) -> Repository | None:
+        result = await self.db.execute(
+            select(Repository).where(
+                Repository.github_id == github_id
+            )
+        )
+
+        return result.scalar_one_or_none()
+
+    async def get_by_full_name(
+        self,
+        full_name: str,
+    ) -> Repository | None:
+        result = await self.db.execute(
+            select(Repository).where(
+                Repository.full_name == full_name
+            )
+        )
+
+        return result.scalar_one_or_none()
+
+    async def list_by_github_account(
+        self,
+        github_account_id: uuid.UUID,
+    ) -> list[Repository]:
+        result = await self.db.execute(
+            select(Repository)
+            .where(
+                Repository.github_account_id == github_account_id
+            )
+            .order_by(Repository.name)
+        )
+
+        return list(result.scalars().all())
+
+    async def create(
+        self,
+        github_account_id: uuid.UUID,
+        github_id: int,
+        name: str,
+        full_name: str,
+        owner: str,
+        visibility: str,
+        default_branch: str,
+        html_url: str,
+        description: str | None = None,
+        language: str | None = None,
+    ) -> Repository:
+        repository = Repository(
+            github_account_id=github_account_id,
+            github_id=github_id,
+            name=name,
+            full_name=full_name,
+            description=description,
+            owner=owner,
+            visibility=visibility,
+            default_branch=default_branch,
+            html_url=html_url,
+            language=language,
+        )
+
+        self.db.add(repository)
+        await self.db.flush()
+        await self.db.refresh(repository)
+
+        return repository
+
+    async def update(
+        self,
+        repository: Repository,
+        *,
+        name: str | None = None,
+        full_name: str | None = None,
+        description: str | None = None,
+        owner: str | None = None,
+        visibility: str | None = None,
+        default_branch: str | None = None,
+        html_url: str | None = None,
+        language: str | None = None,
+    ) -> Repository:
+        if name is not None:
+            repository.name = name
+
+        if full_name is not None:
+            repository.full_name = full_name
+
+        if description is not None:
+            repository.description = description
+
+        if owner is not None:
+            repository.owner = owner
+
+        if visibility is not None:
+            repository.visibility = visibility
+
+        if default_branch is not None:
+            repository.default_branch = default_branch
+
+        if html_url is not None:
+            repository.html_url = html_url
+
+        if language is not None:
+            repository.language = language
+
+        await self.db.flush()
+        await self.db.refresh(repository)
+
+        return repository
+
+    async def delete(
+        self,
+        repository: Repository,
+    ) -> None:
+        await self.db.delete(repository)
+        await self.db.flush()

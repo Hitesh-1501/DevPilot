@@ -1,10 +1,12 @@
 import {
   FileText,
   Grid2X2,
+  Loader2,
   LockKeyhole,
   Settings,
   ShieldCheck,
 } from "lucide-react";
+import { useState } from "react";
 import { FaGithub } from "react-icons/fa";
 import logoSrc from "../../../assets/devpilot-logo.png";
 import { getGitHubLoginUrl } from "../api/authApi";
@@ -19,8 +21,18 @@ const steps = [
 ];
 
 export default function LoginPage() {
+  const [isConnecting, setIsConnecting] = useState(false);
+
   const handleGitHubLogin = () => {
-    window.location.assign(getGitHubLoginUrl());
+    if (isConnecting) return;
+
+    setIsConnecting(true);
+
+    // A short, deliberate delay so the loading state is visible before
+    // the browser leaves for GitHub's OAuth screen.
+    window.setTimeout(() => {
+      window.location.assign(getGitHubLoginUrl());
+    }, 550);
   };
 
   return (
@@ -53,12 +65,35 @@ export default function LoginPage() {
 
         <button
           type="button"
-          className="devpilot-login__github-button"
+          className={`devpilot-login__github-button ${
+            isConnecting ? "is-connecting" : ""
+          }`}
           onClick={handleGitHubLogin}
+          disabled={isConnecting}
+          aria-busy={isConnecting}
         >
-          <FaGithub size={28} aria-hidden="true" />
-          <span>Continue with GitHub</span>
+          {isConnecting ? (
+            <>
+              <Loader2
+                size={24}
+                className="devpilot-login__github-button-spinner"
+                aria-hidden="true"
+              />
+              <span>Connecting to GitHub…</span>
+            </>
+          ) : (
+            <>
+              <FaGithub size={28} aria-hidden="true" />
+              <span>Continue with GitHub</span>
+            </>
+          )}
         </button>
+
+        {isConnecting && (
+          <p className="devpilot-login__redirect-note" role="status" aria-live="polite">
+            Redirecting you securely to GitHub…
+          </p>
+        )}
 
         <div className="devpilot-login__divider" aria-hidden="true">
           <span />
@@ -66,7 +101,7 @@ export default function LoginPage() {
           <span />
         </div>
 
-        <div className="devpilot-login__security">
+        <div className={`devpilot-login__security ${isConnecting ? "is-muted" : ""}`}>
           <div className="devpilot-login__security-row">
             <div className="devpilot-login__security-icon devpilot-login__security-icon--green">
               <LockKeyhole size={28} strokeWidth={1.9} aria-hidden="true" />

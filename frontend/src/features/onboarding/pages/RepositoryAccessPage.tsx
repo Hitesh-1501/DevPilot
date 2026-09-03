@@ -1,0 +1,341 @@
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Search,
+} from "lucide-react";
+import { FaGithub } from "react-icons/fa";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
+import { OnboardingFrame } from "../components/OnboardingFrame";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
+import "../styles/repository-access.css";
+
+import { getAllRepositories, type GitHubRepository } from "../api/githubApi";
+
+import { useOnboardingStore } from "../store/onboardingStore";
+
+const INITIAL_REPOSITORY_COUNT = 6;
+
+export default function RepositoryAccessPage() {
+  const navigate = useNavigate();
+  const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
+
+  const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [showExitDialog, setShowExitDialog] = useState(false);
+  const [selectionWarning, setSelectionWarning] = useState(false);
+
+  const selectedRepository = useOnboardingStore(
+    (state) => state.selectedRepository,
+  );
+
+  const setSelectedRepository = useOnboardingStore(
+    (state) => state.setSelectedRepository,
+  );
+
+  const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    getAllRepositories()
+      .then((items) => {
+        if (mounted) {
+          setRepositories(items);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setError("Unable to load your GitHub repositories.");
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  /*
+   * Search is performed against the real repositories
+   * returned by the backend.
+   */
+  const filteredRepositories = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+
+    if (!normalizedQuery) {
+      return repositories;
+    }
+
+    return repositories.filter((repo) => {
+      const searchableText = `${repo.name} ${repo.description ?? ""}`;
+
+      return searchableText.toLowerCase().includes(normalizedQuery);
+    });
+  }, [query, repositories]);
+
+  /*
+   * Normal state:
+   *   show only the first 6.
+   *
+   * Search state:
+   *   show every matching repository.
+   *
+   * Expanded state:
+   *   show every repository, but CSS keeps the list
+   *   inside its own scrollable area.
+   */
+  const visibleRepositories = useMemo(() => {
+    const searching = query.trim().length > 0;
+
+    if (showAll || searching) {
+      return filteredRepositories;
+    }
+
+    return filteredRepositories.slice(0, INITIAL_REPOSITORY_COUNT);
+  }, [filteredRepositories, showAll, query]);
+
+  const hasMoreRepositories =
+    !query.trim() && filteredRepositories.length > INITIAL_REPOSITORY_COUNT;
+
+  const handleRepositorySelect = (repo: GitHubRepository) => {
+    setSelectedRepository(repo);
+    setSelectionWarning(false);
+  };
+
+  const handleContinueClick = () => {
+    if (!selectedRepository) {
+      setSelectionWarning(true);
+      return;
+    }
+
+    navigate("/onboarding/repository-permissions");
+  };
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = event.target.value;
+
+    setQuery(value);
+
+    /*
+     * If the user starts searching, don't leave the list
+     * in an expanded state.
+     */
+    if (value.trim()) {
+      setShowAll(false);
+    }
+  };
+
+  const handleToggleRepositories = () => {
+    setShowAll((current) => !current);
+  };
+
+  return (
+    <OnboardingFrame currentStep={2} className="repository-access">
+      <header className="onboarding-page-header">
+        <h1>Select Repository</h1>
+
+        <p>Choose the GitHub repository you want DevPilot to work with.</p>
+      </header>
+
+      <section
+        className="repository-picker"
+        aria-labelledby="repository-picker-title"
+      >
+        {/* Header */}
+        <div className="repository-picker__header">
+          <div className="repository-picker__heading">
+            <h2 id="repository-picker-title">Select a repository</h2>
+
+            <p>Select one repository to continue.</p>
+          </div>
+
+          {!loading && !error && (
+            <span className="repository-count">
+              {filteredRepositories.length}{" "}
+              {filteredRepositories.length === 1
+                ? "repository"
+                : "repositories"}
+            </span>
+          )}
+        </div>
+
+        {/* Search */}
+        <label className="repository-search">
+          <span className="sr-only">Search repositories</span>
+
+          <input
+            value={query}
+            onChange={handleSearchChange}
+            placeholder="Search repositories..."
+            type="search"
+          />
+
+          <Search size={18} aria-hidden="true" />
+        </label>
+
+        {/* Repository list */}
+        <div
+          className={`repository-list ${
+            showAll ? "repository-list--expanded" : ""
+          }`}
+          role="listbox"
+          aria-label="Repositories"
+        >
+          {loading && (
+            <div className="repository-state">
+              <span className="repository-loader" />
+              <span>Loading your repositories...</span>
+            </div>
+          )}
+
+          {error && !loading && (
+            <div className="repository-state repository-state--error">
+              {error}
+            </div>
+          )}
+
+          {!loading &&
+            !error &&
+            visibleRepositories.map((repo) => {
+              const selected = selectedRepository?.id === repo.id;
+
+              return (
+                <button
+                  key={repo.id}
+                  type="button"
+                  className={`repository-option ${
+                    selected ? "is-selected" : ""
+                  }`}
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => handleRepositorySelect(repo)}
+                >
+                  <span
+                    className={`repository-check ${
+                      selected ? "is-selected" : ""
+                    }`}
+                  >
+                    {selected && (
+                      <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                    )}
+                  </span>
+
+                  <span className="repository-option__github">
+                    <FaGithub size={24} aria-hidden="true" />
+                  </span>
+
+                  <span className="repository-option__copy">
+                    <strong>{repo.name}</strong>
+
+                    {repo.description && <small>{repo.description}</small>}
+                  </span>
+                </button>
+              );
+            })}
+
+          {!loading && !error && filteredRepositories.length === 0 && (
+            <div className="repository-state">No repositories found.</div>
+          )}
+        </div>
+
+        {/* View all / Show less */}
+        {!loading && !error && hasMoreRepositories && (
+          <button
+            type="button"
+            className={`repository-view-all ${
+              showAll ? "repository-view-all--expanded" : ""
+            }`}
+            onClick={handleToggleRepositories}
+            aria-expanded={showAll}
+            aria-controls="repository-list"
+          >
+            <span className="repository-view-all__content">
+              <span className="repository-view-all__title">
+                {showAll
+                  ? "Show less"
+                  : `View all ${filteredRepositories.length} repositories`}
+              </span>
+
+              <span className="repository-view-all__hint">
+                {showAll
+                  ? "Collapse repository list"
+                  : "Browse all available repositories"}
+              </span>
+            </span>
+
+            <span className="repository-view-all__icon">
+              {showAll ? (
+                <ChevronUp size={17} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={17} aria-hidden="true" />
+              )}
+            </span>
+          </button>
+        )}
+      </section>
+
+      {selectionWarning && (
+        <div className="repository-selection-warning" role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>Please select at least one repository to continue.</span>
+        </div>
+      )}
+
+      {/* Navigation */}
+      <footer className="onboarding-actions">
+        <button
+          type="button"
+          className="onboarding-button onboarding-button--back"
+          onClick={() => setShowExitDialog(true)}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />
+          Back
+        </button>
+
+        <button
+          type="button"
+          className="onboarding-button onboarding-button--primary"
+          onClick={handleContinueClick}
+        >
+          Continue
+          <ArrowRight size={17} aria-hidden="true" />
+        </button>
+      </footer>
+
+      <ConfirmDialog
+        open={showDialog}
+        title="Stop Configuration?"
+        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
+        confirmLabel="Yes, Stop"
+        cancelLabel="No, Continue"
+        tone="danger"
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
+
+      <ConfirmDialog
+        open={showExitDialog}
+        title="Exit Configuration?"
+        message="Are you really want to exit from configuration? Your progress so far will be lost."
+        confirmLabel="Yes, Exit"
+        cancelLabel="No"
+        tone="danger"
+        onConfirm={() => navigate("/", { replace: true })}
+        onCancel={() => setShowExitDialog(false)}
+      />
+    </OnboardingFrame>
+  );
+}

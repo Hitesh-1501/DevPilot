@@ -1,1 +1,1 @@
-""""""Python package.""""""
+"""GitHub integration package."""
