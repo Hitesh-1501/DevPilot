@@ -17,6 +17,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import { getGitHubLoginUrl } from "../../auth/api/authApi";
 import {
   getRepositoryPermissions,
@@ -82,6 +84,7 @@ function getPermissionErrorMessage(error: unknown): string {
 
 export default function PermissionsPage() {
   const navigate = useNavigate();
+  const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
 
   const selectedRepository = useOnboardingStore(
     (state) => state.selectedRepository,
@@ -269,6 +272,17 @@ export default function PermissionsPage() {
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       </footer>
+
+      <ConfirmDialog
+        open={showDialog}
+        title="Stop Configuration?"
+        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
+        confirmLabel="Yes, Stop"
+        cancelLabel="No, Continue"
+        tone="danger"
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
     </OnboardingFrame>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -11,6 +12,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import "../styles/repository-access.css";
 
 import { getAllRepositories, type GitHubRepository } from "../api/githubApi";
@@ -21,9 +24,12 @@ const INITIAL_REPOSITORY_COUNT = 6;
 
 export default function RepositoryAccessPage() {
   const navigate = useNavigate();
+  const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
 
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [showExitDialog, setShowExitDialog] = useState(false);
+  const [selectionWarning, setSelectionWarning] = useState(false);
 
   const selectedRepository = useOnboardingStore(
     (state) => state.selectedRepository,
@@ -106,6 +112,16 @@ export default function RepositoryAccessPage() {
 
   const handleRepositorySelect = (repo: GitHubRepository) => {
     setSelectedRepository(repo);
+    setSelectionWarning(false);
+  };
+
+  const handleContinueClick = () => {
+    if (!selectedRepository) {
+      setSelectionWarning(true);
+      return;
+    }
+
+    navigate("/onboarding/repository-permissions");
   };
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -271,12 +287,19 @@ export default function RepositoryAccessPage() {
         )}
       </section>
 
+      {selectionWarning && (
+        <div className="repository-selection-warning" role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>Please select at least one repository to continue.</span>
+        </div>
+      )}
+
       {/* Navigation */}
       <footer className="onboarding-actions">
         <button
           type="button"
           className="onboarding-button onboarding-button--back"
-          onClick={() => navigate("/onboarding/github-connected")}
+          onClick={() => setShowExitDialog(true)}
         >
           <ArrowLeft size={17} aria-hidden="true" />
           Back
@@ -285,13 +308,34 @@ export default function RepositoryAccessPage() {
         <button
           type="button"
           className="onboarding-button onboarding-button--primary"
-          disabled={selectedRepository === null}
-          onClick={() => navigate("/onboarding/repository-permissions")}
+          onClick={handleContinueClick}
         >
           Continue
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       </footer>
+
+      <ConfirmDialog
+        open={showDialog}
+        title="Stop Configuration?"
+        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
+        confirmLabel="Yes, Stop"
+        cancelLabel="No, Continue"
+        tone="danger"
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
+
+      <ConfirmDialog
+        open={showExitDialog}
+        title="Exit Configuration?"
+        message="Are you really want to exit from configuration? Your progress so far will be lost."
+        confirmLabel="Yes, Exit"
+        cancelLabel="No"
+        tone="danger"
+        onConfirm={() => navigate("/", { replace: true })}
+        onCancel={() => setShowExitDialog(false)}
+      />
     </OnboardingFrame>
   );
 }

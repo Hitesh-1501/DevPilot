@@ -12,6 +12,9 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { SaveProgressOverlay } from "../components/SaveProgressOverlay";
+import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import {
   getAllRepositoryBranches,
   getRepositoryConfiguration,
@@ -70,6 +73,7 @@ function getApiErrorMessage(error: unknown): string {
 
 export default function ProjectConfigurationPage() {
   const navigate = useNavigate();
+  const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
 
   const configuration = useOnboardingStore((state) => state.configuration);
   const selectedRepository = useOnboardingStore(
@@ -89,6 +93,11 @@ export default function ProjectConfigurationPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSaveConfirm, setShowSaveConfirm] = useState(false);
+  const [saveProgress, setSaveProgress] = useState(0);
+  const [saveStatusLabel, setSaveStatusLabel] = useState(
+    "Applying your settings…",
+  );
 
   useEffect(() => {
     if (!selectedRepository) {
@@ -160,7 +169,7 @@ export default function ProjectConfigurationPage() {
     setConfiguration({ [key]: !configuration[key] });
   };
 
-  const handleContinue = async () => {
+  const handleSaveClick = () => {
     if (!selectedRepository) return;
 
     if (!configuration.defaultBranch.trim()) {
@@ -168,10 +177,29 @@ export default function ProjectConfigurationPage() {
       return;
     }
 
+    setError(null);
+    setShowSaveConfirm(true);
+  };
+
+  const runSaveFlow = async () => {
+    setShowSaveConfirm(false);
+
+    if (!selectedRepository) return;
+
     setSaving(true);
+    setSaveProgress(6);
+    setSaveStatusLabel("Applying your settings…");
     setError(null);
     setConfigurationSaved(false);
     setOnboardingCompleted(false);
+
+    // Smoothly animate progress while the request is in flight, so the
+    // bar always feels alive rather than jumping straight to 100%.
+    const progressTimer = window.setInterval(() => {
+      setSaveProgress((current) =>
+        current < 82 ? current + 4 + Math.random() * 6 : current,
+      );
+    }, 220);
 
     const request = {
       repository_id: selectedRepository.id,
@@ -188,6 +216,8 @@ export default function ProjectConfigurationPage() {
       );
 
       if (!validation.valid) {
+        window.clearInterval(progressTimer);
+        setSaving(false);
         setError(
           validation.errors.length > 0
             ? validation.errors.join(" ")
@@ -196,17 +226,27 @@ export default function ProjectConfigurationPage() {
         return;
       }
 
+      setSaveStatusLabel("Saving repository configuration…");
+
       // Validation is intentionally separate from persistence.
       // Ready is reached only after this POST returns successfully.
       await saveRepositoryConfiguration(selectedRepository.id, request);
 
+      window.clearInterval(progressTimer);
+      setSaveStatusLabel("All set — taking you to your dashboard…");
+      setSaveProgress(100);
       setConfigurationSaved(true);
       setOnboardingCompleted(true);
-      navigate("/onboarding/ready", { replace: true });
+
+      // Let the completed bar be visible for a beat before moving on.
+      window.setTimeout(() => {
+        navigate("/onboarding/ready", { replace: true });
+      }, 550);
     } catch (requestError) {
-      setError(getApiErrorMessage(requestError));
-    } finally {
+      window.clearInterval(progressTimer);
       setSaving(false);
+      setSaveProgress(0);
+      setError(getApiErrorMessage(requestError));
     }
   };
 
@@ -307,7 +347,7 @@ export default function ProjectConfigurationPage() {
           type="button"
           className="onboarding-button onboarding-button--primary"
           disabled={!selectedRepository || loading || saving || !configuration.defaultBranch}
-          onClick={() => void handleContinue()}
+          onClick={handleSaveClick}
         >
           {saving ? (
             <>
@@ -322,6 +362,33 @@ export default function ProjectConfigurationPage() {
           )}
         </button>
       </footer>
+
+      <ConfirmDialog
+        open={showSaveConfirm}
+        title="Save & Finish Setup?"
+        message="This is the last step of your configuration. Once saved, DevPilot will start working with your repository."
+        confirmLabel="Yes, Save"
+        cancelLabel="No, Go Back"
+        onConfirm={() => void runSaveFlow()}
+        onCancel={() => setShowSaveConfirm(false)}
+      />
+
+      <ConfirmDialog
+        open={showDialog}
+        title="Stop Configuration?"
+        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
+        confirmLabel="Yes, Stop"
+        cancelLabel="No, Continue"
+        tone="danger"
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
+
+      <SaveProgressOverlay
+        open={saving}
+        progress={saveProgress}
+        label={saveStatusLabel}
+      />
     </OnboardingFrame>
   );
 }

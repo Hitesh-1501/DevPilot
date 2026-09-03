@@ -1,10 +1,13 @@
-import { Check, LoaderCircle, Rocket } from "lucide-react";
-import { useEffect } from "react";
+import { Check, Rocket } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
+import { RedirectProgressRing } from "../components/RedirectProgressRing";
 import { useOnboardingStore } from "../store/onboardingStore";
 import "../styles/ready.css";
+
+const REDIRECT_SECONDS = 4;
 
 export default function ReadyPage() {
   const navigate = useNavigate();
@@ -19,31 +22,47 @@ export default function ReadyPage() {
     (state) => state.onboardingCompleted,
   );
 
+  const [secondsLeft, setSecondsLeft] = useState(REDIRECT_SECONDS);
+
+  const ready = Boolean(
+    selectedRepository && configurationSaved && onboardingCompleted,
+  );
+
   useEffect(() => {
-    if (
-      !selectedRepository ||
-      !configurationSaved ||
-      !onboardingCompleted
-    ) {
+    if (!ready) {
       navigate("/onboarding/project-configuration", { replace: true });
     }
-  }, [
-    configurationSaved,
-    navigate,
-    onboardingCompleted,
-    selectedRepository,
-  ]);
+  }, [navigate, ready]);
 
-  if (
-    !selectedRepository ||
-    !configurationSaved ||
-    !onboardingCompleted
-  ) {
+  // Auto-redirect to the dashboard a few seconds after landing here —
+  // this screen is a brief confirmation, not a step the user should
+  // have to click through.
+  useEffect(() => {
+    if (!ready) return;
+
+    const interval = window.setInterval(() => {
+      setSecondsLeft((current) => Math.max(0, current - 1));
+    }, 1000);
+
+    const redirectTimeout = window.setTimeout(() => {
+      navigate("/dashboard", { replace: true });
+    }, REDIRECT_SECONDS * 1000);
+
+    return () => {
+      window.clearInterval(interval);
+      window.clearTimeout(redirectTimeout);
+    };
+  }, [navigate, ready]);
+
+  if (!ready) {
     return null;
   }
 
+  const elapsed = REDIRECT_SECONDS - secondsLeft;
+  const progress = (elapsed / REDIRECT_SECONDS) * 100;
+
   return (
-    <OnboardingFrame currentStep={5} className="ready-page">
+    <OnboardingFrame currentStep={4} className="ready-page" hideStepper>
       <header className="onboarding-page-header">
         <h1>You’re Ready to Go!</h1>
         <p>Your DevPilot project is configured and ready to use.</p>
@@ -80,16 +99,13 @@ export default function ReadyPage() {
         </p>
       </div>
 
-      <footer className="onboarding-actions">
-        <button
-          type="button"
-          className="onboarding-button onboarding-button--primary"
-          onClick={() => navigate("/dashboard", { replace: true })}
-        >
-          Go to Dashboard
-          <Rocket size={17} aria-hidden="true" />
-        </button>
-      </footer>
+      <div className="ready-redirect">
+        <RedirectProgressRing progress={progress} secondsLeft={secondsLeft} />
+        <p>
+          Taking you to your dashboard in {secondsLeft}{" "}
+          {secondsLeft === 1 ? "second" : "seconds"}…
+        </p>
+      </div>
     </OnboardingFrame>
   );
 }
