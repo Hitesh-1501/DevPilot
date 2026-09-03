@@ -1,40 +1,216 @@
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+
 import LandingPage from "../features/landing/pages/LandingPage";
 import LoginPage from "../features/auth/pages/LoginPage";
 import GitHubCallbackPage from "../features/auth/pages/GitHubCallbackPage";
+
 import ConfigurationPage from "../features/onboarding/pages/ConfigurationPage";
+import RepositoryAccessPage from "../features/onboarding/pages/RepositoryAccessPage";
+import PermissionsPage from "../features/onboarding/pages/PermissionsPage";
+import ProjectConfigurationPage from "../features/onboarding/pages/ProjectConfigurationPage";
+import ReadyPage from "../features/onboarding/pages/ReadyPage";
+
 import DashboardPage from "../features/dashboard/pages/DashboardPage";
+import { SplashScreen } from "../features/splash/pages/SplashScreen";
+
 import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
+import { useAuthStore } from "../features/auth/store/authStore";
+
+// How long the splash screen stays up on initial app load, in ms.
+const SPLASH_DURATION = 2200;
+// How long before the end of SPLASH_DURATION the fade-out starts.
+const SPLASH_FADE_OUT = 320;
 
 function ProtectedShell({ children }: { children: ReactNode }) {
-  return <ProtectedRoute><AppLayout>{children}</AppLayout></ProtectedRoute>;
+  return (
+    <ProtectedRoute>
+      <AppLayout>{children}</AppLayout>
+    </ProtectedRoute>
+  );
+}
+
+function ProtectedOnboarding({ children }: { children: ReactNode }) {
+  return <ProtectedRoute>{children}</ProtectedRoute>;
 }
 
 function Placeholder({ title }: { title: string }) {
-  return <section style={{ padding: 28 }}><h1>{title}</h1></section>;
+  return (
+    <section style={{ padding: 28 }}>
+      <h1>{title}</h1>
+    </section>
+  );
 }
 
-function App() {
+/**
+ * The "/" route: if the user is already signed in, skip the landing
+ * page entirely and go straight to the dashboard. Otherwise show the
+ * landing page as usual.
+ */
+function HomeRoute() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+
+  if (isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <LandingPage />;
+}
+
+function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LandingPage />} />
+        {/* Public */}
+        <Route path="/" element={<HomeRoute />} />
+
         <Route path="/login" element={<LoginPage />} />
+
         <Route path="/auth/github/callback" element={<GitHubCallbackPage />} />
-        <Route path="/onboarding/configuration" element={<ConfigurationPage />} />
-        <Route path="/dashboard" element={<ProtectedShell><DashboardPage /></ProtectedShell>} />
-        <Route path="/repositories" element={<ProtectedShell><Placeholder title="Repositories" /></ProtectedShell>} />
-        <Route path="/issues" element={<ProtectedShell><Placeholder title="Issues" /></ProtectedShell>} />
-        <Route path="/engineering-plan" element={<ProtectedShell><Placeholder title="AI Executions" /></ProtectedShell>} />
-        <Route path="/reports" element={<ProtectedShell><Placeholder title="Reports" /></ProtectedShell>} />
-        <Route path="/notifications" element={<ProtectedShell><Placeholder title="Notifications" /></ProtectedShell>} />
-        <Route path="/settings" element={<ProtectedShell><Placeholder title="Settings" /></ProtectedShell>} />
+
+        {/* Onboarding */}
+        <Route
+          path="/onboarding/configuration"
+          element={
+            <ProtectedOnboarding>
+              <ConfigurationPage />
+            </ProtectedOnboarding>
+          }
+        />
+
+        <Route
+          path="/onboarding/repository-access"
+          element={
+            <ProtectedOnboarding>
+              <RepositoryAccessPage />
+            </ProtectedOnboarding>
+          }
+        />
+
+        <Route
+          path="/onboarding/repository-permissions"
+          element={
+            <ProtectedOnboarding>
+              <PermissionsPage />
+            </ProtectedOnboarding>
+          }
+        />
+
+        <Route
+          path="/onboarding/project-configuration"
+          element={
+            <ProtectedOnboarding>
+              <ProjectConfigurationPage />
+            </ProtectedOnboarding>
+          }
+        />
+
+        <Route
+          path="/onboarding/ready"
+          element={
+            <ProtectedOnboarding>
+              <ReadyPage />
+            </ProtectedOnboarding>
+          }
+        />
+
+        {/* Application */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedShell>
+              <DashboardPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/repositories"
+          element={
+            <ProtectedShell>
+              <Placeholder title="Repositories" />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/issues"
+          element={
+            <ProtectedShell>
+              <Placeholder title="Issues" />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/engineering-plan"
+          element={
+            <ProtectedShell>
+              <Placeholder title="AI Executions" />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/reports"
+          element={
+            <ProtectedShell>
+              <Placeholder title="Reports" />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedShell>
+              <Placeholder title="Notifications" />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/settings"
+          element={
+            <ProtectedShell>
+              <Placeholder title="Settings" />
+            </ProtectedShell>
+          }
+        />
+
+        {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
+}
+
+function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const [isSplashLeaving, setIsSplashLeaving] = useState(false);
+
+  useEffect(() => {
+    const fadeTimer = window.setTimeout(() => {
+      setIsSplashLeaving(true);
+    }, SPLASH_DURATION - SPLASH_FADE_OUT);
+
+    const hideTimer = window.setTimeout(() => {
+      setShowSplash(false);
+    }, SPLASH_DURATION);
+
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  if (showSplash) {
+    return <SplashScreen isLeaving={isSplashLeaving} />;
+  }
+
+  return <AppRoutes />;
 }
 
 export default App;

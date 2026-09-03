@@ -1,4 +1,9 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+
 
 
 class Settings(BaseSettings):
@@ -41,9 +46,21 @@ class Settings(BaseSettings):
     GITHUB_CLIENT_SECRET: str
     GITHUB_REDIRECT_URI: str
     GITHUB_OAUTH_SCOPES: str = "read:user,user:email"
+    GITHUB_API_VERSION: str = "2026-03-10"
+    GITHUB_API_BASE_URL: str = "https://api.github.com"
+    GITHUB_TEST_ACCESS_TOKEN: str
+
+    @model_validator(mode="after")
+    def use_docker_postgres_in_development(self) -> "Settings":
+        if self.APP_ENV == "development":
+            self.DATABASE_URL = self.DATABASE_URL.replace(
+                "localhost:5432",
+                "localhost:5433",
+            )
+        return self
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",

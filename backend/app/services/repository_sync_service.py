@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+from typing import Any
+import uuid
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.repository import Repository
+from app.repositories.repository_repository import RepositoryRepository
+
+
+class RepositorySyncService:
+    """Synchronize GitHub repositories with DevPilot repositories."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.repository_repository = RepositoryRepository(db)
+
+    async def sync_repository(
+        self,
+        github_account_id: uuid.UUID,
+        github_repository: dict[str, Any],
+    ) -> Repository:
+        github_id = github_repository["id"]
+
+        existing_repository = (
+            await self.repository_repository.get_by_github_id(
+                github_id
+            )
+        )
+
+        owner = github_repository["owner"]["login"]
+
+        visibility = (
+            "private"
+            if github_repository.get("private", False)
+            else "public"
+        )
+
+        if existing_repository is not None:
+            return await self.repository_repository.update(
+                existing_repository,
+                name=github_repository["name"],
+                full_name=github_repository["full_name"],
+                description=github_repository.get("description"),
+                owner=owner,
+                visibility=visibility,
+                default_branch=github_repository["default_branch"],
+                html_url=github_repository["html_url"],
+                language=github_repository.get("language"),
+            )
+
+        return await self.repository_repository.create(
+            github_account_id=github_account_id,
+            github_id=github_id,
+            name=github_repository["name"],
+            full_name=github_repository["full_name"],
+            description=github_repository.get("description"),
+            owner=owner,
+            visibility=visibility,
+            default_branch=github_repository["default_branch"],
+            html_url=github_repository["html_url"],
+            language=github_repository.get("language"),
+        )

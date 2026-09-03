@@ -2,7 +2,6 @@ import { NavLink } from "react-router-dom";
 import {
   BarChart3,
   Bell,
-  Bot,
   Boxes,
   FileWarning,
   GitBranch,
