@@ -546,6 +546,50 @@
 
 
 /* =========================================
+   SELECTION WARNING
+========================================= */
+
+.repository-selection-warning {
+  width: min(700px, 100%);
+  box-sizing: border-box;
+
+  margin: 12px auto 0;
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  padding: 10px 14px;
+
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 7px;
+
+  background: rgba(251, 191, 36, 0.08);
+
+  color: #fbbf24;
+
+  font-size: 11.5px;
+  line-height: 1.4;
+
+  animation: repository-warning-in 200ms ease;
+}
+
+.repository-selection-warning svg {
+  flex: 0 0 auto;
+}
+
+@keyframes repository-warning-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================================
    MOBILE
 ========================================= */
 

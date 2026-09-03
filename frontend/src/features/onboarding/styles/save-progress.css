@@ -1,0 +1,120 @@
+.devpilot-save-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 20px;
+  box-sizing: border-box;
+
+  background: rgba(3, 8, 16, 0.78);
+  backdrop-filter: blur(6px);
+
+  animation: devpilot-save-fade 180ms ease;
+}
+
+@keyframes devpilot-save-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.devpilot-save-overlay__card {
+  width: min(360px, 100%);
+  box-sizing: border-box;
+
+  padding: 30px 28px 26px;
+
+  border: 1px solid rgba(114, 128, 155, 0.5);
+  border-radius: 12px;
+
+  background: linear-gradient(
+    150deg,
+    rgba(15, 24, 40, 0.98),
+    rgba(6, 13, 24, 0.98)
+  );
+
+  box-shadow:
+    0 30px 60px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+
+  text-align: center;
+}
+
+.devpilot-save-overlay__spinner {
+  color: #9b6cff;
+  animation: devpilot-save-spin 900ms linear infinite;
+}
+
+@keyframes devpilot-save-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.devpilot-save-overlay__card h2 {
+  margin: 14px 0 0;
+  color: #f4f6fb;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.devpilot-save-overlay__card p {
+  margin: 6px 0 0;
+  color: #aab5c6;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.devpilot-save-overlay__bar {
+  width: 100%;
+  height: 6px;
+
+  margin-top: 20px;
+
+  border-radius: 999px;
+  background: #1c2534;
+  overflow: hidden;
+}
+
+.devpilot-save-overlay__bar-fill {
+  height: 100%;
+  border-radius: 999px;
+
+  background: linear-gradient(90deg, #6b31ef, #7d47e6 50%, #4fc9ec);
+  background-size: 220% 100%;
+
+  transition: width 260ms ease;
+  animation: devpilot-save-shimmer 2.2s linear infinite;
+}
+
+@keyframes devpilot-save-shimmer {
+  0% {
+    background-position: 0% 0;
+  }
+  100% {
+    background-position: -220% 0;
+  }
+}
+
+.devpilot-save-overlay__percent {
+  display: block;
+  margin-top: 8px;
+  color: #c9b8ff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devpilot-save-overlay__spinner,
+  .devpilot-save-overlay__bar-fill {
+    animation: none;
+  }
+}
