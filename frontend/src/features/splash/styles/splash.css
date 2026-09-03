@@ -1,0 +1,244 @@
+.devpilot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  min-height: 100vh;
+  overflow: hidden;
+
+  background: #020713;
+  color: #f7f9ff;
+  isolation: isolate;
+
+  animation: devpilot-splash-in 260ms ease;
+}
+
+@keyframes devpilot-splash-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.devpilot-splash.is-leaving {
+  animation: devpilot-splash-out 320ms ease forwards;
+}
+
+@keyframes devpilot-splash-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.devpilot-splash__ambient {
+  position: absolute;
+  z-index: -2;
+  width: 620px;
+  height: 620px;
+  left: 50%;
+  bottom: -320px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  filter: blur(110px);
+  pointer-events: none;
+}
+
+.devpilot-splash__ambient--purple {
+  background: #6a2bff;
+  opacity: 0.5;
+}
+
+.devpilot-splash__ambient--cyan {
+  width: 420px;
+  height: 420px;
+  bottom: -260px;
+  background: #00cfff;
+  opacity: 0.16;
+}
+
+.devpilot-splash__stars {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.4;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(126, 153, 197, 0.7) 1px, transparent 1.1px),
+    radial-gradient(circle, rgba(126, 153, 197, 0.38) 1px, transparent 1.1px);
+  background-size: 86px 86px, 123px 123px;
+  background-position: 10px 7px, 47px 58px;
+  mask-image: radial-gradient(circle at 50% 45%, black 0%, black 55%, transparent 85%);
+}
+
+.devpilot-splash__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  width: min(420px, 88vw);
+  text-align: center;
+
+  animation: devpilot-splash-rise 620ms cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+
+@keyframes devpilot-splash-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.devpilot-splash__brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+
+  animation: devpilot-splash-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes devpilot-splash-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(126, 60, 255, 0));
+  }
+  50% {
+    transform: scale(1.025);
+    filter: drop-shadow(0 0 18px rgba(126, 60, 255, 0.28));
+  }
+}
+
+.devpilot-splash__logo {
+  height: 60px;
+  width: auto;
+  display: block;
+}
+
+.devpilot-splash__ai-badge {
+  align-self: flex-start;
+  margin-top: 2px;
+
+  padding: 2px 9px;
+
+  border: 1px solid rgba(155, 108, 255, 0.55);
+  border-radius: 6px;
+
+  background: rgba(113, 51, 242, 0.14);
+  color: #c9b8ff;
+
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+.devpilot-splash__tagline {
+  margin: 16px 0 0;
+
+  color: #9aa6b8;
+
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.devpilot-splash__progress {
+  position: relative;
+  width: min(240px, 100%);
+  height: 4px;
+
+  margin-top: 34px;
+
+  border-radius: 999px;
+  background: #1c2534;
+  overflow: hidden;
+}
+
+.devpilot-splash__progress-fill {
+  position: absolute;
+  top: 0;
+  left: -35%;
+  height: 100%;
+  width: 35%;
+  border-radius: 999px;
+
+  background: linear-gradient(90deg, #6b31ef, #7d47e6 50%, #4fc9ec);
+
+  animation: devpilot-splash-progress 1.5s ease-in-out infinite;
+}
+
+@keyframes devpilot-splash-progress {
+  0% {
+    left: -35%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+.devpilot-splash__loading {
+  margin: 14px 0 0;
+
+  color: #7d8aa0;
+
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+.devpilot-splash__dots::after {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  text-align: left;
+  animation: devpilot-splash-dots 1.3s steps(4, end) infinite;
+}
+
+@keyframes devpilot-splash-dots {
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75% {
+    content: "...";
+  }
+  100% {
+    content: "";
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devpilot-splash,
+  .devpilot-splash.is-leaving,
+  .devpilot-splash__content,
+  .devpilot-splash__brand,
+  .devpilot-splash__progress-fill,
+  .devpilot-splash__dots::after {
+    animation: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .devpilot-splash__logo {
+    height: 48px;
+  }
+
+  .devpilot-splash__tagline {
+    font-size: 10.5px;
+  }
+}

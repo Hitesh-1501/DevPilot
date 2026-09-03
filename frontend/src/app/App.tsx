@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import LandingPage from "../features/landing/pages/LandingPage";
@@ -12,9 +13,16 @@ import ProjectConfigurationPage from "../features/onboarding/pages/ProjectConfig
 import ReadyPage from "../features/onboarding/pages/ReadyPage";
 
 import DashboardPage from "../features/dashboard/pages/DashboardPage";
+import { SplashScreen } from "../features/splash/pages/SplashScreen";
 
 import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
+import { useAuthStore } from "../features/auth/store/authStore";
+
+// How long the splash screen stays up on initial app load, in ms.
+const SPLASH_DURATION = 2200;
+// How long before the end of SPLASH_DURATION the fade-out starts.
+const SPLASH_FADE_OUT = 320;
 
 function ProtectedShell({ children }: { children: ReactNode }) {
   return (
@@ -36,12 +44,27 @@ function Placeholder({ title }: { title: string }) {
   );
 }
 
-function App() {
+/**
+ * The "/" route: if the user is already signed in, skip the landing
+ * page entirely and go straight to the dashboard. Otherwise show the
+ * landing page as usual.
+ */
+function HomeRoute() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+
+  if (isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <LandingPage />;
+}
+
+function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
         {/* Public */}
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<HomeRoute />} />
 
         <Route path="/login" element={<LoginPage />} />
 
@@ -162,6 +185,32 @@ function App() {
       </Routes>
     </BrowserRouter>
   );
+}
+
+function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const [isSplashLeaving, setIsSplashLeaving] = useState(false);
+
+  useEffect(() => {
+    const fadeTimer = window.setTimeout(() => {
+      setIsSplashLeaving(true);
+    }, SPLASH_DURATION - SPLASH_FADE_OUT);
+
+    const hideTimer = window.setTimeout(() => {
+      setShowSplash(false);
+    }, SPLASH_DURATION);
+
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  if (showSplash) {
+    return <SplashScreen isLeaving={isSplashLeaving} />;
+  }
+
+  return <AppRoutes />;
 }
 
 export default App;
