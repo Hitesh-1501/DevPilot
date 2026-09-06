@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.repository import Repository
@@ -53,16 +54,41 @@ class RepositoryRepository:
     async def list_by_github_account(
         self,
         github_account_id: uuid.UUID,
-    ) -> list[Repository]:
-        result = await self.db.execute(
-            select(Repository)
-            .where(
-                Repository.github_account_id == github_account_id
-            )
-            .order_by(Repository.name)
+        *,
+        search: str | None = None,
+        page: int = 1,
+        per_page: int = 100,
+    ) -> tuple[list[Repository], int]:
+        """List repositories for a GitHub account, with a total count.
+
+        ``search`` matches (case-insensitively) against the repository
+        name.
+        """
+
+        filters: list[Any] = [
+            Repository.github_account_id == github_account_id
+        ]
+
+        if search:
+            filters.append(Repository.name.ilike(f"%{search}%"))
+
+        count_result = await self.db.execute(
+            select(func.count())
+            .select_from(Repository)
+            .where(*filters)
         )
 
-        return list(result.scalars().all())
+        total_count = count_result.scalar_one()
+
+        result = await self.db.execute(
+            select(Repository)
+            .where(*filters)
+            .order_by(Repository.name)
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+        )
+
+        return list(result.scalars().all()), total_count
 
     async def create(
         self,
