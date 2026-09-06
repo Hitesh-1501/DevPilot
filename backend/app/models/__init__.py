@@ -10,4 +10,5 @@ __all__ = [
     "User",
     "UserSession",
     "ProjectConfiguration",
+    "Issue",
 ]
