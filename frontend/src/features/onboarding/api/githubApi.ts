@@ -84,6 +84,18 @@ export interface GitHubConfigurationResponse {
   draft_pull_requests_enabled: boolean;
 }
 
+export interface RepositorySyncSummary {
+  synced_count: number;
+  pages_fetched: number;
+}
+
+export const syncRepositories = async (): Promise<RepositorySyncSummary> => {
+  const { data } = await authenticatedClient.post<RepositorySyncSummary>(
+    "/github/repositories/sync",
+  );
+  return data;
+};
+
 export const getRepositories = async (
   page = 1,
   perPage = 100,
@@ -96,6 +108,11 @@ export const getRepositories = async (
 };
 
 export const getAllRepositories = async (): Promise<GitHubRepository[]> => {
+  // Repositories are stored locally and only refreshed from GitHub via
+  // an explicit sync — this brings in anything new before reading the
+  // (fast, rate-limit-free) local list below.
+  await syncRepositories();
+
   const repositories: GitHubRepository[] = [];
   let page = 1;
 
