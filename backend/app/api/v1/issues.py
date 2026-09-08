@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 import uuid
 from typing import Literal
@@ -7,6 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai.context.issue_context import IssueComment
 from app.api.dependencies import CurrentUser, get_db
 from app.core.exceptions import AppException
 from app.models.github_account import GitHubAccount
@@ -19,6 +21,7 @@ from app.repositories.repository_repository import RepositoryRepository
 from app.services.github_account_client_service import (
     GitHubAccountClientService,
 )
+from app.services.issue_analysis_service import IssueAnalysisService
 from app.services.issue_service import IssueService
 from app.services.issue_sync_service import IssueSyncService
 from app.schemas.issue import (
@@ -30,7 +33,13 @@ from app.schemas.issue import (
     IssueResponse,
     IssueSyncSummaryResponse,
 )
+from app.schemas.issue_analysis import (
+    IssueAnalysisListResponse,
+    IssueAnalysisResponse,
+)
 from github.issues.fetcher import IssueFetcher
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/github",
@@ -306,3 +315,175 @@ async def list_issue_comments(
         )
     finally:
         await github_client.close()
+
+
+async def _get_synced_issue(
+    db: AsyncSession,
+    repository_id: uuid.UUID,
+    issue_number: int,
+):
+    """Look up a synced Issue row, or raise the standard 404 for it.
+
+    Shared by the analysis endpoints below with `get_repository_issue`
+    above, so the "not synced yet" message stays consistent wherever
+    a caller needs an Issue row rather than live GitHub data.
+    """
+
+    issue_service = IssueService(db)
+
+    issue = await issue_service.get_by_repository_and_number(
+        repository_id,
+        issue_number,
+    )
+
+    if issue is None:
+        raise AppException(
+            message=(
+                "Issue not found. It may not have been synced yet — "
+                "try running a sync for this repository."
+            ),
+            status_code=404,
+            code="ISSUE_NOT_FOUND",
+        )
+
+    return issue
+
+
+@router.post(
+    "/repositories/{repository_id}/issues/{issue_number}/analyze",
+    response_model=IssueAnalysisResponse,
+    summary="Run a new AI analysis of an issue",
+)
+async def analyze_repository_issue(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> IssueAnalysisResponse:
+    """Run the Issue Analyzer agent against a synced issue.
+
+    This is the API entry point for the Day 17 flow: GitHub Issue (via
+    the synced `Issue` row) → this endpoint → `IssueAnalysisService` →
+    the `ai/` engine → a new `IssueAnalysis` row in PostgreSQL.
+
+    Comments are fetched live from GitHub to enrich the agent's
+    context, best-effort — if that call fails (rate limit, transient
+    network error), analysis proceeds on the issue body alone rather
+    than failing the whole request over optional context.
+    """
+
+    repository, github_account = await _get_owned_repository(
+        db, current_user, repository_id
+    )
+
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    comments: list[IssueComment] = []
+
+    github_client = GitHubAccountClientService.create_client(
+        github_account
+    )
+
+    try:
+        fetcher = IssueFetcher(github_client)
+
+        comment_page = await fetcher.list_issue_comments(
+            repository.owner,
+            repository.name,
+            issue_number,
+            per_page=100,
+        )
+
+        comments = [
+            IssueComment(
+                author_login=(comment.get("user") or {}).get("login"),
+                body=comment.get("body") or "",
+            )
+            for comment in comment_page.comments
+        ]
+    except Exception:
+        logger.warning(
+            "Could not fetch comments for issue #%s on %s/%s; "
+            "analyzing without them.",
+            issue_number,
+            repository.owner,
+            repository.name,
+            exc_info=True,
+        )
+    finally:
+        await github_client.close()
+
+    analysis_service = IssueAnalysisService(db)
+
+    analysis = await analysis_service.analyze_issue(
+        repository,
+        issue,
+        comments=comments,
+    )
+
+    await db.commit()
+
+    return IssueAnalysisResponse.model_validate(analysis)
+
+
+@router.get(
+    "/repositories/{repository_id}/issues/{issue_number}/analysis",
+    response_model=IssueAnalysisResponse,
+    summary="Get the most recent AI analysis of an issue",
+)
+async def get_latest_issue_analysis(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> IssueAnalysisResponse:
+    """Return the most recent analysis run for this issue."""
+
+    await _get_owned_repository(db, current_user, repository_id)
+
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    analysis_service = IssueAnalysisService(db)
+
+    analysis = await analysis_service.get_latest_analysis(issue.id)
+
+    if analysis is None:
+        raise AppException(
+            message=(
+                "This issue hasn't been analyzed yet — "
+                "run an analysis first."
+            ),
+            status_code=404,
+            code="ISSUE_ANALYSIS_NOT_FOUND",
+        )
+
+    return IssueAnalysisResponse.model_validate(analysis)
+
+
+@router.get(
+    "/repositories/{repository_id}/issues/{issue_number}/analyses",
+    response_model=IssueAnalysisListResponse,
+    summary="Get the full AI analysis history for an issue",
+)
+async def list_issue_analyses(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> IssueAnalysisListResponse:
+    """Return every analysis run for this issue, most recent first."""
+
+    await _get_owned_repository(db, current_user, repository_id)
+
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    analysis_service = IssueAnalysisService(db)
+
+    analyses = await analysis_service.list_analyses(issue.id)
+
+    return IssueAnalysisListResponse(
+        analyses=[
+            IssueAnalysisResponse.model_validate(analysis)
+            for analysis in analyses
+        ]
+    )
