@@ -12,6 +12,7 @@ from app.database.base import Base
 
 if TYPE_CHECKING:
     from app.models.repository import Repository
+    from app.models.issue_analysis import IssueAnalysis
 
 
 class Issue(Base):
@@ -129,4 +130,11 @@ class Issue(Base):
     repository: Mapped["Repository"] = relationship(
         "Repository",
         back_populates="issues",
+    )
+
+    analyses: Mapped[list["IssueAnalysis"]] = relationship(
+        "IssueAnalysis",
+        back_populates="issue",
+        cascade="all, delete-orphan",
+        order_by="desc(IssueAnalysis.created_at)",
     )
