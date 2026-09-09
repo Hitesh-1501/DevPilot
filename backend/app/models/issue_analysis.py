@@ -13,6 +13,7 @@ from app.database.base import Base
 
 if TYPE_CHECKING:
     from app.models.issue import Issue
+    from app.models.engineering_plan import EngineeringPlan
 
 
 class AnalysisStatus(str, Enum):
@@ -125,4 +126,11 @@ class IssueAnalysis(Base):
     issue: Mapped["Issue"] = relationship(
         "Issue",
         back_populates="analyses",
+    )
+
+    engineering_plans: Mapped[list["EngineeringPlan"]] = relationship(
+        "EngineeringPlan",
+        back_populates="analysis",
+        cascade="all, delete-orphan",
+        order_by="desc(EngineeringPlan.created_at)",
     )

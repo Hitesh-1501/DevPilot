@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class EngineeringTaskResponse(BaseModel):
+    """One task within a generated engineering plan."""
+
+    id: str
+    title: str
+    description: str
+    type: str
+    priority: str
+    dependencies: list[str]
+    estimated_complexity: str
+
+
+class EngineeringPlanResponse(BaseModel):
+    """One AI-generated engineering plan for an issue."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    issue_id: uuid.UUID
+    analysis_id: uuid.UUID
+    status: str
+    model_used: str
+    summary: str | None
+    approach: str | None
+    tasks: list[EngineeringTaskResponse]
+    testing_strategy: list[str]
+    error_message: str | None
+    created_at: datetime
+
+
+class EngineeringPlanListResponse(BaseModel):
+    """Full plan history for an issue, most recent first."""
+
+    plans: list[EngineeringPlanResponse]
