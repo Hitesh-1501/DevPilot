@@ -12,18 +12,24 @@ from ai.context.issue_context import IssueComment
 from app.api.dependencies import CurrentUser, get_db
 from app.core.exceptions import AppException
 from app.models.github_account import GitHubAccount
+from app.models.issue_analysis import AnalysisStatus
 from app.models.repository import Repository
 from app.models.user import User
 from app.repositories.github_account_repository import (
     GitHubAccountRepository,
 )
 from app.repositories.repository_repository import RepositoryRepository
+from app.services.engineering_plan_service import EngineeringPlanService
 from app.services.github_account_client_service import (
     GitHubAccountClientService,
 )
 from app.services.issue_analysis_service import IssueAnalysisService
 from app.services.issue_service import IssueService
 from app.services.issue_sync_service import IssueSyncService
+from app.schemas.engineering_plan import (
+    EngineeringPlanListResponse,
+    EngineeringPlanResponse,
+)
 from app.schemas.issue import (
     GitHubPaginationMeta,
     IssueCommentListResponse,
@@ -485,5 +491,166 @@ async def list_issue_analyses(
         analyses=[
             IssueAnalysisResponse.model_validate(analysis)
             for analysis in analyses
+        ]
+    )
+
+
+async def _get_completed_analysis_for_plan(
+    db: AsyncSession,
+    issue_id: uuid.UUID,
+    analysis_id: uuid.UUID | None,
+):
+    """Resolve the IssueAnalysis an engineering plan should be built
+    from — either a specific one the caller asked for, or the issue's
+    latest, and confirm it's actually usable as plan input.
+    """
+
+    analysis_service = IssueAnalysisService(db)
+
+    if analysis_id is not None:
+        analysis = await analysis_service.get_by_id(analysis_id)
+
+        if analysis is None or analysis.issue_id != issue_id:
+            raise AppException(
+                message="Analysis not found for this issue.",
+                status_code=404,
+                code="ISSUE_ANALYSIS_NOT_FOUND",
+            )
+    else:
+        analysis = await analysis_service.get_latest_analysis(issue_id)
+
+        if analysis is None:
+            raise AppException(
+                message=(
+                    "This issue hasn't been analyzed yet — run an "
+                    "analysis before generating an engineering plan."
+                ),
+                status_code=404,
+                code="ISSUE_ANALYSIS_NOT_FOUND",
+            )
+
+    if analysis.status != AnalysisStatus.COMPLETED.value:
+        raise AppException(
+            message=(
+                "The referenced analysis did not complete "
+                "successfully, so a plan can't be generated from it. "
+                "Run a new analysis, or pass a different analysis_id."
+            ),
+            status_code=400,
+            code="ISSUE_ANALYSIS_NOT_COMPLETED",
+        )
+
+    return analysis
+
+
+@router.post(
+    "/repositories/{repository_id}/issues/{issue_number}/engineering-plan",
+    response_model=EngineeringPlanResponse,
+    summary="Generate a new engineering plan from an issue analysis",
+)
+async def generate_engineering_plan(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    analysis_id: uuid.UUID | None = Query(
+        default=None,
+        description=(
+            "Which analysis to build the plan from. Defaults to the "
+            "issue's most recent completed analysis if omitted."
+        ),
+    ),
+) -> EngineeringPlanResponse:
+    """Run the Engineering Planner agent against an issue analysis.
+
+    This is the API entry point for the Day 19 flow: Issue Analysis
+    (a completed `IssueAnalysis` row) → this endpoint →
+    `EngineeringPlanService` → the `ai/` engine (generation +
+    validation) → a new `EngineeringPlan` row in PostgreSQL.
+
+    Calling this again for the same issue — with the same or a
+    different `analysis_id` — creates a new plan rather than
+    overwriting the last one (see `EngineeringPlan`'s docstring); this
+    is the "regeneration" case, handled by simply always appending.
+    """
+
+    repository, _ = await _get_owned_repository(
+        db, current_user, repository_id
+    )
+
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    analysis = await _get_completed_analysis_for_plan(
+        db, issue.id, analysis_id
+    )
+
+    plan_service = EngineeringPlanService(db)
+
+    plan = await plan_service.generate_plan(repository, issue, analysis)
+
+    await db.commit()
+
+    return EngineeringPlanResponse.model_validate(plan)
+
+
+@router.get(
+    "/repositories/{repository_id}/issues/{issue_number}/engineering-plan",
+    response_model=EngineeringPlanResponse,
+    summary="Get the most recent engineering plan for an issue",
+)
+async def get_latest_engineering_plan(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> EngineeringPlanResponse:
+    """Return the most recent plan generated for this issue."""
+
+    await _get_owned_repository(db, current_user, repository_id)
+
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    plan_service = EngineeringPlanService(db)
+
+    plan = await plan_service.get_latest_plan(issue.id)
+
+    if plan is None:
+        raise AppException(
+            message=(
+                "This issue doesn't have an engineering plan yet — "
+                "generate one first."
+            ),
+            status_code=404,
+            code="ENGINEERING_PLAN_NOT_FOUND",
+        )
+
+    return EngineeringPlanResponse.model_validate(plan)
+
+
+@router.get(
+    "/repositories/{repository_id}/issues/{issue_number}/engineering-plans",
+    response_model=EngineeringPlanListResponse,
+    summary="Get the full engineering plan history for an issue",
+)
+async def list_engineering_plans(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> EngineeringPlanListResponse:
+    """Return every plan generated for this issue, most recent first."""
+
+    await _get_owned_repository(db, current_user, repository_id)
+
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    plan_service = EngineeringPlanService(db)
+
+    plans = await plan_service.list_plans(issue.id)
+
+    return EngineeringPlanListResponse(
+        plans=[
+            EngineeringPlanResponse.model_validate(plan)
+            for plan in plans
         ]
     )
