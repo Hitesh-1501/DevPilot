@@ -118,6 +118,12 @@ class IssueAnalysisService:
     ) -> IssueAnalysis | None:
         return await self._repository.get_latest_by_issue_id(issue_id)
 
+    async def get_by_id(
+        self,
+        analysis_id: uuid.UUID,
+    ) -> IssueAnalysis | None:
+        return await self._repository.get_by_id(analysis_id)
+
     async def list_analyses(
         self,
         issue_id: uuid.UUID,
