@@ -1,0 +1,259 @@
+import pytest
+from uuid import uuid4
+from unittest.mock import patch
+
+from ai.llm.base import LLMClient, LLMGenerationError
+from app.database.session import AsyncSessionLocal
+from app.models.github_account import GitHubAccount
+from app.models.issue import Issue
+from app.models.issue_analysis import AnalysisStatus, IssueAnalysis
+from app.models.engineering_plan import EngineeringPlanStatus
+from app.models.repository import Repository
+from app.models.user import User
+from app.services.engineering_plan_service import EngineeringPlanService
+
+
+class _FakeLLMClient(LLMClient):
+    def __init__(self, result=None, error=None):
+        self._result = result
+        self._error = error
+
+    @property
+    def model_name(self) -> str:
+        return "fake-model"
+
+    async def generate_structured(self, *, system_prompt, user_prompt, response_model):
+        if self._error is not None:
+            raise self._error
+        return response_model.model_validate(self._result)
+
+
+_VALID_PLAN_PAYLOAD = {
+    "summary": "Fix it.",
+    "approach": "Stream instead of buffering.",
+    "tasks": [
+        {
+            "id": "T1",
+            "title": "Do the fix",
+            "description": "Details.",
+            "type": "backend",
+            "priority": "high",
+            "dependencies": [],
+            "estimated_complexity": "medium",
+        }
+    ],
+    "testing_strategy": ["Save a large file."],
+}
+
+
+async def _create_repo_issue_and_analysis(db):
+    user = User(
+        email=f"plan-service-test-{uuid4()}@example.com",
+        username=f"plan_service_test_{uuid4().hex[:8]}",
+    )
+    db.add(user)
+    await db.flush()
+
+    github_account = GitHubAccount(
+        user_id=user.id,
+        github_id=uuid4().int % 2_000_000_000,
+        github_username=f"github_plan_service_{uuid4().hex[:8]}",
+        access_token=f"test-token-{uuid4()}",
+        avatar_url="https://github.com/test.png",
+    )
+    db.add(github_account)
+    await db.flush()
+
+    repository = Repository(
+        github_account_id=github_account.id,
+        github_id=uuid4().int % 2_000_000_000,
+        name=f"test-repo-{uuid4().hex[:8]}",
+        full_name=f"test-user/test-repo-{uuid4().hex[:8]}",
+        owner="test-user",
+        visibility="private",
+        default_branch="main",
+        html_url="https://github.com/test-user/test-repo",
+        description="A test repository",
+        language="Python",
+    )
+    db.add(repository)
+    await db.flush()
+
+    issue = Issue(
+        repository_id=repository.id,
+        github_id=uuid4().int % 2_000_000_000,
+        number=5,
+        title="Something broke",
+        body="It broke.",
+        state="open",
+        html_url="https://github.com/test-user/test-repo/issues/5",
+        labels=["bug"],
+    )
+    db.add(issue)
+    await db.flush()
+
+    analysis = IssueAnalysis(
+        issue_id=issue.id,
+        status=AnalysisStatus.COMPLETED.value,
+        model_used="mock",
+        problem_summary="Buffer overflow.",
+        possible_cause="Hardcoded buffer.",
+        severity="high",
+        affected_areas=["file-save"],
+        recommendations=["Stream writes."],
+    )
+    db.add(analysis)
+    await db.flush()
+
+    return repository, issue, analysis
+
+
+@pytest.mark.asyncio
+async def test_generate_plan_persists_a_completed_plan():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+
+            fake_client = _FakeLLMClient(result=_VALID_PLAN_PAYLOAD)
+            service = EngineeringPlanService(db, llm_client=fake_client)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+
+            assert plan.issue_id == issue.id
+            assert plan.analysis_id == analysis.id
+            assert plan.status == EngineeringPlanStatus.COMPLETED.value
+            assert plan.model_used == "fake-model"
+            assert plan.summary == "Fix it."
+            assert len(plan.tasks) == 1
+            assert plan.tasks[0]["id"] == "T1"
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_generate_plan_records_generation_failure_instead_of_raising():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+
+            fake_client = _FakeLLMClient(
+                error=LLMGenerationError("model unavailable")
+            )
+            service = EngineeringPlanService(db, llm_client=fake_client)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+
+            assert plan.status == EngineeringPlanStatus.FAILED.value
+            assert plan.error_message == "model unavailable"
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_generate_plan_records_validation_failure_instead_of_raising():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+
+            bad_payload = {
+                **_VALID_PLAN_PAYLOAD,
+                "tasks": [
+                    {**_VALID_PLAN_PAYLOAD["tasks"][0], "id": "T1", "dependencies": ["T2"]},
+                    {**_VALID_PLAN_PAYLOAD["tasks"][0], "id": "T2", "dependencies": ["T1"]},
+                ],
+            }
+
+            fake_client = _FakeLLMClient(result=bad_payload)
+            service = EngineeringPlanService(db, llm_client=fake_client)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+
+            assert plan.status == EngineeringPlanStatus.FAILED.value
+            assert "Circular" in plan.error_message
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_generate_plan_works_with_default_mock_client():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+
+            service = EngineeringPlanService(db)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+
+            assert plan.status == EngineeringPlanStatus.COMPLETED.value
+            assert plan.model_used == "mock"
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_generate_plan_is_append_only():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+
+            service = EngineeringPlanService(db)
+
+            first = await service.generate_plan(repository, issue, analysis)
+            second = await service.generate_plan(repository, issue, analysis)
+
+            assert first.id != second.id
+
+            history = await service.list_plans(issue.id)
+            assert len(history) == 2
+
+            latest = await service.get_latest_plan(issue.id)
+            assert latest.id == second.id
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_read_only_paths_never_construct_an_llm_client():
+    async with AsyncSessionLocal() as db:
+        try:
+            _, issue, _ = await _create_repo_issue_and_analysis(db)
+
+            with patch(
+                "app.services.engineering_plan_service.get_llm_client"
+            ) as mock_get_llm_client:
+                service = EngineeringPlanService(db)
+
+                await service.get_latest_plan(issue.id)
+                await service.list_plans(issue.id)
+
+                mock_get_llm_client.assert_not_called()
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
