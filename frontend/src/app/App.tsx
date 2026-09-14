@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
 import LandingPage from "../features/landing/pages/LandingPage";
 import LoginPage from "../features/auth/pages/LoginPage";
@@ -15,19 +15,45 @@ import ReadyPage from "../features/onboarding/pages/ReadyPage";
 import DashboardPage from "../features/dashboard/pages/DashboardPage";
 import { SplashScreen } from "../features/splash/pages/SplashScreen";
 
+import IssuesListPage from "../features/issues/pages/IssuesListPage";
+import IssueDetailPage from "../features/issues/pages/IssueDetailPage";
+import AIAnalysisPage from "../features/issues/pages/AIAnalysisPage";
+import EngineeringPlanPage from "../features/issues/pages/EngineeringPlanPage";
+
 import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
 import { useAuthStore } from "../features/auth/store/authStore";
+import { Sparkles } from "lucide-react";
 
 // How long the splash screen stays up on initial app load, in ms.
 const SPLASH_DURATION = 2200;
 // How long before the end of SPLASH_DURATION the fade-out starts.
 const SPLASH_FADE_OUT = 320;
 
-function ProtectedShell({ children }: { children: ReactNode }) {
+function ProtectedShell({
+  children,
+  showAnalyzeAction = false,
+}: {
+  children: ReactNode;
+  showAnalyzeAction?: boolean;
+}) {
+  const navigate = useNavigate();
+
   return (
     <ProtectedRoute>
-      <AppLayout>{children}</AppLayout>
+      <AppLayout
+        headerAction={
+          showAnalyzeAction
+            ? {
+                label: "Analyze Issue",
+                icon: <Sparkles size={16} aria-hidden="true" />,
+                onClick: () => navigate("/issues"),
+              }
+            : undefined
+        }
+      >
+        {children}
+      </AppLayout>
     </ProtectedRoute>
   );
 }
@@ -138,8 +164,35 @@ function AppRoutes() {
         <Route
           path="/issues"
           element={
-            <ProtectedShell>
-              <Placeholder title="Issues" />
+            <ProtectedShell showAnalyzeAction>
+              <IssuesListPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/issues/:repositoryId/:issueNumber"
+          element={
+            <ProtectedShell showAnalyzeAction>
+              <IssueDetailPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/issues/:repositoryId/:issueNumber/analysis"
+          element={
+            <ProtectedShell showAnalyzeAction>
+              <AIAnalysisPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/issues/:repositoryId/:issueNumber/engineering-plan"
+          element={
+            <ProtectedShell showAnalyzeAction>
+              <EngineeringPlanPage />
             </ProtectedShell>
           }
         />

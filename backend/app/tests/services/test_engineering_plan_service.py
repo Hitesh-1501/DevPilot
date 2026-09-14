@@ -7,10 +7,13 @@ from app.database.session import AsyncSessionLocal
 from app.models.github_account import GitHubAccount
 from app.models.issue import Issue
 from app.models.issue_analysis import AnalysisStatus, IssueAnalysis
-from app.models.engineering_plan import EngineeringPlanStatus
+from app.models.engineering_plan import EngineeringPlanStatus, PlanApprovalStatus
 from app.models.repository import Repository
 from app.models.user import User
-from app.services.engineering_plan_service import EngineeringPlanService
+from app.services.engineering_plan_service import (
+    EngineeringPlanApprovalError,
+    EngineeringPlanService,
+)
 
 
 class _FakeLLMClient(LLMClient):
@@ -252,6 +255,94 @@ async def test_read_only_paths_never_construct_an_llm_client():
                 await service.list_plans(issue.id)
 
                 mock_get_llm_client.assert_not_called()
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+@pytest.mark.asyncio
+async def test_approve_plan_marks_it_approved():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+            service = EngineeringPlanService(db)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+            approved = await service.approve_plan(plan)
+
+            assert approved.approval_status == PlanApprovalStatus.APPROVED.value
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_reject_plan_marks_it_rejected_without_touching_content():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+            service = EngineeringPlanService(db)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+            original_summary = plan.summary
+
+            rejected = await service.reject_plan(plan)
+
+            assert rejected.approval_status == PlanApprovalStatus.REJECTED.value
+            # Rejection must never touch the plan's actual content.
+            assert rejected.summary == original_summary
+            assert rejected.status == EngineeringPlanStatus.COMPLETED.value
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_cannot_approve_a_plan_that_failed_to_generate():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+
+            fake_client = _FakeLLMClient(error=LLMGenerationError("down"))
+            service = EngineeringPlanService(db, llm_client=fake_client)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+            assert plan.status == EngineeringPlanStatus.FAILED.value
+
+            with pytest.raises(EngineeringPlanApprovalError, match="completed"):
+                await service.approve_plan(plan)
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_cannot_decide_a_plan_twice():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = (
+                await _create_repo_issue_and_analysis(db)
+            )
+            service = EngineeringPlanService(db)
+
+            plan = await service.generate_plan(repository, issue, analysis)
+            await service.approve_plan(plan)
+
+            with pytest.raises(EngineeringPlanApprovalError, match="already"):
+                await service.reject_plan(plan)
 
             await db.rollback()
         except Exception:

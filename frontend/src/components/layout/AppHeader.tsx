@@ -1,6 +1,45 @@
-import { Bell, ChevronDown, Search } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Bell, ChevronDown, LogOut, Search, UserRound } from "lucide-react";
+import { useAuthStore } from "../../features/auth/store/authStore";
 
-export function AppHeader() {
+interface AppHeaderProps {
+  /** Optional page-specific primary action shown before the bell/profile,
+   * e.g. "+ Analyze Issue" on the issues screens. Omitted elsewhere. */
+  primaryAction?: {
+    label: string;
+    onClick: () => void;
+    icon?: ReactNode;
+  };
+}
+
+export function AppHeader({ primaryAction }: AppHeaderProps) {
+  const navigate = useNavigate();
+  const clearAuth = useAuthStore((state) => state.clearAuth);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [menuOpen]);
+
+  const handleLogout = () => {
+    setMenuOpen(false);
+    clearAuth();
+    navigate("/login", { replace: true });
+  };
+
   return (
     <header className="app-header">
       <div className="app-header__search">
@@ -10,15 +49,61 @@ export function AppHeader() {
       </div>
 
       <div className="app-header__actions">
+        {primaryAction && (
+          <button
+            type="button"
+            className="app-header__primary-action"
+            onClick={primaryAction.onClick}
+          >
+            {primaryAction.icon}
+            <span>{primaryAction.label}</span>
+            <ChevronDown size={15} aria-hidden="true" />
+          </button>
+        )}
+
         <button type="button" className="app-header__icon" aria-label="Notifications">
           <Bell size={22} aria-hidden="true" />
           <span aria-hidden="true">1</span>
         </button>
-        <button type="button" className="app-header__profile" aria-label="Open profile menu">
-          <span className="app-header__avatar">H</span>
-          <strong>Hitesh</strong>
-          <ChevronDown size={17} aria-hidden="true" />
-        </button>
+
+        <div className="app-header__profile" ref={menuRef}>
+          <button
+            type="button"
+            className="app-header__profile-trigger"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+          >
+            <span className="app-header__avatar">H</span>
+            <strong>Hitesh</strong>
+            <ChevronDown size={17} aria-hidden="true" />
+          </button>
+
+          {menuOpen && (
+            <div className="app-header__profile-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate("/settings");
+                }}
+              >
+                <UserRound size={16} aria-hidden="true" />
+                View Profile
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="app-header__profile-menu-logout"
+                onClick={handleLogout}
+              >
+                <LogOut size={16} aria-hidden="true" />
+                Log Out
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
