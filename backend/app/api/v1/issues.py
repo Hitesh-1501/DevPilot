@@ -19,7 +19,10 @@ from app.repositories.github_account_repository import (
     GitHubAccountRepository,
 )
 from app.repositories.repository_repository import RepositoryRepository
-from app.services.engineering_plan_service import EngineeringPlanService
+from app.services.engineering_plan_service import (
+    EngineeringPlanApprovalError,
+    EngineeringPlanService,
+)
 from app.services.github_account_client_service import (
     GitHubAccountClientService,
 )
@@ -654,3 +657,102 @@ async def list_engineering_plans(
             for plan in plans
         ]
     )
+
+
+async def _get_own_plan_for_issue(
+    db: AsyncSession,
+    issue_id: uuid.UUID,
+    plan_id: uuid.UUID,
+):
+    """Look up an EngineeringPlan and confirm it belongs to this issue.
+
+    Shared by the approve/reject endpoints below.
+    """
+
+    plan_service = EngineeringPlanService(db)
+
+    plan = await plan_service.get_by_id(plan_id)
+
+    if plan is None or plan.issue_id != issue_id:
+        raise AppException(
+            message="Engineering plan not found for this issue.",
+            status_code=404,
+            code="ENGINEERING_PLAN_NOT_FOUND",
+        )
+
+    return plan_service, plan
+
+
+@router.post(
+    "/repositories/{repository_id}/issues/{issue_number}"
+    "/engineering-plan/{plan_id}/approve",
+    response_model=EngineeringPlanResponse,
+    summary="Approve an engineering plan",
+)
+async def approve_engineering_plan(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    plan_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> EngineeringPlanResponse:
+    """Approve a plan — the human decision checkpoint between AI
+    planning and AI execution. Recording the decision is all Day 20
+    does; handing off to an actual execution stage is future work.
+    """
+
+    await _get_owned_repository(db, current_user, repository_id)
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    plan_service, plan = await _get_own_plan_for_issue(db, issue.id, plan_id)
+
+    try:
+        approved = await plan_service.approve_plan(plan)
+    except EngineeringPlanApprovalError as error:
+        raise AppException(
+            message=str(error),
+            status_code=400,
+            code="ENGINEERING_PLAN_NOT_DECIDABLE",
+        ) from error
+
+    await db.commit()
+
+    return EngineeringPlanResponse.model_validate(approved)
+
+
+@router.post(
+    "/repositories/{repository_id}/issues/{issue_number}"
+    "/engineering-plan/{plan_id}/reject",
+    response_model=EngineeringPlanResponse,
+    summary="Reject an engineering plan",
+)
+async def reject_engineering_plan(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    plan_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> EngineeringPlanResponse:
+    """Reject a plan. This never deletes or modifies the plan's
+    content, the analysis it came from, or the issue — it only
+    records the decision, so the issue and its analysis remain exactly
+    as they were for the user to review or regenerate from.
+    """
+
+    await _get_owned_repository(db, current_user, repository_id)
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+
+    plan_service, plan = await _get_own_plan_for_issue(db, issue.id, plan_id)
+
+    try:
+        rejected = await plan_service.reject_plan(plan)
+    except EngineeringPlanApprovalError as error:
+        raise AppException(
+            message=str(error),
+            status_code=400,
+            code="ENGINEERING_PLAN_NOT_DECIDABLE",
+        ) from error
+
+    await db.commit()
+
+    return EngineeringPlanResponse.model_validate(rejected)
