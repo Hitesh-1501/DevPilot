@@ -26,6 +26,20 @@ class EngineeringPlanStatus(str, Enum):
     FAILED = "failed"
 
 
+class PlanApprovalStatus(str, Enum):
+    """The human decision checkpoint between AI planning and AI
+    execution (Week 3 design review, item 3/4/5): a generated plan is
+    a recommendation, not an instruction — a developer decides whether
+    DevPilot should act on it. Only meaningful once a plan's
+    generation ``status`` is COMPLETED; a failed generation has
+    nothing to approve or reject.
+    """
+
+    AWAITING_APPROVAL = "awaiting_approval"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
 class EngineeringPlan(Base):
     """One AI-generated engineering plan for an issue.
 
@@ -66,6 +80,17 @@ class EngineeringPlan(Base):
         String(20),
         nullable=False,
         default=EngineeringPlanStatus.PENDING.value,
+    )
+
+    # Only meaningful once status == COMPLETED. Defaults to
+    # AWAITING_APPROVAL so every newly-generated plan starts as a
+    # recommendation the developer hasn't acted on yet — not approved,
+    # not rejected, until they explicitly choose one.
+    approval_status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=PlanApprovalStatus.AWAITING_APPROVAL.value,
+        server_default=PlanApprovalStatus.AWAITING_APPROVAL.value,
     )
 
     model_used: Mapped[str] = mapped_column(

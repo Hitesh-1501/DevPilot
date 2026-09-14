@@ -6,7 +6,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.engineering_plan import EngineeringPlan, EngineeringPlanStatus
+from app.models.engineering_plan import (
+    EngineeringPlan,
+    EngineeringPlanStatus,
+    PlanApprovalStatus,
+)
 
 
 class EngineeringPlanRepository:
@@ -114,6 +118,18 @@ class EngineeringPlanRepository:
     ) -> EngineeringPlan:
         plan.status = EngineeringPlanStatus.FAILED.value
         plan.error_message = error_message
+
+        await self.db.flush()
+        await self.db.refresh(plan)
+
+        return plan
+
+    async def update_approval_status(
+        self,
+        plan: EngineeringPlan,
+        approval_status: PlanApprovalStatus,
+    ) -> EngineeringPlan:
+        plan.approval_status = approval_status.value
 
         await self.db.flush()
         await self.db.refresh(plan)

@@ -27,6 +27,7 @@ class EngineeringPlanResponse(BaseModel):
     issue_id: uuid.UUID
     analysis_id: uuid.UUID
     status: str
+    approval_status: str
     model_used: str
     summary: str | None
     approach: str | None
