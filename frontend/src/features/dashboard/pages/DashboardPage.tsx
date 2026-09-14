@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import {
   Bot,
   CheckCircle2,
@@ -15,6 +16,12 @@ import { EmptyStateCard } from "../components/EmptyStateCard";
 import "../styles/dashboard.css";
 
 export default function DashboardPage() {
+  const navigate = useNavigate();
+
+  const goToIssues = () => navigate("/issues");
+  const goToConnectRepository = () => navigate("/onboarding/repository-access");
+  const goToReports = () => navigate("/reports");
+
   return (
     <div className="dashboard-page">
       <section className="dashboard-welcome">
@@ -32,29 +39,29 @@ export default function DashboardPage() {
       <section className="dashboard-section">
         <div className="dashboard-section__title"><h2>Quick Actions</h2></div>
         <div className="dashboard-quick-grid">
-          <QuickAction title="Connect Repository" description="Add a GitHub repository to DevPilot" icon={Link2} tone="purple" />
-          <QuickAction title="Analyze Issue" description="Analyze issues using AI agents" icon={Search} tone="blue" />
-          <QuickAction title="View Reports" description="View AI analysis and workflow reports" icon={ClipboardList} tone="green" />
+          <QuickAction title="Connect Repository" description="Add a GitHub repository to DevPilot" icon={Link2} tone="purple" onClick={goToConnectRepository} />
+          <QuickAction title="Analyze Issue" description="Analyze issues using AI agents" icon={Search} tone="blue" onClick={goToIssues} />
+          <QuickAction title="View Reports" description="View AI analysis and workflow reports" icon={ClipboardList} tone="green" onClick={goToReports} />
         </div>
       </section>
 
-      <DashboardTables />
+      <DashboardTables onViewAll={goToIssues} />
 
       <section className="dashboard-section">
         <div className="dashboard-section__title dashboard-section__title--with-action">
-          <h2>Connected Repositories</h2><button type="button">View all →</button>
+          <h2>Connected Repositories</h2><button type="button" onClick={goToIssues}>View all →</button>
         </div>
         <div className="dashboard-repository-grid">
-          <RepositoryCard name="DevPilot" description="AI Engineering Execution Platform" issues={14} analyzed="2 hours ago" visibility="Private" />
-          <RepositoryCard name="Android-App" description="Android application" issues={7} analyzed="1 day ago" visibility="Public" />
-          <RepositoryCard name="Portfolio" description="Personal developer portfolio" issues={5} analyzed="2 days ago" visibility="Public" />
+          <RepositoryCard name="DevPilot" description="AI Engineering Execution Platform" issues={14} analyzed="2 hours ago" visibility="Private" onView={goToIssues} />
+          <RepositoryCard name="Android-App" description="Android application" issues={7} analyzed="1 day ago" visibility="Public" onView={goToIssues} />
+          <RepositoryCard name="Portfolio" description="Personal developer portfolio" issues={5} analyzed="2 days ago" visibility="Public" onView={goToIssues} />
         </div>
       </section>
 
       <section className="dashboard-empty-grid">
-        <EmptyStateCard title="No repositories connected" description="Connect a GitHub repository to get started." button="Connect Repository" icon={FolderOpen} tone="purple" />
-        <EmptyStateCard title="No issues found" description="Issues from your repositories will appear here." button="Analyze Issue" icon={FileSearch} tone="blue" />
-        <EmptyStateCard title="No AI workflows yet" description="Start analyzing issues to see AI workflows here." button="Analyze Issue" icon={Bot} tone="green" />
+        <EmptyStateCard title="No repositories connected" description="Connect a GitHub repository to get started." button="Connect Repository" icon={FolderOpen} tone="purple" onButtonClick={goToConnectRepository} />
+        <EmptyStateCard title="No issues found" description="Issues from your repositories will appear here." button="Analyze Issue" icon={FileSearch} tone="blue" onButtonClick={goToIssues} />
+        <EmptyStateCard title="No AI workflows yet" description="Start analyzing issues to see AI workflows here." button="Analyze Issue" icon={Bot} tone="green" onButtonClick={goToIssues} />
       </section>
 
       <footer className="dashboard-footer">
