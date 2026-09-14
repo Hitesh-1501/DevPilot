@@ -11,7 +11,11 @@ from ai.agents.engineering_planner.validation import (
 from ai.context.engineering_plan_context import build_engineering_plan_context
 from ai.context.issue_context import RepositoryContext
 from ai.llm.base import LLMClient, LLMGenerationError
-from app.models.engineering_plan import EngineeringPlan, EngineeringPlanStatus
+from app.models.engineering_plan import (
+    EngineeringPlan,
+    EngineeringPlanStatus,
+    PlanApprovalStatus,
+)
 from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.repository import Repository
@@ -19,6 +23,16 @@ from app.repositories.engineering_plan_repository import (
     EngineeringPlanRepository,
 )
 from app.services.llm_client_factory import get_llm_client
+
+
+class EngineeringPlanApprovalError(Exception):
+    """Raised when an approve/reject request doesn't apply.
+
+    E.g. the plan hasn't finished generating, or has already been
+    decided. The API layer maps this to a 400 with a specific code —
+    it's a normal, expected outcome of a stale UI or a double-click,
+    not a server error.
+    """
 
 
 class EngineeringPlanService:
@@ -126,3 +140,57 @@ class EngineeringPlanService:
         issue_id: uuid.UUID,
     ) -> list[EngineeringPlan]:
         return await self._repository.list_by_issue_id(issue_id)
+
+    async def get_by_id(
+        self,
+        plan_id: uuid.UUID,
+    ) -> EngineeringPlan | None:
+        return await self._repository.get_by_id(plan_id)
+
+    async def approve_plan(
+        self,
+        plan: EngineeringPlan,
+    ) -> EngineeringPlan:
+        """Mark a plan approved — the checkpoint that would hand it
+        off to an execution stage (not built yet; see EngineeringPlan's
+        docstring). Only valid for a completed plan still awaiting a
+        decision.
+        """
+
+        self._require_decidable(plan)
+
+        return await self._repository.update_approval_status(
+            plan,
+            PlanApprovalStatus.APPROVED,
+        )
+
+    async def reject_plan(
+        self,
+        plan: EngineeringPlan,
+    ) -> EngineeringPlan:
+        """Mark a plan rejected. Rejecting never deletes or modifies
+        the plan's content, the analysis it came from, or the issue —
+        it only records the decision. The issue and its analysis
+        remain exactly as they were, so the user can review and
+        regenerate from the same starting point.
+        """
+
+        self._require_decidable(plan)
+
+        return await self._repository.update_approval_status(
+            plan,
+            PlanApprovalStatus.REJECTED,
+        )
+
+    @staticmethod
+    def _require_decidable(plan: EngineeringPlan) -> None:
+        if plan.status != EngineeringPlanStatus.COMPLETED.value:
+            raise EngineeringPlanApprovalError(
+                "Only a completed plan can be approved or rejected."
+            )
+
+        if plan.approval_status != PlanApprovalStatus.AWAITING_APPROVAL.value:
+            raise EngineeringPlanApprovalError(
+                "This plan has already been "
+                f"{plan.approval_status.replace('_', ' ')}."
+            )

@@ -7,7 +7,7 @@ from app.models.issue import Issue
 from app.models.issue_analysis import AnalysisStatus, IssueAnalysis
 from app.models.repository import Repository
 from app.models.user import User
-from app.models.engineering_plan import EngineeringPlanStatus
+from app.models.engineering_plan import EngineeringPlanStatus, PlanApprovalStatus
 from app.repositories.engineering_plan_repository import (
     EngineeringPlanRepository,
 )
@@ -217,6 +217,80 @@ async def test_get_latest_returns_none_when_no_plans_exist():
             repo = EngineeringPlanRepository(db)
 
             assert await repo.get_latest_by_issue_id(issue.id) is None
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+@pytest.mark.asyncio
+async def test_new_plan_starts_awaiting_approval():
+    async with AsyncSessionLocal() as db:
+        try:
+            issue, analysis = await _create_test_issue_and_analysis(db)
+            repo = EngineeringPlanRepository(db)
+
+            plan = await repo.create(
+                issue_id=issue.id,
+                analysis_id=analysis.id,
+                status=EngineeringPlanStatus.IN_PROGRESS,
+                model_used="mock",
+            )
+
+            assert plan.approval_status == PlanApprovalStatus.AWAITING_APPROVAL.value
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_update_approval_status_to_approved():
+    async with AsyncSessionLocal() as db:
+        try:
+            issue, analysis = await _create_test_issue_and_analysis(db)
+            repo = EngineeringPlanRepository(db)
+
+            plan = await repo.create(
+                issue_id=issue.id,
+                analysis_id=analysis.id,
+                status=EngineeringPlanStatus.COMPLETED,
+                model_used="mock",
+            )
+
+            updated = await repo.update_approval_status(
+                plan, PlanApprovalStatus.APPROVED
+            )
+
+            assert updated.id == plan.id
+            assert updated.approval_status == PlanApprovalStatus.APPROVED.value
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_update_approval_status_to_rejected():
+    async with AsyncSessionLocal() as db:
+        try:
+            issue, analysis = await _create_test_issue_and_analysis(db)
+            repo = EngineeringPlanRepository(db)
+
+            plan = await repo.create(
+                issue_id=issue.id,
+                analysis_id=analysis.id,
+                status=EngineeringPlanStatus.COMPLETED,
+                model_used="mock",
+            )
+
+            updated = await repo.update_approval_status(
+                plan, PlanApprovalStatus.REJECTED
+            )
+
+            assert updated.approval_status == PlanApprovalStatus.REJECTED.value
 
             await db.rollback()
         except Exception:

@@ -360,3 +360,184 @@ async def test_regenerating_a_plan_creates_new_history_entry(
             assert history[1]["id"] == first.json()["id"]
         finally:
             await db.rollback()
+
+@pytest.mark.asyncio
+async def test_new_plan_is_awaiting_approval_in_the_api_response(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis, token = (
+                await _create_issue_with_analysis(db)
+            )
+
+            with patch(
+                "app.services.engineering_plan_service.get_llm_client",
+                return_value=_FakeLLMClient(),
+            ):
+                response = await client.post(
+                    f"/api/v1/github/repositories/{repository.id}"
+                    f"/issues/{issue.number}/engineering-plan",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+
+            assert response.json()["approval_status"] == "awaiting_approval"
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_approve_plan(client: AsyncClient):
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis, token = (
+                await _create_issue_with_analysis(db)
+            )
+
+            with patch(
+                "app.services.engineering_plan_service.get_llm_client",
+                return_value=_FakeLLMClient(),
+            ):
+                generate_response = await client.post(
+                    f"/api/v1/github/repositories/{repository.id}"
+                    f"/issues/{issue.number}/engineering-plan",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+
+            plan_id = generate_response.json()["id"]
+
+            approve_response = await client.post(
+                f"/api/v1/github/repositories/{repository.id}"
+                f"/issues/{issue.number}/engineering-plan/{plan_id}/approve",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+            assert approve_response.status_code == 200
+            assert approve_response.json()["approval_status"] == "approved"
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_reject_plan(client: AsyncClient):
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis, token = (
+                await _create_issue_with_analysis(db)
+            )
+
+            with patch(
+                "app.services.engineering_plan_service.get_llm_client",
+                return_value=_FakeLLMClient(),
+            ):
+                generate_response = await client.post(
+                    f"/api/v1/github/repositories/{repository.id}"
+                    f"/issues/{issue.number}/engineering-plan",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+
+            plan_id = generate_response.json()["id"]
+
+            reject_response = await client.post(
+                f"/api/v1/github/repositories/{repository.id}"
+                f"/issues/{issue.number}/engineering-plan/{plan_id}/reject",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+            assert reject_response.status_code == 200
+            assert reject_response.json()["approval_status"] == "rejected"
+
+            # The underlying plan content is untouched by rejection.
+            assert reject_response.json()["summary"] == generate_response.json()["summary"]
+
+            # The issue itself is still there, unaffected.
+            issue_response = await client.get(
+                f"/api/v1/github/repositories/{repository.id}"
+                f"/issues/{issue.number}",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert issue_response.status_code == 200
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_cannot_approve_a_plan_twice(client: AsyncClient):
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis, token = (
+                await _create_issue_with_analysis(db)
+            )
+
+            with patch(
+                "app.services.engineering_plan_service.get_llm_client",
+                return_value=_FakeLLMClient(),
+            ):
+                generate_response = await client.post(
+                    f"/api/v1/github/repositories/{repository.id}"
+                    f"/issues/{issue.number}/engineering-plan",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+
+            plan_id = generate_response.json()["id"]
+            approve_url = (
+                f"/api/v1/github/repositories/{repository.id}"
+                f"/issues/{issue.number}/engineering-plan/{plan_id}/approve"
+            )
+
+            first = await client.post(
+                approve_url, headers={"Authorization": f"Bearer {token}"}
+            )
+            second = await client.post(
+                approve_url, headers={"Authorization": f"Bearer {token}"}
+            )
+
+            assert first.status_code == 200
+            assert second.status_code == 400
+            assert (
+                second.json()["error"]["code"]
+                == "ENGINEERING_PLAN_NOT_DECIDABLE"
+            )
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_approve_404s_for_a_plan_id_from_another_issue(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis, token = (
+                await _create_issue_with_analysis(db)
+            )
+            other_repository, other_issue, other_analysis, other_token = (
+                await _create_issue_with_analysis(db)
+            )
+
+            with patch(
+                "app.services.engineering_plan_service.get_llm_client",
+                return_value=_FakeLLMClient(),
+            ):
+                other_plan_response = await client.post(
+                    f"/api/v1/github/repositories/{other_repository.id}"
+                    f"/issues/{other_issue.number}/engineering-plan",
+                    headers={"Authorization": f"Bearer {other_token}"},
+                )
+
+            other_plan_id = other_plan_response.json()["id"]
+
+            response = await client.post(
+                f"/api/v1/github/repositories/{repository.id}"
+                f"/issues/{issue.number}"
+                f"/engineering-plan/{other_plan_id}/approve",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+            assert response.status_code == 404
+            assert (
+                response.json()["error"]["code"]
+                == "ENGINEERING_PLAN_NOT_FOUND"
+            )
+        finally:
+            await db.rollback()
