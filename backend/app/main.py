@@ -1,4 +1,5 @@
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 
@@ -10,6 +11,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.core.redis import redis_client
 from app.api.router import api_router
 from app.core.exception_handlers import (
     app_exception_handler,
@@ -36,6 +38,16 @@ tags_metadata = [
 ]
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    # redis_client is a module-level singleton (see app/core/redis.py)
+    # holding a pooled connection for the life of the process — close
+    # it explicitly on shutdown rather than relying on GC, so restarts
+    # (reloads in dev, deploys in prod) don't leak connections.
+    await redis_client.aclose()
+
+
 app = FastAPI(
     title=settings.APP_NAME,
     version="1.0.0",
@@ -48,6 +60,7 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 
