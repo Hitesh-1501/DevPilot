@@ -1,0 +1,105 @@
+import { authenticatedClient } from "../../auth/api/authenticatedClient";
+
+export type EngineeringPlanStatus = "pending" | "in_progress" | "completed" | "failed";
+export type PlanApprovalStatus = "awaiting_approval" | "approved" | "rejected";
+export type TaskType =
+  | "backend"
+  | "frontend"
+  | "database"
+  | "testing"
+  | "documentation"
+  | "devops"
+  | "other";
+export type TaskPriority = "low" | "medium" | "high" | "critical";
+export type TaskComplexity = "small" | "medium" | "large" | "x_large";
+
+export interface EngineeringTask {
+  id: string;
+  title: string;
+  description: string;
+  type: TaskType;
+  priority: TaskPriority;
+  dependencies: string[];
+  estimated_complexity: TaskComplexity;
+}
+
+export interface EngineeringPlan {
+  id: string;
+  issue_id: string;
+  analysis_id: string;
+  status: EngineeringPlanStatus;
+  approval_status: PlanApprovalStatus;
+  model_used: string;
+  summary: string | null;
+  approach: string | null;
+  tasks: EngineeringTask[];
+  testing_strategy: string[];
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface EngineeringPlanListResponse {
+  plans: EngineeringPlan[];
+}
+
+export const generateEngineeringPlan = async (
+  repositoryId: string,
+  issueNumber: number,
+  analysisId?: string,
+): Promise<EngineeringPlan> => {
+  const { data } = await authenticatedClient.post<EngineeringPlan>(
+    `/github/repositories/${repositoryId}/issues/${issueNumber}/engineering-plan`,
+    null,
+    { params: analysisId ? { analysis_id: analysisId } : undefined },
+  );
+  return data;
+};
+
+export const getLatestEngineeringPlan = async (
+  repositoryId: string,
+  issueNumber: number,
+): Promise<EngineeringPlan | null> => {
+  try {
+    const { data } = await authenticatedClient.get<EngineeringPlan>(
+      `/github/repositories/${repositoryId}/issues/${issueNumber}/engineering-plan`,
+    );
+    return data;
+  } catch (error: any) {
+    if (error?.response?.status === 404) return null;
+    throw error;
+  }
+};
+
+export const listEngineeringPlans = async (
+  repositoryId: string,
+  issueNumber: number,
+): Promise<EngineeringPlan[]> => {
+  const { data } = await authenticatedClient.get<EngineeringPlanListResponse>(
+    `/github/repositories/${repositoryId}/issues/${issueNumber}/engineering-plans`,
+  );
+  return data.plans;
+};
+
+export const approveEngineeringPlan = async (
+  repositoryId: string,
+  issueNumber: number,
+  planId: string,
+): Promise<EngineeringPlan> => {
+  const { data } = await authenticatedClient.post<EngineeringPlan>(
+    `/github/repositories/${repositoryId}/issues/${issueNumber}` +
+      `/engineering-plan/${planId}/approve`,
+  );
+  return data;
+};
+
+export const rejectEngineeringPlan = async (
+  repositoryId: string,
+  issueNumber: number,
+  planId: string,
+): Promise<EngineeringPlan> => {
+  const { data } = await authenticatedClient.post<EngineeringPlan>(
+    `/github/repositories/${repositoryId}/issues/${issueNumber}` +
+      `/engineering-plan/${planId}/reject`,
+  );
+  return data;
+};

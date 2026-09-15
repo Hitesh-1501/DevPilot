@@ -1,0 +1,195 @@
+.issues-page {
+  padding: 26px 28px 40px;
+  max-width: 1400px;
+}
+
+.issues-page__header h1 {
+  margin: 0 0 6px;
+  color: var(--text-primary, #F0F6FC);
+  font-size: 22px;
+  font-weight: 650;
+}
+
+.issues-page__header p {
+  margin: 0;
+  color: var(--text-muted, #8B949E);
+  font-size: 13px;
+}
+
+/* ============ Toolbar ============ */
+
+.issues-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 18px;
+}
+
+.issues-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--border, #30363D);
+  border-radius: 8px;
+  background: #0D1624;
+  color: var(--text-muted, #8B949E);
+}
+
+.issues-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary, #F0F6FC);
+  font: inherit;
+  font-size: 13px;
+}
+
+.issues-select {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.issues-select select {
+  appearance: none;
+  height: 40px;
+  padding: 0 30px 0 14px;
+  border: 1px solid var(--border, #30363D);
+  border-radius: 8px;
+  background: #0D1624;
+  color: var(--text-secondary, #C9D1D9);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.issues-select svg {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--text-muted, #8B949E);
+}
+
+.issues-sync-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid rgba(137, 67, 255, .55);
+  border-radius: 8px;
+  background: linear-gradient(100deg, #6b31ef, #7138f4 55%, #513cff);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter .15s ease;
+}
+
+.issues-sync-button:hover:not(:disabled) { filter: brightness(1.08); }
+.issues-sync-button:disabled { opacity: .6; cursor: not-allowed; }
+
+.issues-sync-button__spinner { animation: issues-sync-spin 900ms linear infinite; }
+@keyframes issues-sync-spin { to { transform: rotate(360deg); } }
+
+/* ============ Table ============ */
+
+.issues-table-card {
+  border: 1px solid var(--border, #30363D);
+  border-radius: 12px;
+  background: rgba(13, 17, 23, .5);
+  overflow: hidden;
+}
+
+.issues-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.issues-table thead th {
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--border, #30363D);
+  color: var(--text-muted, #8B949E);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+
+.issues-table tbody tr {
+  cursor: pointer;
+  transition: background .12s ease;
+}
+
+.issues-table tbody tr:hover { background: rgba(99, 102, 241, .06); }
+
+.issues-table tbody tr:not(:last-child) td {
+  border-bottom: 1px solid rgba(48, 54, 61, .55);
+}
+
+.issues-table td {
+  padding: 13px 16px;
+  color: var(--text-secondary, #C9D1D9);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.issues-table__title {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary, #F0F6FC);
+}
+
+.issues-table__analyze {
+  padding: 6px 14px;
+  border: 1px solid rgba(99, 102, 241, .45);
+  border-radius: 7px;
+  background: rgba(99, 102, 241, .12);
+  color: #c9b8ff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+
+.issues-table__analyze:hover { background: rgba(99, 102, 241, .22); }
+
+.issues-table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border, #30363D);
+}
+
+.issues-table-footer span {
+  color: var(--text-muted, #8B949E);
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .issues-page { padding: 20px 16px 32px; }
+  .issues-table__title { max-width: 160px; }
+  .issues-table thead { display: none; }
+  .issues-table, .issues-table tbody, .issues-table tr, .issues-table td {
+    display: block;
+    width: 100%;
+  }
+  .issues-table tr { padding: 12px 14px; border-bottom: 1px solid rgba(48,54,61,.55); }
+}

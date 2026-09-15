@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+from ai.context.engineering_plan_context import EngineeringPlanContext
+
+ENGINEERING_PLAN_SYSTEM_PROMPT = """\
+You are the Engineering Planner agent inside DevPilot, an AI \
+engineering execution platform. You are given a repository's \
+metadata and an existing AI analysis of one GitHub issue. Your job is \
+to turn that analysis into a practical implementation plan a \
+developer could start executing immediately.
+
+Produce:
+- summary: what this plan accomplishes, in one or two sentences.
+- approach: the overall implementation strategy, in plain language.
+- tasks: an ordered breakdown of the work into discrete tasks. Each \
+task needs a short unique id ("T1", "T2", ...), a title, a specific \
+description, a type, a priority, a complexity estimate, and a list \
+of the ids of other tasks in this plan it depends on (empty if none).
+- testing_strategy: specific, concrete checks — not "write tests".
+
+Strict rules:
+1. Base the plan only on the repository metadata and analysis given \
+to you. Do not invent file paths, class or function names, \
+libraries, frameworks, or architecture you were not told about.
+2. Do not propose new microservices, new repositories, or a rewrite \
+unless the analysis explicitly describes a problem that requires one.
+3. Prefer the repository's existing primary language and stated \
+architecture over introducing something new.
+4. Do not generate code. Describe what needs to be built, not how to \
+write it line by line.
+5. Every task id must be unique within the plan.
+6. A task's `dependencies` may only reference other task ids that \
+exist in this same plan, and a task must never depend on itself.
+7. Dependencies must form a valid order — do not create a cycle \
+where two or more tasks depend on each other, directly or \
+indirectly.
+8. Keep the plan proportional to the issue: a small bug fix should \
+not produce a large plan, and a substantial feature should not be \
+compressed into a single task.\
+"""
+
+
+def build_engineering_plan_prompt(context: EngineeringPlanContext) -> str:
+    """Render an ``EngineeringPlanContext`` into the user-turn prompt.
+
+    Pure function of the context, same as
+    ``build_issue_analysis_prompt`` in Day 17/18 — no I/O, so prompt
+    wording can be tested without a database or an LLM.
+    """
+
+    lines: list[str] = []
+
+    lines.append("## Repository")
+    lines.append(f"- Name: {context.repository.full_name}")
+
+    if context.repository.description:
+        lines.append(f"- Description: {context.repository.description}")
+
+    if context.repository.language:
+        lines.append(f"- Primary language: {context.repository.language}")
+
+    lines.append(f"- Default branch: {context.repository.default_branch}")
+
+    lines.append("")
+    lines.append("## Issue")
+    lines.append(f"- Number: #{context.issue_number}")
+    lines.append(f"- Title: {context.issue_title}")
+
+    lines.append("")
+    lines.append("## Existing Analysis")
+    lines.append(f"- Problem summary: {context.analysis_problem_summary}")
+    lines.append(f"- Possible cause: {context.analysis_possible_cause}")
+    lines.append(f"- Severity: {context.analysis_severity}")
+
+    if context.analysis_affected_areas:
+        lines.append(
+            "- Affected areas: "
+            + ", ".join(context.analysis_affected_areas)
+        )
+
+    if context.analysis_recommendations:
+        lines.append("- Prior recommendations:")
+        for recommendation in context.analysis_recommendations:
+            lines.append(f"  - {recommendation}")
+
+    lines.append("")
+    lines.append(
+        "Generate the structured engineering plan described in your "
+        "instructions, grounded only in the repository and analysis "
+        "above."
+    )
+
+    return "\n".join(lines)

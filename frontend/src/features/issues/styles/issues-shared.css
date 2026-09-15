@@ -1,0 +1,128 @@
+/* ============ Badges ============ */
+
+.issue-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.issue-badge--muted {
+  color: var(--text-muted, #8B949E);
+  font-size: 12px;
+}
+
+.issue-badge--purple { color: #c9b8ff; background: rgba(124, 58, 237, .16); border-color: rgba(124, 58, 237, .35); }
+.issue-badge--blue { color: #93c5fd; background: rgba(59, 130, 246, .14); border-color: rgba(59, 130, 246, .32); }
+.issue-badge--cyan { color: #67e8f9; background: rgba(6, 182, 212, .14); border-color: rgba(6, 182, 212, .32); }
+.issue-badge--green { color: #86efac; background: rgba(34, 197, 94, .14); border-color: rgba(34, 197, 94, .32); }
+.issue-badge--amber { color: #fcd34d; background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .32); }
+.issue-badge--red { color: #fca5a5; background: rgba(239, 68, 68, .14); border-color: rgba(239, 68, 68, .32); }
+.issue-badge--gray { color: #c9d1d9; background: rgba(139, 148, 158, .14); border-color: rgba(139, 148, 158, .28); }
+
+.issue-label-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border, #30363D);
+  background: rgba(13, 17, 23, .7);
+  color: var(--text-secondary, #C9D1D9);
+  font-size: 11px;
+}
+
+/* ============ Pagination ============ */
+
+.issue-pagination {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.issue-pagination button {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border, #30363D);
+  border-radius: 7px;
+  background: rgba(13, 17, 23, .7);
+  color: var(--text-secondary, #C9D1D9);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+
+.issue-pagination button:hover:not(:disabled) {
+  border-color: rgba(99, 102, 241, .5);
+  color: var(--text-primary, #F0F6FC);
+}
+
+.issue-pagination button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.issue-pagination button.is-active {
+  background: linear-gradient(135deg, #4F46E5, #7C3AED);
+  border-color: transparent;
+  color: #fff;
+}
+
+.issue-pagination__ellipsis {
+  padding: 0 4px;
+  color: var(--text-muted, #8B949E);
+  font-size: 12.5px;
+}
+
+/* ============ Async states ============ */
+
+.issue-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 60px 24px;
+  text-align: center;
+  color: var(--text-secondary, #C9D1D9);
+}
+
+.issue-state__spinner {
+  animation: issue-state-spin 900ms linear infinite;
+  color: #9b6cff;
+}
+
+@keyframes issue-state-spin {
+  to { transform: rotate(360deg); }
+}
+
+.issue-state--error { color: #fca5a5; }
+.issue-state--error svg { color: #fca5a5; }
+
+.issue-state--error button {
+  margin-top: 4px;
+  padding: 8px 16px;
+  border: 1px solid rgba(239, 68, 68, .4);
+  border-radius: 7px;
+  background: rgba(239, 68, 68, .12);
+  color: #fca5a5;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.issue-state--empty svg { color: var(--text-muted, #8B949E); }
+.issue-state--empty strong { color: var(--text-primary, #F0F6FC); font-size: 14px; }
+.issue-state--empty p { margin: 0; color: var(--text-muted, #8B949E); font-size: 12.5px; max-width: 320px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-state__spinner { animation: none; }
+}

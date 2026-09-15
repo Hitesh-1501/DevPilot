@@ -21,12 +21,22 @@ const aiRows: Row[] = [
   { a: "Portfolio", b: "Data not saving", status: "Failed", date: "2 days ago", tone: "red" },
 ];
 
-function Table({ title, rows, headers }: { title: string; rows: Row[]; headers: string[] }) {
+function Table({
+  title,
+  rows,
+  headers,
+  onViewAll,
+}: {
+  title: string;
+  rows: Row[];
+  headers: string[];
+  onViewAll?: () => void;
+}) {
   return (
     <section className="dashboard-panel dashboard-table-panel">
       <div className="dashboard-panel__heading">
         <h2>{title}</h2>
-        <button type="button">View all <span>→</span></button>
+        <button type="button" onClick={onViewAll}>View all <span>→</span></button>
       </div>
       <div className="dashboard-table-wrap">
         <table>
@@ -38,7 +48,7 @@ function Table({ title, rows, headers }: { title: string; rows: Row[]; headers: 
               <tr key={`${row.a}-${row.b}`}>
                 <td>{row.a}</td><td>{row.b}</td>
                 <td><span className={`dashboard-status dashboard-status--${row.tone}`}>{row.status}</span></td>
-                <td>{row.date}</td><td><button type="button" className="dashboard-view-button">View</button></td>
+                <td>{row.date}</td><td><button type="button" className="dashboard-view-button" onClick={onViewAll}>View</button></td>
               </tr>
             ))}
           </tbody>
@@ -48,11 +58,11 @@ function Table({ title, rows, headers }: { title: string; rows: Row[]; headers: 
   );
 }
 
-export function DashboardTables() {
+export function DashboardTables({ onViewAll }: { onViewAll?: () => void }) {
   return (
     <div className="dashboard-tables">
-      <Table title="Recent Issues" rows={issueRows} headers={["Issue", "Repository", "Status", "Last Updated"]} />
-      <Table title="Recent AI Work" rows={aiRows} headers={["Repository", "Issue", "Status", "Date"]} />
+      <Table title="Recent Issues" rows={issueRows} headers={["Issue", "Repository", "Status", "Last Updated"]} onViewAll={onViewAll} />
+      <Table title="Recent AI Work" rows={aiRows} headers={["Repository", "Issue", "Status", "Date"]} onViewAll={onViewAll} />
     </div>
   );
 }

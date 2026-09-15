@@ -34,8 +34,11 @@ async def test_repository_sync_creates_repository():
             db.add(github_account)
             await db.flush()
 
+            github_repository_id = uuid4().int % 2_000_000_000
+
+
             github_repository = {
-                "id": 1229781279,
+                "id": github_repository_id,
                 "name": "AIExpenseTracker",
                 "full_name": "Hitesh-1501/AIExpenseTracker",
                 "description": "Test repository",
@@ -60,7 +63,7 @@ async def test_repository_sync_creates_repository():
 
             assert repository.id is not None
             assert repository.github_account_id == github_account.id
-            assert repository.github_id == 1229781279
+            assert repository.github_id == github_repository_id
             assert repository.name == "AIExpenseTracker"
             assert (
                 repository.full_name

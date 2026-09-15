@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class IssueAnalysisResponse(BaseModel):
+    """One AI analysis run for an issue."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    issue_id: uuid.UUID
+    status: str
+    model_used: str
+    problem_summary: str | None
+    possible_cause: str | None
+    severity: str | None
+    affected_areas: list[str]
+    recommendations: list[str]
+    confidence: float | None
+    error_message: str | None
+    created_at: datetime
+
+
+class IssueAnalysisListResponse(BaseModel):
+    """Full analysis history for an issue, most recent first."""
+
+    analyses: list[IssueAnalysisResponse]

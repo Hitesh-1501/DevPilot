@@ -2,21 +2,26 @@ import { NavLink } from "react-router-dom";
 import {
   BarChart3,
   Bell,
-  Boxes,
-  FileWarning,
-  GitBranch,
+  Bot,
+  FileSearch,
+  FolderOpen,
   Grid2X2,
   Settings,
-  UserRound,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import logoSrc from "../../assets/devpilot-logo.png";
 
+// This is DevPilot's one global shell, shared by every screen behind
+// login — Dashboard, Issues, Issue Details, AI Analysis, Engineering
+// Plan, all of it. Per the Week 3 design review: only the content
+// area is allowed to change between screens; the sidebar/header
+// structure, labels, and proportions stay fixed so every screen reads
+// as one application, not a set of individually redesigned pages.
 const navigation = [
   { label: "Dashboard", to: "/dashboard", icon: Grid2X2 },
-  { label: "Repositories", to: "/repositories", icon: Boxes },
-  { label: "Issues", to: "/issues", icon: FileWarning },
-  { label: "AI Executions", to: "/engineering-plan", icon: GitBranch },
+  { label: "Repositories", to: "/repositories", icon: FolderOpen },
+  { label: "Issues", to: "/issues", icon: FileSearch },
+  { label: "AI Workflow", to: "/engineering-plan", icon: Bot },
   { label: "Reports", to: "/reports", icon: BarChart3 },
   { label: "Notifications", to: "/notifications", icon: Bell },
   { label: "Settings", to: "/settings", icon: Settings },
@@ -27,7 +32,6 @@ export function AppSidebar() {
     <aside className="app-sidebar" aria-label="Main navigation">
       <div className="app-sidebar__brand">
         <img src={logoSrc} alt="DevPilot" />
-        <span>AI</span>
       </div>
 
       <nav className="app-sidebar__nav">
@@ -46,17 +50,8 @@ export function AppSidebar() {
         ))}
       </nav>
 
-      <div className="app-sidebar__account">
-        <div className="app-sidebar__account-avatar">H</div>
-        <div className="app-sidebar__account-copy">
-          <strong>Hitesh Badgujar</strong>
-          <span>hitesh@example.com</span>
-        </div>
-        <UserRound size={17} aria-hidden="true" />
-      </div>
-
-      <div className="app-sidebar__github" aria-label="GitHub connection status">
-        <FaGithub size={22} aria-hidden="true" />
+      <div className="app-sidebar__github">
+        <FaGithub size={20} aria-hidden="true" />
         <div>
           <strong>GitHub Connected</strong>
           <span>hitesh-badgujar</span>
