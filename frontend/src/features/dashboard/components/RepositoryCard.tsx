@@ -7,9 +7,10 @@ interface RepositoryCardProps {
   issues: number;
   analyzed: string;
   visibility: "Private" | "Public";
+  onView?: () => void;
 }
 
-export function RepositoryCard({ name, description, issues, analyzed, visibility }: RepositoryCardProps) {
+export function RepositoryCard({ name, description, issues, analyzed, visibility, onView }: RepositoryCardProps) {
   return (
     <article className="dashboard-repository-card">
       <div className="dashboard-repository-card__top">
@@ -31,7 +32,7 @@ export function RepositoryCard({ name, description, issues, analyzed, visibility
       <div className="dashboard-repository-card__bottom">
         <span><AlertCircle size={14} /> {issues} Open Issues</span>
         <span><Clock3 size={14} /> Last analyzed: {analyzed}</span>
-        <button type="button" className="dashboard-view-button">View</button>
+        <button type="button" className="dashboard-view-button" onClick={onView}>View</button>
       </div>
     </article>
   );

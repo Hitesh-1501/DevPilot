@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.engineering_plan import (
+    EngineeringPlan,
+    EngineeringPlanStatus,
+    PlanApprovalStatus,
+)
+
+
+class EngineeringPlanRepository:
+    """Database operations for EngineeringPlan records.
+
+    Mirrors ``IssueAnalysisRepository``'s shape exactly — same
+    create/mark_completed/mark_failed/get_latest/list_by pattern.
+    """
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def get_by_id(
+        self,
+        plan_id: uuid.UUID,
+    ) -> EngineeringPlan | None:
+        result = await self.db.execute(
+            select(EngineeringPlan).where(
+                EngineeringPlan.id == plan_id
+            )
+        )
+
+        return result.scalar_one_or_none()
+
+    async def get_latest_by_issue_id(
+        self,
+        issue_id: uuid.UUID,
+    ) -> EngineeringPlan | None:
+        result = await self.db.execute(
+            select(EngineeringPlan)
+            .where(EngineeringPlan.issue_id == issue_id)
+            .order_by(EngineeringPlan.created_at.desc())
+            .limit(1)
+        )
+
+        return result.scalar_one_or_none()
+
+    async def list_by_issue_id(
+        self,
+        issue_id: uuid.UUID,
+    ) -> list[EngineeringPlan]:
+        result = await self.db.execute(
+            select(EngineeringPlan)
+            .where(EngineeringPlan.issue_id == issue_id)
+            .order_by(EngineeringPlan.created_at.desc())
+        )
+
+        return list(result.scalars().all())
+
+    async def create(
+        self,
+        *,
+        issue_id: uuid.UUID,
+        analysis_id: uuid.UUID,
+        status: EngineeringPlanStatus,
+        model_used: str,
+    ) -> EngineeringPlan:
+        """Create a new (pending) plan generation run.
+
+        Result fields aren't accepted here for the same reason as
+        ``IssueAnalysisRepository.create`` — they're only known once
+        generation (and validation) finishes, via ``mark_completed``.
+        """
+
+        plan = EngineeringPlan(
+            issue_id=issue_id,
+            analysis_id=analysis_id,
+            status=status.value,
+            model_used=model_used,
+            tasks=[],
+            testing_strategy=[],
+        )
+
+        self.db.add(plan)
+        await self.db.flush()
+        await self.db.refresh(plan)
+
+        return plan
+
+    async def mark_completed(
+        self,
+        plan: EngineeringPlan,
+        *,
+        summary: str,
+        approach: str,
+        tasks: list[dict[str, Any]],
+        testing_strategy: list[str],
+    ) -> EngineeringPlan:
+        plan.status = EngineeringPlanStatus.COMPLETED.value
+        plan.summary = summary
+        plan.approach = approach
+        plan.tasks = tasks
+        plan.testing_strategy = testing_strategy
+
+        await self.db.flush()
+        await self.db.refresh(plan)
+
+        return plan
+
+    async def mark_failed(
+        self,
+        plan: EngineeringPlan,
+        *,
+        error_message: str,
+    ) -> EngineeringPlan:
+        plan.status = EngineeringPlanStatus.FAILED.value
+        plan.error_message = error_message
+
+        await self.db.flush()
+        await self.db.refresh(plan)
+
+        return plan
+
+    async def update_approval_status(
+        self,
+        plan: EngineeringPlan,
+        approval_status: PlanApprovalStatus,
+    ) -> EngineeringPlan:
+        plan.approval_status = approval_status.value
+
+        await self.db.flush()
+        await self.db.refresh(plan)
+
+        return plan

@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+from collections import deque
+
+from ai.agents.engineering_planner.schemas import EngineeringPlanResult, EngineeringTask
+
+
+class EngineeringPlanValidationError(Exception):
+    """Raised when a structured plan fails application-level validation.
+
+    Gemini's structured-output mode guarantees the *shape* of a plan
+    (the right fields, the right types) — it does not guarantee the
+    plan makes sense as a graph of work. A model can easily produce
+    two tasks with the same id, a dependency on a task that doesn't
+    exist, or a dependency cycle, none of which JSON Schema validation
+    catches. This is that second, semantic validation pass.
+    """
+
+
+def validate_engineering_plan(plan: EngineeringPlanResult) -> None:
+    """Validate an ``EngineeringPlanResult`` beyond its Pydantic schema.
+
+    Collects every problem found rather than raising on the first one,
+    so a caller (or a human debugging a failed generation) sees the
+    full picture in one error instead of fixing issues one at a time.
+    Raises ``EngineeringPlanValidationError`` if anything is wrong;
+    returns nothing (does not mutate the plan) if it's valid.
+    """
+
+    errors: list[str] = []
+
+    if not plan.tasks:
+        # Nothing else to check without any tasks — report and stop.
+        raise EngineeringPlanValidationError(
+            "Engineering plan must include at least one task."
+        )
+
+    errors.extend(_find_duplicate_id_errors(plan.tasks))
+    errors.extend(_find_invalid_dependency_errors(plan.tasks))
+    errors.extend(_find_cycle_errors(plan.tasks))
+
+    if errors:
+        raise EngineeringPlanValidationError(" ".join(errors))
+
+
+def _find_duplicate_id_errors(tasks: list[EngineeringTask]) -> list[str]:
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+
+    for task in tasks:
+        if task.id in seen:
+            duplicates.add(task.id)
+        seen.add(task.id)
+
+    if not duplicates:
+        return []
+
+    return [
+        "Duplicate task IDs: "
+        f"{', '.join(sorted(duplicates))}."
+    ]
+
+
+def _find_invalid_dependency_errors(
+    tasks: list[EngineeringTask],
+) -> list[str]:
+    valid_ids = {task.id for task in tasks}
+    errors: list[str] = []
+
+    for task in tasks:
+        for dependency_id in task.dependencies:
+            if dependency_id == task.id:
+                errors.append(
+                    f"Task '{task.id}' lists itself as a dependency."
+                )
+            elif dependency_id not in valid_ids:
+                errors.append(
+                    f"Task '{task.id}' depends on unknown task "
+                    f"'{dependency_id}'."
+                )
+
+    return errors
+
+
+def _find_cycle_errors(tasks: list[EngineeringTask]) -> list[str]:
+    cycle_task_ids = _find_tasks_in_a_cycle(tasks)
+
+    if not cycle_task_ids:
+        return []
+
+    return [
+        "Circular dependency detected among tasks: "
+        f"{', '.join(sorted(cycle_task_ids))}."
+    ]
+
+
+def _find_tasks_in_a_cycle(tasks: list[EngineeringTask]) -> set[str]:
+    """Kahn's algorithm: whatever's left unprocessed is in a cycle.
+
+    Only considers dependency edges that point at a real, distinct
+    task — self-dependencies and dependencies on unknown tasks are
+    reported separately by ``_find_invalid_dependency_errors`` and are
+    excluded here so one bad edge doesn't also get miscounted as part
+    of a "cycle".
+    """
+
+    task_ids = {task.id for task in tasks}
+
+    # dependents[x] = tasks that depend on x, i.e. edges "x must
+    # finish before these can start".
+    dependents: dict[str, list[str]] = {task_id: [] for task_id in task_ids}
+    in_degree: dict[str, int] = {task_id: 0 for task_id in task_ids}
+
+    for task in tasks:
+        valid_dependencies = [
+            dependency_id
+            for dependency_id in task.dependencies
+            if dependency_id in task_ids and dependency_id != task.id
+        ]
+
+        in_degree[task.id] = len(valid_dependencies)
+
+        for dependency_id in valid_dependencies:
+            dependents[dependency_id].append(task.id)
+
+    queue: deque[str] = deque(
+        task_id for task_id, degree in in_degree.items() if degree == 0
+    )
+
+    processed_count = 0
+
+    while queue:
+        task_id = queue.popleft()
+        processed_count += 1
+
+        for dependent_id in dependents[task_id]:
+            in_degree[dependent_id] -= 1
+
+            if in_degree[dependent_id] == 0:
+                queue.append(dependent_id)
+
+    if processed_count == len(task_ids):
+        return set()
+
+    return {
+        task_id for task_id, degree in in_degree.items() if degree > 0
+    }

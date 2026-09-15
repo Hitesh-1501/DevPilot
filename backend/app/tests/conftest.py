@@ -3,6 +3,8 @@ import sys
 
 import pytest_asyncio
 
+from app.core.config import settings
+from app.core.redis import redis_client
 from app.database.session import engine
 
 
@@ -12,9 +14,21 @@ if sys.platform == "win32":
 
 
 @pytest_asyncio.fixture(autouse=True)
+async def use_mock_llm_client(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    yield
+
+
+@pytest_asyncio.fixture(autouse=True)
 async def dispose_database_engine():
     yield
     await engine.dispose()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def dispose_redis_client():
+    yield
+    await redis_client.aclose()
 
 
 import pytest_asyncio

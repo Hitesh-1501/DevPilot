@@ -30,3 +30,21 @@ export const exchangeGitHubHandoffCode = async (
 
   return data;
 };
+
+/**
+ * Exchanges a refresh token for a new access/refresh token pair.
+ *
+ * Uses the plain (unauthenticated) client deliberately — an expired
+ * access token has nothing to add to this request, and attaching one
+ * via authenticatedClient would risk this call itself 401ing.
+ */
+export const refreshAccessToken = async (
+  refreshToken: string,
+): Promise<AuthTokenResponse> => {
+  const { data } = await apiClient.post<AuthTokenResponse>(
+    "/auth/refresh",
+    { refresh_token: refreshToken },
+  );
+
+  return data;
+};

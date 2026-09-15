@@ -69,24 +69,27 @@ async def test_list_by_github_account():
     github_account_id = uuid.uuid4()
 
     db = AsyncMock()
-    result = MagicMock()
+    count_result = MagicMock()
+    list_result = MagicMock()
 
     repositories = [
         Repository(name="alpha"),
         Repository(name="beta"),
     ]
 
-    result.scalars.return_value.all.return_value = repositories
-    db.execute.return_value = result
+    count_result.scalar_one.return_value = 2
+    list_result.scalars.return_value.all.return_value = repositories
+    db.execute.side_effect = [count_result, list_result]
 
     repository_repository = RepositoryRepository(db)
 
-    found = await repository_repository.list_by_github_account(
+    found, total_count = await repository_repository.list_by_github_account(
         github_account_id
     )
 
     assert found == repositories
-    db.execute.assert_awaited_once()
+    assert total_count == 2
+    assert db.execute.await_count == 2
 
 
 @pytest.mark.asyncio

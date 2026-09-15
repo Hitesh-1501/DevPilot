@@ -1,13 +1,21 @@
-import type { PropsWithChildren } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 import { AppHeader, AppSidebar } from "../components/layout";
 import "../features/dashboard/styles/dashboard-shell.css";
 
-export default function AppLayout({ children }: PropsWithChildren) {
+interface AppLayoutProps extends PropsWithChildren {
+  headerAction?: {
+    label: string;
+    onClick: () => void;
+    icon?: ReactNode;
+  };
+}
+
+export default function AppLayout({ children, headerAction }: AppLayoutProps) {
   return (
     <div className="app-shell">
       <AppSidebar />
       <div className="app-shell__main">
-        <AppHeader />
+        <AppHeader primaryAction={headerAction} />
         <main className="app-shell__content">{children}</main>
       </div>
     </div>

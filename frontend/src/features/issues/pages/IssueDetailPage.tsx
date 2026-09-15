@@ -1,0 +1,191 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ChevronRight, ExternalLink, MessageSquare, Pencil, Sparkles } from "lucide-react";
+
+import { getRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
+import { getIssue, listIssueComments, type Issue, type IssueComment } from "../api/issuesApi";
+import { PriorityBadge, StatusBadge, LabelChip } from "../components/Badge";
+import { ErrorState, LoadingState } from "../components/AsyncState";
+import { derivePriorityFromLabels } from "../utils/priority";
+import { formatDate, formatTimeAgo } from "../utils/formatTime";
+import "../styles/issues-shared.css";
+import "../styles/issue-detail.css";
+
+export default function IssueDetailPage() {
+  const { repositoryId = "", issueNumber = "" } = useParams();
+  const navigate = useNavigate();
+
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [repository, setRepository] = useState<GitHubRepository | null>(null);
+  const [comments, setComments] = useState<IssueComment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () => {
+    setLoading(true);
+    setError(null);
+
+    Promise.all([
+      getIssue(repositoryId, Number(issueNumber)),
+      getRepositories(1, 100).then(
+        (response) => response.repositories.find((repo) => repo.id === repositoryId) ?? null,
+      ),
+      listIssueComments(repositoryId, Number(issueNumber)).then(
+        (response) => response.comments,
+        () => [] as IssueComment[],
+      ),
+    ])
+      .then(([issueResult, repositoryResult, commentsResult]) => {
+        setIssue(issueResult);
+        setRepository(repositoryResult);
+        setComments(commentsResult);
+      })
+      .catch(() => setError("Unable to load this issue."))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(load, [repositoryId, issueNumber]);
+
+  if (loading) return <LoadingState label="Loading issue…" />;
+  if (error || !issue) return <ErrorState message={error ?? "Issue not found."} onRetry={load} />;
+
+  const priority = derivePriorityFromLabels(issue.labels);
+
+  return (
+    <div className="issue-detail-page">
+      <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb">
+        <Link to="/issues">Issues</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span>{repository?.name ?? "Repository"}</span>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span>#{issue.number}</span>
+      </nav>
+
+      <div className="issue-detail-header">
+        <div>
+          <h1>
+            <span className="issue-detail-header__number">#{issue.number}</span>
+            {issue.title}
+          </h1>
+          <div className="issue-detail-header__badges">
+            <StatusBadge state={issue.state} />
+            <PriorityBadge priority={priority} />
+            {issue.labels.map((label) => (
+              <LabelChip key={label} label={label} />
+            ))}
+          </div>
+        </div>
+
+        <div className="issue-detail-header__actions">
+          <button
+            type="button"
+            className="issue-detail-action issue-detail-action--primary"
+            onClick={() => navigate(`/issues/${repositoryId}/${issue.number}/analysis`)}
+          >
+            <Sparkles size={16} aria-hidden="true" />
+            Analyze with AI
+          </button>
+          <a
+            className="issue-detail-action"
+            href={`${issue.html_url}#issue-editing`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Pencil size={15} aria-hidden="true" />
+            Edit
+          </a>
+          <a className="issue-detail-action" href={issue.html_url} target="_blank" rel="noreferrer">
+            <ExternalLink size={15} aria-hidden="true" />
+            Open in GitHub
+          </a>
+        </div>
+      </div>
+
+      <div className="issue-detail-grid">
+        <div className="issue-detail-main">
+          <section className="issue-detail-card">
+            <h2>Description</h2>
+            <p className="issue-detail-body">
+              {issue.body?.trim() ? issue.body : "No description provided."}
+            </p>
+          </section>
+
+          <section className="issue-detail-card">
+            <h2>
+              <MessageSquare size={16} aria-hidden="true" />
+              Discussion {comments.length > 0 && `(${comments.length})`}
+            </h2>
+
+            {comments.length === 0 ? (
+              <p className="issue-detail-empty">No comments yet.</p>
+            ) : (
+              <ul className="issue-detail-comments">
+                {comments.map((comment) => (
+                  <li key={comment.id}>
+                    <div className="issue-detail-comments__meta">
+                      <strong>{comment.author_login ?? "unknown"}</strong>
+                      <span>{formatTimeAgo(comment.created_at)}</span>
+                    </div>
+                    <p>{comment.body}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <aside className="issue-detail-sidebar">
+          <h2>Issue Information</h2>
+          <dl>
+            <div>
+              <dt>Repository</dt>
+              <dd>{repository?.name ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Reporter</dt>
+              <dd>{issue.author_login ?? "Unknown"}</dd>
+            </div>
+            <div>
+              <dt>Assignee</dt>
+              <dd>{issue.assignee_login ?? "Unassigned"}</dd>
+            </div>
+            <div>
+              <dt>Labels</dt>
+              <dd>
+                {issue.labels.length > 0 ? (
+                  <span className="issue-detail-sidebar__labels">
+                    {issue.labels.map((label) => (
+                      <LabelChip key={label} label={label} />
+                    ))}
+                  </span>
+                ) : (
+                  "—"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Priority</dt>
+              <dd>
+                <PriorityBadge priority={priority} />
+              </dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>
+                <StatusBadge state={issue.state} />
+              </dd>
+            </div>
+            <div>
+              <dt>Created</dt>
+              <dd>{formatDate(issue.github_created_at)}</dd>
+            </div>
+            <div>
+              <dt>Updated</dt>
+              <dd>{formatDate(issue.github_updated_at)}</dd>
+            </div>
+          </dl>
+        </aside>
+      </div>
+    </div>
+  );
+}

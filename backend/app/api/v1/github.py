@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import math
+import uuid
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,13 +24,18 @@ from app.schemas.github_configuration import (
     GitHubConfigurationResponse,
     GitHubRepositoryPermissionsResponse,
 )
+from app.schemas.repository import (
+    RepositoryListResponse,
+    RepositoryPaginationMeta,
+    RepositoryResponse,
+    RepositorySyncSummaryResponse,
+)
 from app.services.project_configuration_validation_service import (
     ProjectConfigurationValidationService,
 )
 from app.services.project_configuration_service import (
     ProjectConfigurationService,
 )
-import uuid
 from app.services.repository_sync_service import (
     RepositorySyncService,
 )
@@ -37,18 +45,30 @@ router = APIRouter(
     tags=["GitHub"],
 )
 
+# Safety cap on how many pages a single sync run will fetch, so an
+# account with an unexpectedly huge number of repositories can't turn
+# one request into thousands of GitHub API calls.
+MAX_SYNC_PAGES = 20
+SYNC_PAGE_SIZE = 100
 
-@router.get(
-    "/repositories",
-    summary="List repositories accessible to the authenticated GitHub account",
+
+@router.post(
+    "/repositories/sync",
+    response_model=RepositorySyncSummaryResponse,
+    summary="Synchronize the authenticated account's repositories from GitHub",
 )
-async def list_github_repositories(
+async def sync_github_repositories(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
-    page: int = Query(default=1, ge=1),
-    per_page: int = Query(default=30, ge=1, le=100),
-):
-    """Return repositories accessible to the current user's GitHub account."""
+) -> RepositorySyncSummaryResponse:
+    """Pull repositories from GitHub and upsert them into DevPilot.
+
+    This is the write path: it walks every page of the authenticated
+    account's repositories on GitHub, up to a safety cap of
+    ``MAX_SYNC_PAGES`` pages, and stores/updates each one locally. The
+    list endpoint below reads from this local copy rather than calling
+    GitHub on every request.
+    """
 
     github_account_repository = GitHubAccountRepository(db)
 
@@ -69,51 +89,101 @@ async def list_github_repositories(
 
     try:
         fetcher = RepositoryFetcher(github_client)
+        repository_sync_service = RepositorySyncService(db)
 
-        result = await fetcher.list_user_repositories(
+        synced_count = 0
+        pages_fetched = 0
+        page = 1
+
+        while pages_fetched < MAX_SYNC_PAGES:
+            result = await fetcher.list_user_repositories(
+                page=page,
+                per_page=SYNC_PAGE_SIZE,
+            )
+
+            pages_fetched += 1
+
+            for github_repository in result.repositories:
+                await repository_sync_service.sync_repository(
+                    github_account_id=github_account.id,
+                    github_repository=github_repository,
+                )
+                synced_count += 1
+
+            if not result.pagination.has_next:
+                break
+
+            page += 1
+
+        await db.commit()
+
+        return RepositorySyncSummaryResponse(
+            synced_count=synced_count,
+            pages_fetched=pages_fetched,
+        )
+    finally:
+        await github_client.close()
+
+
+@router.get(
+    "/repositories",
+    response_model=RepositoryListResponse,
+    summary="List repositories synced for the authenticated GitHub account",
+)
+async def list_github_repositories(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    search: str | None = Query(default=None, min_length=1),
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=100, ge=1, le=100),
+) -> RepositoryListResponse:
+    """Return repositories already synced into DevPilot for this account.
+
+    Reads from DevPilot's own database, not GitHub — call the sync
+    endpoint first (or wait for the periodic sync) to bring in new or
+    updated repositories.
+    """
+
+    github_account_repository = GitHubAccountRepository(db)
+
+    github_account = await github_account_repository.get_by_user_id(
+        current_user.id
+    )
+
+    if github_account is None:
+        raise AppException(
+            message="GitHub account is not connected.",
+            status_code=404,
+            code="GITHUB_ACCOUNT_NOT_CONNECTED",
+        )
+
+    repository_repository = RepositoryRepository(db)
+
+    repositories, total_count = (
+        await repository_repository.list_by_github_account(
+            github_account.id,
+            search=search,
             page=page,
             per_page=per_page,
         )
+    )
 
-        repository_sync_service = RepositorySyncService(db)
+    total_pages = math.ceil(total_count / per_page) if total_count else 0
 
-        synced_repositories = []
-
-        for github_repository in result.repositories:
-            repository = await repository_sync_service.sync_repository(
-                github_account_id=github_account.id,
-                github_repository=github_repository,
-            )
-
-            synced_repositories.append(repository)
-
-        return {
-            "repositories": [
-                {
-                    "id": str(repository.id),
-                    "github_id": repository.github_id,
-                    "name": repository.name,
-                    "full_name": repository.full_name,
-                    "description": repository.description,
-                    "owner": repository.owner,
-                    "visibility": repository.visibility,
-                    "default_branch": repository.default_branch,
-                    "html_url": repository.html_url,
-                    "language": repository.language,
-                }
-                for repository in synced_repositories
-            ],  
-            "pagination": {
-                "has_next": result.pagination.has_next,
-                "has_previous": result.pagination.has_previous,
-                "next": result.pagination.next,
-                "previous": result.pagination.prev,
-                "first": result.pagination.first,
-                "last": result.pagination.last,
-            },
-         }
-    finally:
-        await github_client.close()
+    return RepositoryListResponse(
+        repositories=[
+            RepositoryResponse.model_validate(repository)
+            for repository in repositories
+        ],
+        pagination=RepositoryPaginationMeta(
+            page=page,
+            per_page=per_page,
+            total_count=total_count,
+            total_pages=total_pages,
+            has_next=page < total_pages,
+            has_previous=page > 1,
+        ),
+    )
 
 
 @router.get(

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.models.github_account import GitHubAccount
     from app.models.project_configuration import ProjectConfiguration
+    from app.models.issue import Issue
 
 class Repository(Base):
     __tablename__ = "repositories"
@@ -98,5 +99,11 @@ class Repository(Base):
         "ProjectConfiguration",
         back_populates="repository",
         uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+    issues: Mapped[list["Issue"]] = relationship(
+        "Issue",
+        back_populates="repository",
         cascade="all, delete-orphan",
     )
