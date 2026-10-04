@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, ChevronDown, LogOut, Search, UserRound } from "lucide-react";
-import { useAuthStore } from "../../features/auth/store/authStore";
+import { useProfileStore } from "../features/auth/store/profileStore";
+import { signOut } from "../features/auth/utils/signOut";
 
 interface AppHeaderProps {
   /** Optional page-specific primary action shown before the bell/profile,
@@ -16,7 +17,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ primaryAction }: AppHeaderProps) {
   const navigate = useNavigate();
-  const clearAuth = useAuthStore((state) => state.clearAuth);
+  const username = useProfileStore((state) => state.profile?.username);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -36,8 +37,14 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
 
   const handleLogout = () => {
     setMenuOpen(false);
-    clearAuth();
-    navigate("/login", { replace: true });
+
+    // Revokes the session, clears per-user client state, and signs out.
+    signOut();
+
+    // A deliberate logout returns to the landing page (not the login
+    // screen). ProtectedRoute does the same for the signed-out state;
+    // navigating here as well keeps it explicit.
+    navigate("/", { replace: true });
   };
 
   return (
@@ -61,7 +68,12 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
           </button>
         )}
 
-        <button type="button" className="app-header__icon" aria-label="Notifications">
+        <button
+          type="button"
+          className="app-header__icon"
+          aria-label="Notifications"
+          onClick={() => navigate("/notifications")}
+        >
           <Bell size={22} aria-hidden="true" />
           <span aria-hidden="true">1</span>
         </button>
@@ -74,8 +86,10 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
             aria-haspopup="menu"
             aria-expanded={menuOpen}
           >
-            <span className="app-header__avatar">H</span>
-            <strong>Hitesh</strong>
+            <span className="app-header__avatar">
+              {(username?.[0] ?? "?").toUpperCase()}
+            </span>
+            <strong>{username ?? "Account"}</strong>
             <ChevronDown size={17} aria-hidden="true" />
           </button>
 

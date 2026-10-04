@@ -14,6 +14,10 @@ import ReadyPage from "../features/onboarding/pages/ReadyPage";
 
 import DashboardPage from "../features/dashboard/pages/DashboardPage";
 import { SplashScreen } from "../features/splash/pages/SplashScreen";
+import {
+  hasSeenSplash,
+  markSplashSeen,
+} from "../features/splash/utils/splashSession";
 
 import IssuesListPage from "../features/issues/pages/IssuesListPage";
 import IssueDetailPage from "../features/issues/pages/IssueDetailPage";
@@ -77,6 +81,16 @@ function Placeholder({ title }: { title: string }) {
  */
 function HomeRoute() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const acknowledgeSignOut = useAuthStore((state) => state.acknowledgeSignOut);
+
+  // Landing here is where a deliberate "Log Out" ends up. Once it has,
+  // forget the flag so later signed-out visits to protected pages go to
+  // the login screen as usual.
+  useEffect(() => {
+    if (!isAuthenticated) {
+      acknowledgeSignOut();
+    }
+  }, [isAuthenticated, acknowledgeSignOut]);
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
@@ -241,10 +255,17 @@ function AppRoutes() {
 }
 
 function App() {
-  const [showSplash, setShowSplash] = useState(true);
+  // The splash only plays on the first load of a browser session. See
+  // splashSession.ts for why a plain useState(true) replayed it on
+  // every full-page navigation (OAuth round-trip, session redirect...).
+  const [showSplash, setShowSplash] = useState(() => !hasSeenSplash());
   const [isSplashLeaving, setIsSplashLeaving] = useState(false);
 
   useEffect(() => {
+    if (!showSplash) return;
+
+    markSplashSeen();
+
     const fadeTimer = window.setTimeout(() => {
       setIsSplashLeaving(true);
     }, SPLASH_DURATION - SPLASH_FADE_OUT);
@@ -257,6 +278,8 @@ function App() {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
     };
+    // Runs once on mount: showSplash only ever flips true -> false.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (showSplash) {

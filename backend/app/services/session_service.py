@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,27 @@ from app.core.security import (
 )
 from app.models.user_session import UserSession
 from app.repositories.user_session_repository import UserSessionRepository
+
+
+# A person can reasonably be signed in on a few devices/browsers at
+# once. Beyond this many, the oldest sessions are dropped on the next
+# login so the user_sessions table can't grow forever (every login
+# used to add a row that was never removed).
+MAX_ACTIVE_SESSIONS_PER_USER = 5
+
+
+def _as_uuid(value: str | uuid.UUID) -> str | uuid.UUID:
+    """Best-effort conversion to ``uuid.UUID`` for the cleanup queries.
+
+    Real callers always pass a UUID (or its string form). Anything
+    else is handed through untouched rather than raising here, so this
+    housekeeping can never be the reason a login fails.
+    """
+
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return value
 
 
 class SessionService:
@@ -25,6 +47,20 @@ class SessionService:
         if not user_id:
             raise ValueError("User ID is required to create a session.")
 
+
+        owner_id = _as_uuid(user_id)
+
+        # Housekeeping before adding the new row: drop this user's
+        # expired sessions, then make room so that after the insert
+        # they have at most MAX_ACTIVE_SESSIONS_PER_USER.
+        await self.repository.delete_expired_for_user(
+            owner_id,
+            datetime.now(timezone.utc),
+        )
+        await self.repository.delete_oldest_beyond(
+            owner_id,
+            MAX_ACTIVE_SESSIONS_PER_USER - 1,
+        )
 
         refresh_token = create_refresh_token()
         expires_at = get_refresh_token_expiration()

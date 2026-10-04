@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { exchangeGitHubHandoffCode } from "../api/authApi";
+import { getCurrentUser } from "../api/profileApi";
+import { useOnboardingStore } from "../../onboarding/store/onboardingStore";
 import { useAuthStore } from "../store/authStore";
+import { useProfileStore } from "../store/profileStore";
 import "../styles/github-callback.css";
 
 export default function GitHubCallbackPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const setTokens = useAuthStore((state) => state.setTokens);
+  const setProfile = useProfileStore((state) => state.setProfile);
+  const clearProfile = useProfileStore((state) => state.clearProfile);
+  const resetOnboarding = useOnboardingStore((state) => state.resetOnboarding);
 
   // React StrictMode can run an effect, clean it up, and run it again.
   // Keep the one-time OAuth exchange promise stable across that cycle.
@@ -48,6 +54,12 @@ export default function GitHubCallbackPage() {
 
         setTokens(tokens);
 
+        // Onboarding state is stored per browser, not per account. Drop
+        // whatever a previous sign-in left behind before deciding where
+        // this user belongs.
+        resetOnboarding();
+        clearProfile();
+
         // The handoff code is one-time. Remove it from browser history
         // before moving into onboarding.
         window.history.replaceState(
@@ -56,7 +68,29 @@ export default function GitHubCallbackPage() {
           window.location.pathname,
         );
 
-        navigate("/onboarding/configuration", { replace: true });
+        // Ask the server (the source of truth) whether this user has
+        // already finished onboarding. Returning users go straight to
+        // the dashboard - no repository selection, permission checks,
+        // configuration, or GitHub repository sync again. New users,
+        // or any failure to find out, continue through onboarding.
+        let destination = "/onboarding/configuration";
+
+        try {
+          const profile = await getCurrentUser();
+
+          if (!active) return;
+
+          setProfile(profile);
+
+          if (profile.onboarding_completed) {
+            destination = "/dashboard";
+          }
+        } catch {
+          // Fall back to onboarding; it is safe for a returning user
+          // to see it, just redundant.
+        }
+
+        navigate(destination, { replace: true });
       } catch (requestError) {
         if (!active) return;
 
@@ -74,7 +108,14 @@ export default function GitHubCallbackPage() {
     return () => {
       active = false;
     };
-  }, [location.search, navigate, setTokens]);
+  }, [
+    location.search,
+    navigate,
+    setTokens,
+    setProfile,
+    clearProfile,
+    resetOnboarding,
+  ]);
 
   if (error) {
     return (
