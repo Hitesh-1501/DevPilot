@@ -25,6 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_db
 from app.services.auth_service import AuthService
+from app.repositories.project_configuration_repository import (
+    ProjectConfigurationRepository,
+)
 from app.services.github_account_service import GitHubAccountService
 from app.services.github_oauth_service import GitHubOAuthService
 from app.services.oauth_state_service import OAuthStateService
@@ -48,10 +51,24 @@ router = APIRouter(
 )
 async def get_current_user_profile(
     current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
-    """Return the currently authenticated user."""
+    """Return the currently authenticated user.
 
-    return UserResponse.model_validate(current_user)
+    Also reports whether the user has already completed onboarding, so
+    the frontend can send returning users straight to the dashboard
+    instead of repeating GitHub repository selection and configuration.
+    """
+
+    profile = UserResponse.model_validate(current_user)
+
+    profile.onboarding_completed = (
+        await ProjectConfigurationRepository(db).exists_for_user(
+            current_user.id
+        )
+    )
+
+    return profile
 
 @router.post(
     "/refresh",
