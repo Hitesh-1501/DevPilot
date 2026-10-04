@@ -9,7 +9,8 @@ import {
   Settings,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
-import logoSrc from "../../assets/devpilot-logo.png";
+import logoSrc from "../assets/devpilot-logo.png";
+import { useProfileStore } from "../features/auth/store/profileStore";
 
 // This is DevPilot's one global shell, shared by every screen behind
 // login — Dashboard, Issues, Issue Details, AI Analysis, Engineering
@@ -28,6 +29,8 @@ const navigation = [
 ];
 
 export function AppSidebar() {
+  const username = useProfileStore((state) => state.profile?.username);
+
   return (
     <aside className="app-sidebar" aria-label="Main navigation">
       <div className="app-sidebar__brand">
@@ -54,7 +57,7 @@ export function AppSidebar() {
         <FaGithub size={20} aria-hidden="true" />
         <div>
           <strong>GitHub Connected</strong>
-          <span>hitesh-badgujar</span>
+          <span>{username ?? "…"}</span>
         </div>
         <i aria-hidden="true" />
       </div>

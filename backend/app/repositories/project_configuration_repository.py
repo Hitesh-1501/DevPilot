@@ -5,7 +5,9 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.github_account import GitHubAccount
 from app.models.project_configuration import ProjectConfiguration
+from app.models.repository import Repository
 
 
 class ProjectConfigurationRepository:
@@ -36,6 +38,35 @@ class ProjectConfigurationRepository:
         )
 
         return result.scalar_one_or_none()
+
+    async def exists_for_user(
+        self,
+        user_id: uuid.UUID,
+    ) -> bool:
+        """Whether this user has finished onboarding.
+
+        Onboarding ends with saving a project configuration for the
+        chosen repository, so "has at least one saved configuration
+        for one of my repositories" is the server-side source of truth
+        (the browser's own onboarding state can't be trusted - it is
+        per-browser and survives logging in as a different account).
+        """
+
+        result = await self.db.execute(
+            select(ProjectConfiguration.id)
+            .join(
+                Repository,
+                Repository.id == ProjectConfiguration.repository_id,
+            )
+            .join(
+                GitHubAccount,
+                GitHubAccount.id == Repository.github_account_id,
+            )
+            .where(GitHubAccount.user_id == user_id)
+            .limit(1)
+        )
+
+        return result.first() is not None
 
     async def create(
         self,
