@@ -13,19 +13,22 @@ import { QuickAction } from "../components/QuickAction";
 import { DashboardTables } from "../components/DashboardTable";
 import { RepositoryCard } from "../components/RepositoryCard";
 import { EmptyStateCard } from "../components/EmptyStateCard";
+import { useProfileStore } from "../../auth/store/profileStore";
 import "../styles/dashboard.css";
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const username = useProfileStore((state) => state.profile?.username);
 
   const goToIssues = () => navigate("/issues");
+  const goToRepositories = () => navigate("/repositories");
   const goToConnectRepository = () => navigate("/onboarding/repository-access");
   const goToReports = () => navigate("/reports");
 
   return (
     <div className="dashboard-page">
       <section className="dashboard-welcome">
-        <h1>Welcome back, Hitesh <span>👋</span></h1>
+        <h1>Welcome back{username ? `, ${username}` : ""} <span>👋</span></h1>
         <p>Manage your repositories and use AI to analyze issues and improve your development workflow.</p>
       </section>
 
@@ -49,12 +52,12 @@ export default function DashboardPage() {
 
       <section className="dashboard-section">
         <div className="dashboard-section__title dashboard-section__title--with-action">
-          <h2>Connected Repositories</h2><button type="button" onClick={goToIssues}>View all →</button>
+          <h2>Connected Repositories</h2><button type="button" onClick={goToRepositories}>View all →</button>
         </div>
         <div className="dashboard-repository-grid">
-          <RepositoryCard name="DevPilot" description="AI Engineering Execution Platform" issues={14} analyzed="2 hours ago" visibility="Private" onView={goToIssues} />
-          <RepositoryCard name="Android-App" description="Android application" issues={7} analyzed="1 day ago" visibility="Public" onView={goToIssues} />
-          <RepositoryCard name="Portfolio" description="Personal developer portfolio" issues={5} analyzed="2 days ago" visibility="Public" onView={goToIssues} />
+          <RepositoryCard name="DevPilot" description="AI Engineering Execution Platform" issues={14} analyzed="2 hours ago" visibility="Private" onView={goToRepositories} />
+          <RepositoryCard name="Android-App" description="Android application" issues={7} analyzed="1 day ago" visibility="Public" onView={goToRepositories} />
+          <RepositoryCard name="Portfolio" description="Personal developer portfolio" issues={5} analyzed="2 days ago" visibility="Public" onView={goToRepositories} />
         </div>
       </section>
 
