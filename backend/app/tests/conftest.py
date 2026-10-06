@@ -1,26 +1,15 @@
 """Pytest configuration for the DevPilot backend test-suite.
 
-Test isolation (why this file looks the way it does)
-----------------------------------------------------
-Earlier versions of this file let the tests run against the *same*
-PostgreSQL database the developer uses to run the app
-(``devpilot_db``). Many tests commit real rows through
-``AsyncSessionLocal`` and nothing ever removed them, so every
-``pytest`` run left more fake users (``plan_api_ab12cd34``), fake
-GitHub accounts (``test-token-...``), repositories, issues, analyses
-and plans behind in the dev database.
+Test database safety
+--------------------
+The suite uses a separate database whose name ends in ``_test``
+(default: ``<dev database name>_test``, or whatever
+``TEST_DATABASE_URL`` says). It is created automatically, and the schema
+is created from the SQLAlchemy models if it does not exist. Existing test
+data is preserved between tests and test runs.
 
-To stop that permanently:
-
-1. The suite is pointed at a separate database whose name ends in
-   ``_test`` (default: ``<dev database name>_test``, or whatever
-   ``TEST_DATABASE_URL`` says). It is created automatically.
-2. The schema is rebuilt from the SQLAlchemy models once per test
-   session, so it always matches the code.
-3. Every table is truncated after every test, so tests can't leak
-   data into each other either.
-4. A hard guard refuses to run at all if the resolved database name
-   doesn't end in ``_test`` - the suite can never touch dev data.
+A hard guard refuses to run if the resolved database name doesn't end in
+``_test`` - the suite can never touch development data.
 
 All of this has to happen *before* anything imports ``app``, because
 ``app.core.config.settings`` and ``app.database.session.engine`` are
@@ -144,37 +133,16 @@ assert (make_url(settings.DATABASE_URL).database or "").endswith(
 
 @pytest.fixture(scope="session", autouse=True)
 def test_database_schema():
-    """Rebuild the schema from the models once per test session."""
+    """Create missing test tables without deleting existing test data."""
 
     sync_engine = create_engine(_sync_url(TEST_DATABASE_URL))
 
     try:
-        Base.metadata.drop_all(sync_engine)
         Base.metadata.create_all(sync_engine)
 
         yield sync_engine
     finally:
         sync_engine.dispose()
-
-
-@pytest_asyncio.fixture(autouse=True)
-async def clean_test_database(test_database_schema):
-    """Empty every table after each test so tests never leak data."""
-
-    yield
-
-    # Release the app's pooled connections first - TRUNCATE needs an
-    # exclusive lock and must not wait on an idle connection.
-    await engine.dispose()
-
-    table_names = ", ".join(
-        f'"{table.name}"' for table in Base.metadata.sorted_tables
-    )
-
-    with test_database_schema.begin() as connection:
-        connection.execute(
-            text(f"TRUNCATE TABLE {table_names} RESTART IDENTITY CASCADE")
-        )
 
 
 @pytest_asyncio.fixture(autouse=True)

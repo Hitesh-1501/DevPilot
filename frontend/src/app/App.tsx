@@ -24,6 +24,9 @@ import IssueDetailPage from "../features/issues/pages/IssueDetailPage";
 import AIAnalysisPage from "../features/issues/pages/AIAnalysisPage";
 import EngineeringPlanPage from "../features/issues/pages/EngineeringPlanPage";
 
+import WorkflowPage from "../features/workflow/pages/WorkflowPage";
+import WorkflowsListPage from "../features/workflow/pages/WorkflowsListPage";
+
 import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
 import { useAuthStore } from "../features/auth/store/authStore";
@@ -212,10 +215,19 @@ function AppRoutes() {
         />
 
         <Route
+          path="/issues/:repositoryId/:issueNumber/workflow"
+          element={
+            <ProtectedShell showAnalyzeAction>
+              <WorkflowPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
           path="/engineering-plan"
           element={
             <ProtectedShell>
-              <Placeholder title="AI Executions" />
+              <WorkflowsListPage />
             </ProtectedShell>
           }
         />

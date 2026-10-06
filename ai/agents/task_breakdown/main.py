@@ -1,1 +1,169 @@
-"""Module stub."""
+"""Task Breakdown Agent: approved plan -> ordered, executable tasks."""
+
+import re
+
+from ai.agents.engineering_planner.schemas import EngineeringPlanResult
+from ai.agents.engineering_planner.validation import validate_engineering_plan
+from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
+from ai.graph.state import ExecutableTask, RepositoryUnderstanding, TaskStatus
+from ai.tools.tokens import tokenize, tokens_match
+
+MAX_RELATED_FILES = 5
+PRIORITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+AGENT_BY_TYPE = {"testing": "testing_agent", "documentation": "documentation_agent"}
+
+OUTCOME_BY_TYPE = {
+    "backend": "Backend change implemented and covered by the plan's tests.",
+    "frontend": "UI change implemented and rendering correctly.",
+    "database": "Schema change defined with a safe migration path.",
+    "testing": "Tests written and passing for the changed behaviour.",
+    "documentation": "Documentation updated to match the change.",
+    "devops": "Build/deploy configuration updated and verified.",
+    "other": "Task completed as described.",
+}
+
+PATH_HINTS = {
+    "frontend": ("frontend/", "src/components", "src/pages", "src/features"),
+    "backend": ("backend/", "app/", "api/", "services/"),
+    "database": ("alembic", "migrations", "models/", "schema"),
+    "testing": ("test", "spec"),
+    "documentation": ("docs/", "readme"),
+    "devops": ("docker", ".github", "ci"),
+}
+
+
+class TaskBreakdownAgent:
+    def break_down(
+        self,
+        plan: EngineeringPlanResult,
+        analysis: IssueAnalysisResult | None = None,
+        understanding: RepositoryUnderstanding | None = None,
+    ) -> list[ExecutableTask]:
+        validate_engineering_plan(plan)  # duplicate ids / bad deps / cycles
+
+        order = self._execution_order(plan)
+        areas = analysis.affected_areas if analysis else []
+
+        tasks: list[ExecutableTask] = []
+
+        for position, task in enumerate(order, start=1):
+            task_type = task.type.value
+            related, verified = self._related(task, areas, understanding)
+            tasks.append(
+                ExecutableTask(
+                    id=task.id,
+                    title=task.title,
+                    description=task.description,
+                    type=task_type,
+                    priority=task.priority.value,
+                    dependencies=list(task.dependencies),
+                    estimated_complexity=task.estimated_complexity.value,
+                    related_files=related,
+                    related_files_verified=verified,
+                    expected_outcome=OUTCOME_BY_TYPE.get(task_type, OUTCOME_BY_TYPE["other"]),
+                    status=TaskStatus.READY if not task.dependencies else TaskStatus.PENDING,
+                    order=position,
+                    agent=AGENT_BY_TYPE.get(task_type, "coding_agent"),
+                )
+            )
+
+        return tasks
+
+    @staticmethod
+    def _execution_order(plan: EngineeringPlanResult):
+        """Dependency-respecting order; ties by priority then plan order."""
+
+        remaining = {t.id: t for t in plan.tasks}
+        position = {t.id: i for i, t in enumerate(plan.tasks)}
+        done: set[str] = set()
+        ordered = []
+
+        while remaining:
+            ready = [t for t in remaining.values() if set(t.dependencies) <= done]
+
+            if not ready:  # unreachable after validation; fail loudly
+                raise ValueError("Task dependencies cannot be ordered.")
+
+            ready.sort(key=lambda t: (PRIORITY_RANK[t.priority.value], position[t.id]))
+            chosen = ready[0]
+            ordered.append(chosen)
+            done.add(chosen.id)
+            del remaining[chosen.id]
+
+        return ordered
+
+    @classmethod
+    def _related(cls, task, areas, understanding) -> tuple[list[str], bool]:
+        """Related files, best evidence first.
+
+        1. files the AI mapped to this task (read + validated)
+        2. other AI-verified relevant files, scored against the task
+        3. path-keyword heuristic over the repository tree (unverified)
+        """
+
+        paths: list[str] = []
+
+        if understanding is not None:
+            mapped = understanding.task_files.get(task.id)
+            if mapped:
+                return mapped[:MAX_RELATED_FILES], True
+
+            if understanding.relevant_files:
+                scored = cls._score_verified(task, areas, understanding.relevant_files)
+                if scored:
+                    return scored, True
+
+            paths = understanding.source_paths
+
+        return cls._path_heuristic(task, areas, paths), False
+
+    @staticmethod
+    def _score_verified(task, areas, relevant_files) -> list[str]:
+        weights: dict[str, float] = {}
+        for token in tokenize(task.title):
+            weights[token] = max(weights.get(token, 0), 2.0)
+        for token in tokenize(task.description) + tokenize(" ".join(areas)):
+            weights[token] = max(weights.get(token, 0), 1.0)
+
+        bonus = {"high": 1.5, "medium": 0.5, "low": 0.0}
+        hints = PATH_HINTS.get(task.type.value, ())
+        scored = []
+
+        for item in relevant_files:
+            text_tokens = set(tokenize(f"{item.path} {item.role} {item.reason}"))
+            match = sum(
+                weight
+                for word, weight in weights.items()
+                if any(tokens_match(word, t) for t in text_tokens)
+            )
+
+            if match > 0:
+                total = match + bonus[item.relevance.value] + item.confidence
+                total += sum(1 for h in hints if h in item.path.lower())
+                scored.append((-total, item.path))
+
+        scored.sort()
+        return [path for _, path in scored[:MAX_RELATED_FILES]]
+
+    @staticmethod
+    def _path_heuristic(task, areas: list[str], paths: list[str]) -> list[str]:
+        if not paths:
+            return []
+
+        words = {
+            w
+            for w in re.findall(r"[a-z0-9_]{4,}", f"{task.title} {' '.join(areas)}".lower())
+        }
+        hints = PATH_HINTS.get(task.type.value, ())
+
+        scored = []
+        for path in paths:
+            lowered = path.lower()
+            score = sum(2 for w in words if w in lowered)
+            score += sum(1 for h in hints if h in lowered)
+            if score:
+                scored.append((-score, path.count("/"), path))
+
+        scored.sort()
+        return [p for _, _, p in scored[:MAX_RELATED_FILES]]

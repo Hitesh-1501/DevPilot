@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class WorkflowStartRequest(BaseModel):
+    repository_id: uuid.UUID
+    issue_number: int
+    plan_id: uuid.UUID | None = Field(
+        default=None, description="Defaults to the issue's latest plan."
+    )
+
+
+class WorkflowStageResponse(BaseModel):
+    key: str
+    label: str
+    agent: str
+    status: str
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+class WorkflowTaskResponse(BaseModel):
+    id: str
+    title: str
+    description: str
+    type: str
+    priority: str
+    dependencies: list[str]
+    estimated_complexity: str
+    related_files: list[str]
+    related_files_verified: bool = False
+    expected_outcome: str
+    status: str
+    order: int
+    agent: str
+
+
+class WorkflowEventResponse(BaseModel):
+    sequence: int
+    stage: str
+    agent: str
+    status: str
+    message: str
+    created_at: datetime
+
+
+class WorkflowRunResponse(BaseModel):
+    id: uuid.UUID
+    repository_id: uuid.UUID
+    repository_full_name: str
+    issue_id: uuid.UUID
+    issue_number: int
+    issue_title: str
+    plan_id: uuid.UUID
+    status: str
+    current_stage: str | None
+    current_task_id: str | None
+    stages: list[WorkflowStageResponse]
+    tasks: list[WorkflowTaskResponse]
+    repository_understanding: dict[str, Any] | None
+    errors: list[str]
+    events: list[WorkflowEventResponse]
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class WorkflowRunListResponse(BaseModel):
+    runs: list[WorkflowRunResponse]
