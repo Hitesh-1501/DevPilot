@@ -1,0 +1,194 @@
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, XCircle } from "lucide-react";
+
+import { Badge } from "../../issues/components/Badge";
+import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
+import { RepositoryUnderstandingCard } from "../components/RepositoryUnderstandingCard";
+import { WorkflowTasks } from "../components/WorkflowTasks";
+import { WorkflowTimeline } from "../components/WorkflowTimeline";
+import {
+  useCancelWorkflow,
+  useIssueWorkflows,
+  useLatestPlan,
+  useStartWorkflow,
+} from "../hooks/useWorkflows";
+import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
+import "../../issues/styles/issues-shared.css";
+import "../../issues/styles/ai-analysis.css";
+import "../styles/workflow.css";
+
+const formatDateTime = (value: string) => new Date(value).toLocaleString();
+
+export default function WorkflowPage() {
+  const { repositoryId = "", issueNumber = "" } = useParams();
+  const navigate = useNavigate();
+  const issueNo = Number(issueNumber);
+
+  const runsQuery = useIssueWorkflows(repositoryId, issueNo);
+  const planQuery = useLatestPlan(repositoryId, issueNo);
+  const start = useStartWorkflow(repositoryId, issueNo);
+  const cancel = useCancelWorkflow(repositoryId, issueNo);
+
+  if (runsQuery.isPending || planQuery.isPending) {
+    return <LoadingState label="Loading AI workflow…" />;
+  }
+
+  if (runsQuery.isError) {
+    return (
+      <ErrorState
+        message="Couldn't load the AI workflow. Try again in a moment."
+        onRetry={() => void runsQuery.refetch()}
+      />
+    );
+  }
+
+  const run = runsQuery.data[0] ?? null;
+  const plan = planQuery.data ?? null;
+  const planApproved = plan?.status === "completed" && plan.approval_status === "approved";
+  const canCancel = run?.status === "running" || run?.status === "ready_for_execution";
+  const canRetry = run?.status === "failed" && planApproved;
+  const understanding = run?.repository_understanding ?? null;
+
+  const actionError = start.isError
+    ? "Couldn't start the AI workflow. Make sure the plan is approved and try again."
+    : cancel.isError
+      ? "Couldn't cancel this workflow."
+      : null;
+
+  const handleStart = () => start.mutate(plan?.id);
+
+  return (
+    <div className="ai-analysis-page">
+      <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb">
+        <Link to="/issues">Issues</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <Link to={`/issues/${repositoryId}/${issueNumber}`}>#{issueNumber}</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span>AI Workflow</span>
+      </nav>
+
+      <div className="ai-analysis-header">
+        <div>
+          <h1>
+            <Bot size={22} aria-hidden="true" />
+            AI Workflow
+          </h1>
+          <p>
+            {run
+              ? `${run.repository_full_name} · #${run.issue_number} ${run.issue_title}`
+              : "Orchestrated execution of the approved engineering plan."}
+          </p>
+        </div>
+
+        <div className="ai-analysis-header__actions">
+          {run && <Badge tone={RUN_TONE[run.status]}>{RUN_LABEL[run.status]}</Badge>}
+          <button
+            type="button"
+            className="issue-detail-action"
+            onClick={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan`)}
+          >
+            View Plan
+          </button>
+          {canRetry && (
+            <button
+              type="button"
+              className="issue-detail-action"
+              onClick={handleStart}
+              disabled={start.isPending}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              {start.isPending ? "Retrying…" : "Retry workflow"}
+            </button>
+          )}
+          {canCancel && (
+            <button
+              type="button"
+              className="issue-detail-action"
+              onClick={() => run && cancel.mutate(run.id)}
+              disabled={cancel.isPending}
+            >
+              <XCircle size={15} aria-hidden="true" />
+              Cancel
+            </button>
+          )}
+        </div>
+      </div>
+
+      {actionError && (
+        <div className="ai-analysis-alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          {actionError}
+        </div>
+      )}
+
+      {!run && (
+        <div className="ai-analysis-empty">
+          <Bot size={32} aria-hidden="true" />
+          <strong>{planApproved ? "Ready to start the AI workflow" : "No AI workflow yet"}</strong>
+          <p>
+            {planApproved
+              ? "The plan is approved. DevPilot will read the relevant repository files, break the plan into tasks and hand the first task to the Coordinator."
+              : "Approve the engineering plan first — the AI workflow only starts from an approved plan."}
+          </p>
+          {planApproved ? (
+            <button
+              type="button"
+              className="ai-analysis-cta"
+              onClick={handleStart}
+              disabled={start.isPending}
+            >
+              <Play size={16} aria-hidden="true" />
+              {start.isPending ? "Starting…" : "Start AI Workflow"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="ai-analysis-cta"
+              onClick={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan`)}
+            >
+              Go to Engineering Plan
+            </button>
+          )}
+        </div>
+      )}
+
+      {run && (
+        <div className="workflow-layout">
+          <section className="workflow-card workflow-card--timeline">
+            <h2>Timeline</h2>
+            <WorkflowTimeline stages={run.stages} currentStage={run.current_stage} />
+          </section>
+
+          <div className="workflow-main">
+            {run.errors.length > 0 && (
+              <div className="ai-analysis-alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>{run.errors.join(" · ")}</span>
+              </div>
+            )}
+
+            {understanding && <RepositoryUnderstandingCard understanding={understanding} />}
+
+            <section className="workflow-card">
+              <h2>Tasks ({run.tasks.length})</h2>
+              <WorkflowTasks tasks={run.tasks} currentTaskId={run.current_task_id} />
+            </section>
+
+            <section className="workflow-card">
+              <h2>Execution History</h2>
+              <ul className="workflow-events">
+                {run.events.map((event) => (
+                  <li key={event.sequence} className={`workflow-events__${event.status}`}>
+                    <time>{formatDateTime(event.created_at)}</time>
+                    <span>{event.agent}</span>
+                    <p>{event.message}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
