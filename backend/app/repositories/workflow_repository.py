@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.models.repository import Repository
+from app.models.workflow import WorkflowEvent, WorkflowRun
+
+OPEN_STATUSES = ("running", "ready_for_execution")
+
+
+class WorkflowRepository:
+    """Database operations for WorkflowRun / WorkflowEvent."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    @staticmethod
+    def _with_relations():
+        return (
+            selectinload(WorkflowRun.events),
+            selectinload(WorkflowRun.issue),
+            selectinload(WorkflowRun.repository),
+        )
+
+    async def create(
+        self,
+        *,
+        repository_id: uuid.UUID,
+        issue_id: uuid.UUID,
+        plan_id: uuid.UUID,
+    ) -> WorkflowRun:
+        run = WorkflowRun(
+            repository_id=repository_id,
+            issue_id=issue_id,
+            plan_id=plan_id,
+            status="running",
+            stage_status={},
+            tasks=[],
+            context={},
+            errors=[],
+        )
+        self.db.add(run)
+        await self.db.flush()
+        return run
+
+    async def get_by_id(self, run_id: uuid.UUID) -> WorkflowRun | None:
+        result = await self.db.execute(
+            select(WorkflowRun)
+            .where(WorkflowRun.id == run_id)
+            .options(*self._with_relations())
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_open_run_for_plan(self, plan_id: uuid.UUID) -> WorkflowRun | None:
+        result = await self.db.execute(
+            select(WorkflowRun)
+            .where(
+                WorkflowRun.plan_id == plan_id,
+                WorkflowRun.status.in_(OPEN_STATUSES),
+            )
+            .order_by(WorkflowRun.created_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    async def list_for_account(
+        self,
+        github_account_id: uuid.UUID,
+        *,
+        issue_id: uuid.UUID | None = None,
+        limit: int = 50,
+    ) -> list[WorkflowRun]:
+        query = (
+            select(WorkflowRun)
+            .join(Repository, Repository.id == WorkflowRun.repository_id)
+            .where(Repository.github_account_id == github_account_id)
+            .options(*self._with_relations())
+            .order_by(WorkflowRun.created_at.desc())
+            .limit(limit)
+        )
+
+        if issue_id is not None:
+            query = query.where(WorkflowRun.issue_id == issue_id)
+
+        result = await self.db.execute(query)
+        return list(result.scalars().all())
+
+    async def append_events(
+        self,
+        run: WorkflowRun,
+        events: list[dict[str, Any]],
+    ) -> None:
+        """Add timeline events after the run's existing ones."""
+
+        existing = await self.db.execute(
+            select(WorkflowEvent.sequence).where(WorkflowEvent.run_id == run.id)
+        )
+        next_sequence = max(existing.scalars().all(), default=0) + 1
+
+        for offset, event in enumerate(events):
+            self.db.add(
+                WorkflowEvent(
+                    run_id=run.id,
+                    sequence=next_sequence + offset,
+                    stage=event["stage"],
+                    agent=event["agent"],
+                    status=event["status"],
+                    message=event["message"],
+                    data=event.get("data", {}),
+                    created_at=datetime.fromisoformat(event["at"]),
+                )
+            )
+
+        await self.db.flush()
+
+    async def save_result(
+        self,
+        run: WorkflowRun,
+        *,
+        status: str,
+        current_stage: str | None,
+        current_task_id: str | None,
+        stage_status: dict[str, str],
+        tasks: list[dict[str, Any]],
+        context: dict[str, Any],
+        errors: list[str],
+        completed_at: datetime | None,
+    ) -> WorkflowRun:
+        run.status = status
+        run.current_stage = current_stage
+        run.current_task_id = current_task_id
+        run.stage_status = stage_status
+        run.tasks = tasks
+        run.context = context
+        run.errors = errors
+        run.completed_at = completed_at
+        await self.db.flush()
+        return run

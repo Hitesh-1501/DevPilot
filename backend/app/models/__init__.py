@@ -6,6 +6,7 @@ from app.models.project_configuration import ProjectConfiguration
 from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.engineering_plan import EngineeringPlan
+from app.models.workflow import WorkflowEvent, WorkflowRun
 
 __all__ = [
     "GitHubAccount",
@@ -16,4 +17,6 @@ __all__ = [
     "Issue",
     "IssueAnalysis",
     "EngineeringPlan",
+    "WorkflowRun",
+    "WorkflowEvent",
 ]

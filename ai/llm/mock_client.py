@@ -97,6 +97,21 @@ def _mock_payload_for(response_model: type[ResponseModel]) -> dict:
             ],
         }
 
+    if {"architecture_summary", "relevant_files", "task_files"}.issubset(fields):
+        # Empty on purpose: nothing was really analysed, so the analyzer
+        # must not present mock output as verified understanding.
+        return {
+            "architecture_summary": "[mock] No real model was called.",
+            "relevant_files": [],
+            "relationships": [],
+            "affected_areas": [],
+            "task_files": [],
+            "confidence": 0.0,
+        }
+
+    if fields == {"files"}:
+        return {"files": []}
+
     raise NotImplementedError(
         f"MockLLMClient has no canned payload for {response_model!r}. "
         "Add one in ai/llm/mock_client.py, or use a real LLMClient."

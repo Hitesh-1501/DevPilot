@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
+  Bot,
   Check,
   ChevronRight,
   Clock,
@@ -308,11 +309,23 @@ export default function EngineeringPlanPage() {
                 </button>
               </div>
             ) : plan.approval_status === "approved" ? (
-              <p className="engineering-plan-decision__note">
-                This plan is approved. AI execution (creating a branch,
-                implementing tasks, testing, review) is a future stage — not
-                started automatically here yet.
-              </p>
+              <div className="engineering-plan-decision__actions">
+                <p className="engineering-plan-decision__note">
+                  This plan is approved. Start the AI workflow to analyze the
+                  repository, break the plan into tasks and hand them to the
+                  Coordinator.
+                </p>
+                <button
+                  type="button"
+                  className="engineering-plan-decision__approve"
+                  onClick={() =>
+                    navigate(`/issues/${repositoryId}/${issueNumber}/workflow`)
+                  }
+                >
+                  <Bot size={16} aria-hidden="true" />
+                  Open AI Workflow
+                </button>
+              </div>
             ) : (
               <p className="engineering-plan-decision__note">
                 This plan was rejected and will not be sent for execution.
