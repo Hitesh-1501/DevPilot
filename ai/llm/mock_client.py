@@ -112,7 +112,26 @@ def _mock_payload_for(response_model: type[ResponseModel]) -> dict:
     if fields == {"files"}:
         return {"files": []}
 
+    if {"task_id", "summary", "files"}.issubset(fields):
+        return {
+            "task_id": "task-1",
+            "summary": "[mock] Implemented required changes for assigned task.",
+            "files": [
+                {
+                    "path": "src/example.py",
+                    "action": "modify",
+                    "explanation": "[mock] Applied bug fix according to task requirements.",
+                    "new_content": "# [mock] Updated code\n",
+                    "patch": "--- a/src/example.py\n+++ b/src/example.py\n@@ -1 +1 @@\n-# original\n+# [mock] Updated code\n",
+                    "original_content": "# original\n",
+                }
+            ],
+            "risk_notes": "[mock] No major regression risks detected.",
+            "dependencies_added": [],
+        }
+
     raise NotImplementedError(
         f"MockLLMClient has no canned payload for {response_model!r}. "
         "Add one in ai/llm/mock_client.py, or use a real LLMClient."
     )
+

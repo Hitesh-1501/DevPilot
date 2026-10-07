@@ -162,8 +162,15 @@ class ContextManager:
 
         if understanding:
             wanted = set(task.related_files)
+            file_contents = state.get("file_contents", {})
             context["files"] = [
-                {"path": f.path, "role": f.role, "reason": f.reason, "relevance": f.relevance.value}
+                {
+                    "path": f.path,
+                    "role": f.role,
+                    "reason": f.reason,
+                    "relevance": f.relevance.value,
+                    "content": file_contents.get(f.path),
+                }
                 for f in understanding.relevant_files
                 if f.path in wanted
             ]
