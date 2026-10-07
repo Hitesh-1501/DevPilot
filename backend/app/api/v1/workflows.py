@@ -199,3 +199,24 @@ async def cancel_workflow(
     await db.commit()
 
     return _to_response(cancelled)
+
+
+@router.post("/{run_id}/tasks/{task_id}/execute", response_model=WorkflowRunResponse, summary="Execute Coding Agent for one task")
+async def execute_workflow_task(
+    run_id: uuid.UUID,
+    task_id: str,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> WorkflowRunResponse:
+    service, run = await _get_owned_run(db, current_user, run_id)
+    _, github_account = await _get_owned_repository(db, current_user, run.repository_id)
+
+    try:
+        updated_run = await service.execute_task(run.id, task_id, github_account)
+    except WorkflowStartError as error:
+        raise AppException(
+            message=str(error), status_code=400, code="TASK_NOT_EXECUTABLE"
+        ) from error
+
+    await db.commit()
+    return _to_response(updated_run)

@@ -1,5 +1,7 @@
 # Environment
 .env
+.venv/
+.venv*/
 
 # VS Code
 .vscode/
@@ -13,6 +15,7 @@ Thumbs.db
 
 # Python
 __pycache__/
+.mypy_cache/
 
 # Node
 node_modules/
