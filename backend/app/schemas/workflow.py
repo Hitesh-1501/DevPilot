@@ -38,6 +38,8 @@ class WorkflowTaskResponse(BaseModel):
     status: str
     order: int
     agent: str
+    branch: str | None = None
+    code_change: dict[str, Any] | None = None
 
 
 class WorkflowEventResponse(BaseModel):
