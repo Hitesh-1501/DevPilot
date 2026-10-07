@@ -1,9 +1,10 @@
-"""LangGraph workflow: approved plan -> analysis -> tasks -> coordinator."""
-
+from collections.abc import Hashable
 from dataclasses import dataclass, field
 
 from langgraph.graph import END, START, StateGraph
 
+from ai.agents.coding_agent.main import CodingAgent
+from ai.agents.coding_agent.validator import PatchValidator
 from ai.agents.coordinator.main import CoordinatorAgent
 from ai.agents.repository_analyzer.main import RepositoryAnalyzerAgent
 from ai.agents.task_breakdown.main import TaskBreakdownAgent
@@ -11,6 +12,7 @@ from ai.graph.state import (
     DevPilotState,
     ExecutionEvent,
     StageStatus,
+    TaskStatus,
     WorkflowStage,
     WorkflowStatus,
     WorkflowTransitionError,
@@ -23,6 +25,7 @@ AGENT_NAMES = {
     WorkflowStage.REPOSITORY_ANALYSIS: "Repository Understanding Agent",
     WorkflowStage.TASK_BREAKDOWN: "Task Breakdown Agent",
     WorkflowStage.COORDINATOR: "Coordinator Agent",
+    WorkflowStage.CODING: "Coding Agent",
 }
 
 # Stages completed before this run began (done in Weeks 2-3).
@@ -41,6 +44,8 @@ class GraphDependencies:
     analyzer: RepositoryAnalyzerAgent = field(default_factory=RepositoryAnalyzerAgent)
     breakdown: TaskBreakdownAgent = field(default_factory=TaskBreakdownAgent)
     context: ContextManager = field(default_factory=ContextManager)
+    coding_agent: CodingAgent = field(default_factory=CodingAgent)
+    patch_validator: PatchValidator = field(default_factory=PatchValidator)
 
 
 def initial_state(**values) -> DevPilotState:
@@ -55,7 +60,7 @@ def initial_state(**values) -> DevPilotState:
         current_task_id=None,
         handoff={},
         status=WorkflowStatus.PENDING.value,
-        **values,
+        **values,  # type: ignore[typeddict-item]
     )
 
 
@@ -213,17 +218,94 @@ def build_devpilot_graph(deps: GraphDependencies):
         except Exception as error:
             return _failure(stage, error)
 
+    async def coding_node(state: DevPilotState) -> dict:
+        stage = WorkflowStage.CODING
+        task_id = state.get("current_task_id")
+        tasks = list(state.get("tasks", []))
+        task_idx = next((i for i, t in enumerate(tasks) if t.id == task_id), None)
+
+        if task_idx is None:
+            return _failure(stage, ValueError(f"Task '{task_id}' not found for Coding Agent."))
+
+        target_task = tasks[task_idx]
+        events = [
+            _event(
+                stage,
+                "running",
+                f"Coding Agent started generating code for task {task_id}: {target_task.title}",
+                task_id=task_id,
+            )
+        ]
+
+        try:
+            task_context = deps.context.for_stage(stage, state, task_id)
+            code_change = await deps.coding_agent.generate_code_change(task_context)
+
+            val_result = deps.patch_validator.validate_code_change(
+                code_change,
+                allowed_files=target_task.related_files,
+                task_authorized_files=target_task.related_files,
+            )
+
+            if not val_result.is_valid:
+                error_msg = f"Patch validation failed for task {task_id}: {'; '.join(val_result.errors)}"
+                events.append(_event(stage, "failed", error_msg, task_id=task_id, errors=val_result.errors))
+                target_task.status = TaskStatus.FAILED
+                tasks[task_idx] = target_task
+                return {
+                    "current_stage": stage.value,
+                    "stage_status": {stage.value: StageStatus.FAILED.value},
+                    "tasks": tasks,
+                    "errors": [f"{stage.value}: {error_msg}"],
+                    "events": events,
+                }
+
+            events.append(
+                _event(
+                    stage,
+                    "completed",
+                    f"Coding Agent successfully generated and validated code changes for task {task_id} ({len(code_change.files)} file(s) modified).",
+                    task_id=task_id,
+                    files=[f.path for f in code_change.files],
+                    summary=code_change.summary,
+                )
+            )
+
+            target_task.status = TaskStatus.COMPLETED
+            tasks[task_idx] = target_task
+
+            return {
+                "current_stage": stage.value,
+                "stage_status": {stage.value: StageStatus.COMPLETED.value},
+                "tasks": tasks,
+                "results": {"code_changes": {task_id: code_change.model_dump(mode="json")}},
+                "events": events,
+            }
+        except Exception as error:
+            return _failure(stage, error)
+
     def route(state: DevPilotState) -> str:
         if state.get("errors"):
             return END
 
+        if state.get("current_stage") == WorkflowStage.COORDINATOR.value and not state.get("execute_coding"):
+            return END
+
+        if state.get("current_stage") == WorkflowStage.CODING.value:
+            return END
+
         stage = coordinator.next_stage(state)
+        if stage == WorkflowStage.CODING and not state.get("execute_coding"):
+            return END
+
         return stage.value if stage else END
 
-    targets = {
+
+    targets: dict[Hashable, str] = {
         WorkflowStage.REPOSITORY_ANALYSIS.value: WorkflowStage.REPOSITORY_ANALYSIS.value,
         WorkflowStage.TASK_BREAKDOWN.value: WorkflowStage.TASK_BREAKDOWN.value,
         WorkflowStage.COORDINATOR.value: WorkflowStage.COORDINATOR.value,
+        WorkflowStage.CODING.value: WorkflowStage.CODING.value,
         END: END,
     }
 
@@ -236,6 +318,7 @@ def build_devpilot_graph(deps: GraphDependencies):
     graph.add_node(WorkflowStage.REPOSITORY_ANALYSIS.value, repository_analysis)
     graph.add_node(WorkflowStage.TASK_BREAKDOWN.value, task_breakdown)
     graph.add_node(WorkflowStage.COORDINATOR.value, coordinator_node)
+    graph.add_node(WorkflowStage.CODING.value, coding_node)
 
     graph.add_edge(START, "approval_gate")
     graph.add_conditional_edges(
@@ -247,7 +330,9 @@ def build_devpilot_graph(deps: GraphDependencies):
         WorkflowStage.REPOSITORY_ANALYSIS.value,
         WorkflowStage.TASK_BREAKDOWN.value,
         WorkflowStage.COORDINATOR.value,
+        WorkflowStage.CODING.value,
     ):
         graph.add_conditional_edges(node, route, targets)
 
     return graph.compile()
+
