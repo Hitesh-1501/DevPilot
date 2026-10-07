@@ -17,6 +17,23 @@ export interface WorkflowStage {
   finished_at: string | null;
 }
 
+export interface FileModification {
+  path: string;
+  action: "modify" | "create" | "delete";
+  explanation: string;
+  new_content?: string | null;
+  patch?: string | null;
+  original_content?: string | null;
+}
+
+export interface CodeChange {
+  task_id: string;
+  summary: string;
+  files: FileModification[];
+  risk_notes?: string | null;
+  dependencies_added?: string[];
+}
+
 export interface WorkflowTask {
   id: string;
   title: string;
@@ -31,7 +48,10 @@ export interface WorkflowTask {
   status: "pending" | "ready" | "in_progress" | "completed" | "failed";
   order: number;
   agent: string;
+  branch?: string | null;
+  code_change?: CodeChange | null;
 }
+
 
 export interface WorkflowEvent {
   sequence: number;
@@ -133,3 +153,14 @@ export const cancelWorkflow = async (runId: string): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>(`/workflows/${runId}/cancel`);
   return data;
 };
+
+export const executeWorkflowTask = async (
+  runId: string,
+  taskId: string,
+): Promise<WorkflowRun> => {
+  const { data } = await authenticatedClient.post<WorkflowRun>(
+    `/workflows/${runId}/tasks/${taskId}/execute`,
+  );
+  return data;
+};
+
