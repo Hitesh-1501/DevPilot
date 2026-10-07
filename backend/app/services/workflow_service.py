@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai.agents.coding_agent import CodingAgent, PatchValidator
 from ai.agents.engineering_planner.schemas import EngineeringPlanResult
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
 from ai.context.issue_context import RepositoryContext
@@ -15,8 +16,18 @@ from ai.graph.devpilot_graph import (
     build_devpilot_graph,
     initial_state,
 )
-from ai.graph.state import ExecutionEvent, WorkflowStage, WorkflowStatus
+from ai.graph.state import (
+    DevPilotState,
+    ExecutableTask,
+    ExecutionEvent,
+    StageStatus,
+    TaskStatus,
+    WorkflowStage,
+    WorkflowStatus,
+)
 from ai.memory.context_manager import ContextManager
+from github.branches import BranchManager
+from github.repositories.contents import RepositoryContentFetcher
 from app.models.engineering_plan import EngineeringPlan, EngineeringPlanStatus, PlanApprovalStatus
 from app.models.github_account import GitHubAccount
 from app.models.issue import Issue
@@ -185,6 +196,231 @@ class WorkflowService:
         run = await self._repository.get_by_id(run_id)
         assert run is not None
         return run
+
+    async def execute_task(
+        self,
+        run_id: uuid.UUID,
+        task_id: str,
+        github_account: GitHubAccount,
+    ) -> WorkflowRun:
+        """Executes the Coding Agent for a single task within an isolated branch."""
+        run = await self.get_run(run_id)
+        if run is None:
+            raise WorkflowStartError("Workflow not found.")
+
+        if run.status not in (WorkflowStatus.READY_FOR_EXECUTION.value, WorkflowStatus.RUNNING.value):
+            raise WorkflowStartError(f"Workflow cannot execute tasks in '{run.status}' state.")
+
+        tasks = list(run.tasks or [])
+        task_idx = next((i for i, t in enumerate(tasks) if t.get("id") == task_id), None)
+        if task_idx is None:
+            raise WorkflowStartError(f"Task '{task_id}' not found in this workflow run.")
+
+        target_task = dict(tasks[task_idx])
+        target_task["status"] = TaskStatus.IN_PROGRESS.value
+        tasks[task_idx] = target_task
+
+        stage_status = dict(run.stage_status or {})
+        stage_status[WorkflowStage.CODING.value] = StageStatus.RUNNING.value
+
+        await self._repository.append_events(
+            run,
+            [
+                ExecutionEvent(
+                    stage=WorkflowStage.CODING.value,
+                    agent="Coordinator Agent",
+                    status="running",
+                    message=f"Dispatching task {task_id} to Coding Agent.",
+                    data={"task_id": task_id},
+                ).model_dump(mode="json")
+            ],
+        )
+        await self._repository.save_result(
+            run,
+            status=WorkflowStatus.RUNNING.value,
+            current_stage=WorkflowStage.CODING.value,
+            current_task_id=task_id,
+            stage_status=stage_status,
+            tasks=tasks,
+            context=run.context or {},
+            errors=run.errors or [],
+            completed_at=None,
+        )
+
+        # 1. Establish isolated branch via GitHubClient
+        try:
+            client = GitHubAccountClientService.create_client(github_account)
+        except Exception as error:
+            return await self._fail_task(run, task_id, f"Could not connect to GitHub: {error}")
+
+        branch_mgr = BranchManager(client)
+        try:
+            branch_info = await branch_mgr.ensure_isolated_branch(
+                owner=run.repository.owner,
+                repo=run.repository.name,
+                issue_number=run.issue.number,
+                task_id=task_id,
+                base_branch=run.repository.default_branch or "main",
+            )
+        except Exception as error:
+            return await self._fail_task(run, task_id, f"Branch isolation failed: {error}")
+
+        base_ref = branch_info.get("base_branch") or run.repository.default_branch or "main"
+
+        # 2. Fetch contents for task's related files
+        content_fetcher = RepositoryContentFetcher(client)
+        file_contents: dict[str, str] = {}
+        for rel_path in target_task.get("related_files", []):
+            try:
+                fetched = await content_fetcher.get_file(
+                    owner=run.repository.owner,
+                    repo=run.repository.name,
+                    path=rel_path,
+                    ref=base_ref,
+                    max_bytes=40000,
+                )
+                if fetched.text is not None:
+                    file_contents[rel_path] = fetched.text
+            except Exception:
+                pass
+
+        # 3. Formulate bounded coding context
+        context_mgr = ContextManager()
+        state = DevPilotState(
+            repository=RepositoryContext(
+                owner=run.repository.owner,
+                name=run.repository.name,
+                full_name=run.repository.full_name,
+                description=run.repository.description,
+                language=run.repository.language,
+                default_branch=run.repository.default_branch,
+            ),
+            issue={"number": run.issue.number, "title": run.issue.title},
+            tasks=[ExecutableTask.model_validate(t) for t in tasks],
+            current_task_id=task_id,
+            file_contents=file_contents,
+        )
+        task_context = context_mgr.for_stage(WorkflowStage.CODING, state, task_id)
+        for f in task_context.get("files", []):
+            if f.get("path") in file_contents:
+                f["content"] = file_contents[f["path"]]
+
+        # 4. Resolve LLM
+        llm_client, unavailable_reason = self._resolve_llm()
+        if llm_client is None:
+            return await self._fail_task(run, task_id, f"AI provider unavailable: {unavailable_reason}")
+
+        # 5. Generate Code Change
+        coding_agent = CodingAgent(llm_client)
+        try:
+            code_change = await coding_agent.generate_code_change(task_context)
+        except Exception as error:
+            return await self._fail_task(run, task_id, f"Coding Agent failed: {error}")
+
+        # 6. Validate Patch
+        validator = PatchValidator()
+        val_result = validator.validate_code_change(
+            code_change,
+            allowed_files=target_task.get("related_files", []),
+            task_authorized_files=target_task.get("related_files", []),
+        )
+
+        if not val_result.is_valid:
+            return await self._fail_task(
+                run, task_id, f"Patch validation failed: {'; '.join(val_result.errors)}"
+            )
+
+        # 7. Success: persist results and update statuses
+        target_task["status"] = TaskStatus.COMPLETED.value
+        target_task["branch"] = branch_info["name"]
+        target_task["code_change"] = code_change.model_dump(mode="json")
+        tasks[task_idx] = target_task
+
+        stage_status[WorkflowStage.CODING.value] = StageStatus.COMPLETED.value
+        context = dict(run.context or {})
+        code_changes = dict(context.get("code_changes", {}))
+        code_changes[task_id] = code_change.model_dump(mode="json")
+        context["code_changes"] = code_changes
+
+        await self._repository.append_events(
+            run,
+            [
+                ExecutionEvent(
+                    stage=WorkflowStage.CODING.value,
+                    agent="Coding Agent",
+                    status="completed",
+                    message=(
+                        f"Coding Agent generated valid code change for task {task_id} "
+                        f"on branch {branch_info['name']} ({len(code_change.files)} file(s) modified)."
+                    ),
+                    data={
+                        "task_id": task_id,
+                        "branch": branch_info["name"],
+                        "files": [f.path for f in code_change.files],
+                        "summary": code_change.summary,
+                    },
+                ).model_dump(mode="json")
+            ],
+        )
+
+        all_completed = all(t.get("status") == "completed" for t in tasks)
+        new_status = (
+            WorkflowStatus.READY_FOR_EXECUTION.value
+            if not all_completed
+            else "completed"
+        )
+
+        next_task = next((t for t in tasks if t.get("status") in ("pending", "ready")), None)
+        active_task_id = next_task["id"] if next_task else None
+
+        await self._repository.save_result(
+            run,
+            status=new_status,
+            current_stage=WorkflowStage.CODING.value,
+            current_task_id=active_task_id,
+            stage_status=stage_status,
+            tasks=tasks,
+            context=context,
+            errors=run.errors or [],
+            completed_at=datetime.now(timezone.utc) if all_completed else None,
+        )
+
+        return await self._reload(run.id)
+
+    async def _fail_task(self, run: WorkflowRun, task_id: str, message: str) -> WorkflowRun:
+        tasks = list(run.tasks or [])
+        for t in tasks:
+            if t.get("id") == task_id:
+                t["status"] = TaskStatus.FAILED.value
+                break
+
+        stage_status = dict(run.stage_status or {})
+        stage_status[WorkflowStage.CODING.value] = StageStatus.FAILED.value
+
+        await self._repository.append_events(
+            run,
+            [
+                ExecutionEvent(
+                    stage=WorkflowStage.CODING.value,
+                    agent="Coding Agent",
+                    status="failed",
+                    message=message,
+                    data={"task_id": task_id},
+                ).model_dump(mode="json")
+            ],
+        )
+        await self._repository.save_result(
+            run,
+            status=WorkflowStatus.READY_FOR_EXECUTION.value,
+            current_stage=WorkflowStage.CODING.value,
+            current_task_id=task_id,
+            stage_status=stage_status,
+            tasks=tasks,
+            context=run.context or {},
+            errors=list(run.errors or []) + [f"{task_id}: {message}"],
+            completed_at=None,
+        )
+        return await self._reload(run.id)
 
     async def _fail(self, run: WorkflowRun, message: str) -> WorkflowRun:
         await self._repository.append_events(

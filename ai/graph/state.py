@@ -66,12 +66,14 @@ STAGE_DEFINITIONS: list[tuple[WorkflowStage, str, str]] = [
     (WorkflowStage.REPORTING, "Reporting", "Reporting Agent"),
 ]
 
-# Stages the Week 4 graph actually executes; the rest are plugged in later.
+# Stages the graph executes in Week 5.
 EXECUTED_STAGES = [
     WorkflowStage.REPOSITORY_ANALYSIS,
     WorkflowStage.TASK_BREAKDOWN,
     WorkflowStage.COORDINATOR,
+    WorkflowStage.CODING,
 ]
+
 
 
 def utc_now_iso() -> str:
@@ -159,6 +161,8 @@ class DevPilotState(TypedDict, total=False):
     events: Annotated[list[ExecutionEvent], operator.add]
     errors: Annotated[list[str], operator.add]
     results: Annotated[dict[str, Any], _merge_dicts]
+    execute_coding: bool
+    file_contents: Annotated[dict[str, str], _merge_dicts]
 
 
 class WorkflowTransitionError(Exception):

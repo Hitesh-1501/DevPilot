@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import uuid
 from datetime import datetime
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.repository import Repository
 from app.models.workflow import WorkflowEvent, WorkflowRun
@@ -136,10 +138,16 @@ class WorkflowRepository:
         run.status = status
         run.current_stage = current_stage
         run.current_task_id = current_task_id
-        run.stage_status = stage_status
-        run.tasks = tasks
-        run.context = context
-        run.errors = errors
+        run.stage_status = copy.deepcopy(stage_status)
+        run.tasks = copy.deepcopy(tasks)
+        run.context = copy.deepcopy(context)
+        run.errors = list(errors)
         run.completed_at = completed_at
+
+        flag_modified(run, "stage_status")
+        flag_modified(run, "tasks")
+        flag_modified(run, "context")
+        flag_modified(run, "errors")
+
         await self.db.flush()
         return run
