@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, XCircle } from "lucide-react";
 
@@ -8,10 +9,12 @@ import { WorkflowTasks } from "../components/WorkflowTasks";
 import { WorkflowTimeline } from "../components/WorkflowTimeline";
 import {
   useCancelWorkflow,
+  useExecuteWorkflowTask,
   useIssueWorkflows,
   useLatestPlan,
   useStartWorkflow,
 } from "../hooks/useWorkflows";
+
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
 import "../../issues/styles/issues-shared.css";
 import "../../issues/styles/ai-analysis.css";
@@ -28,6 +31,8 @@ export default function WorkflowPage() {
   const planQuery = useLatestPlan(repositoryId, issueNo);
   const start = useStartWorkflow(repositoryId, issueNo);
   const cancel = useCancelWorkflow(repositoryId, issueNo);
+  const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
+  const [executingTaskId, setExecutingTaskId] = useState<string | null>(null);
 
   if (runsQuery.isPending || planQuery.isPending) {
     return <LoadingState label="Loading AI workflow…" />;
@@ -53,9 +58,20 @@ export default function WorkflowPage() {
     ? "Couldn't start the AI workflow. Make sure the plan is approved and try again."
     : cancel.isError
       ? "Couldn't cancel this workflow."
-      : null;
+      : executeTask.isError
+        ? "Task execution failed. Please check the execution history below."
+        : null;
 
   const handleStart = () => start.mutate(plan?.id);
+
+  const handleExecuteTask = (taskId: string) => {
+    if (!run) return;
+    setExecutingTaskId(taskId);
+    executeTask.mutate(
+      { runId: run.id, taskId },
+      { onSettled: () => setExecutingTaskId(null) },
+    );
+  };
 
   return (
     <div className="ai-analysis-page">
@@ -171,8 +187,15 @@ export default function WorkflowPage() {
 
             <section className="workflow-card">
               <h2>Tasks ({run.tasks.length})</h2>
-              <WorkflowTasks tasks={run.tasks} currentTaskId={run.current_task_id} />
+              <WorkflowTasks
+                tasks={run.tasks}
+                currentTaskId={run.current_task_id}
+                onExecuteTask={handleExecuteTask}
+                isExecuting={executeTask.isPending}
+                executingTaskId={executingTaskId}
+              />
             </section>
+
 
             <section className="workflow-card">
               <h2>Execution History</h2>
