@@ -130,6 +130,7 @@ async def test_get_repository_rejects_empty_repo() -> None:
     client.get.assert_not_awaited()
 
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_get_repository_integration() -> None:
     github_account = GitHubAccount(
@@ -288,6 +289,7 @@ async def test_search_repositories_passes_pagination_parameters() -> None:
     )
 
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_search_repositories_integration() -> None:
     github_account = GitHubAccount(
@@ -453,6 +455,7 @@ async def test_get_contents_rejects_empty_ref() -> None:
         client.get.assert_not_awaited()
 
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_get_repository_contents_integration() -> None:
         github_account = GitHubAccount(
@@ -570,6 +573,7 @@ async def test_list_branches_passes_pagination_parameters() -> None:
         },
     )
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_list_branches_integration() -> None:
     github_account = GitHubAccount(
@@ -690,6 +694,7 @@ async def test_repository_permissions_missing() -> None:
             "repo",
         )
         
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_get_repository_permissions_integration() -> None:
     github_account = GitHubAccount(
