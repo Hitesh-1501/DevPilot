@@ -99,12 +99,38 @@ export const syncRepositories = async (): Promise<RepositorySyncSummary> => {
 export const getRepositories = async (
   page = 1,
   perPage = 100,
+  search?: string,
 ): Promise<RepositoriesResponse> => {
   const { data } = await authenticatedClient.get<RepositoriesResponse>(
     "/github/repositories",
-    { params: { page, per_page: perPage } },
+    { params: { page, per_page: perPage, search: search || undefined } },
   );
   return data;
+};
+
+export const getRepository = async (
+  repositoryId: string,
+): Promise<GitHubRepository> => {
+  const { data } = await authenticatedClient.get<GitHubRepository>(
+    `/github/repositories/${repositoryId}`,
+  );
+  return data;
+};
+
+export const getAllStoredRepositories = async (
+  search?: string,
+): Promise<GitHubRepository[]> => {
+  const repositories: GitHubRepository[] = [];
+  let page = 1;
+
+  while (true) {
+    const response = await getRepositories(page, 100, search);
+    repositories.push(...response.repositories);
+    if (!response.pagination?.has_next) break;
+    page += 1;
+  }
+
+  return repositories;
 };
 
 export const getAllRepositories = async (): Promise<GitHubRepository[]> => {
@@ -113,18 +139,7 @@ export const getAllRepositories = async (): Promise<GitHubRepository[]> => {
   // (fast, rate-limit-free) local list below.
   await syncRepositories();
 
-  const repositories: GitHubRepository[] = [];
-  let page = 1;
-
-  while (true) {
-    const response = await getRepositories(page, 100);
-    repositories.push(...response.repositories);
-
-    if (!response.pagination?.has_next) break;
-    page += 1;
-  }
-
-  return repositories;
+  return getAllStoredRepositories();
 };
 
 export const getRepositoryBranches = async (
