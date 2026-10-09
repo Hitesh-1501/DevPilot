@@ -23,6 +23,8 @@ import IssuesListPage from "../features/issues/pages/IssuesListPage";
 import IssueDetailPage from "../features/issues/pages/IssueDetailPage";
 import AIAnalysisPage from "../features/issues/pages/AIAnalysisPage";
 import EngineeringPlanPage from "../features/issues/pages/EngineeringPlanPage";
+import RepositoriesPage from "../features/repositories/pages/RepositoriesPage";
+import RepositoryDetailsPage from "../features/repositories/pages/RepositoryDetailsPage";
 
 import WorkflowPage from "../features/workflow/pages/WorkflowPage";
 import WorkflowsListPage from "../features/workflow/pages/WorkflowsListPage";
@@ -173,7 +175,32 @@ function AppRoutes() {
           path="/repositories"
           element={
             <ProtectedShell>
-              <Placeholder title="Repositories" />
+              <RepositoriesPage />
+            </ProtectedShell>
+          }
+        />
+
+        {[
+          "/repositories/:repositoryId",
+          "/repositories/:repositoryId/branches",
+          "/repositories/:repositoryId/settings",
+        ].map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <ProtectedShell>
+                <RepositoryDetailsPage />
+              </ProtectedShell>
+            }
+          />
+        ))}
+
+        <Route
+          path="/repositories/:repositoryId/issues"
+          element={
+            <ProtectedShell showAnalyzeAction>
+              <IssuesListPage />
             </ProtectedShell>
           }
         />
