@@ -192,6 +192,74 @@ async def test_list_issues_returns_synced_issues(
 
 
 @pytest.mark.asyncio
+async def test_list_account_issues_filters_paginates_and_isolates_owners(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        try:
+            _, _, owned_repository, token = (
+                await _create_authenticated_repository(db)
+            )
+            _, _, foreign_repository, _ = (
+                await _create_authenticated_repository(db)
+            )
+            db.add_all(
+                [
+                    Issue(
+                        repository_id=owned_repository.id,
+                        github_id=uuid4().int % 2_000_000_000,
+                        number=1,
+                        title="Critical owned bug",
+                        state="open",
+                        html_url=f"{owned_repository.html_url}/issues/1",
+                        labels=["priority:critical"],
+                    ),
+                    Issue(
+                        repository_id=owned_repository.id,
+                        github_id=uuid4().int % 2_000_000_000,
+                        number=2,
+                        title="Ordinary owned bug",
+                        state="open",
+                        html_url=f"{owned_repository.html_url}/issues/2",
+                        labels=["bug"],
+                    ),
+                    Issue(
+                        repository_id=foreign_repository.id,
+                        github_id=uuid4().int % 2_000_000_000,
+                        number=3,
+                        title="Critical foreign bug",
+                        state="open",
+                        html_url=f"{foreign_repository.html_url}/issues/3",
+                        labels=["critical"],
+                    ),
+                ]
+            )
+            await db.commit()
+
+            response = await client.get(
+                "/api/v1/github/issues",
+                headers={"Authorization": f"Bearer {token}"},
+                params={
+                    "state": "open",
+                    "search": "bug",
+                    "priority": "critical",
+                    "page": 1,
+                    "per_page": 1,
+                },
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["pagination"]["total_count"] == 1
+            assert len(data["issues"]) == 1
+            assert data["issues"][0]["repository_id"] == str(
+                owned_repository.id
+            )
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
 async def test_get_issue_not_found_suggests_sync(
     client: AsyncClient,
 ):
