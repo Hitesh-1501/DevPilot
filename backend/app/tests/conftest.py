@@ -22,6 +22,7 @@ import asyncio
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlparse, urlunparse
 
 import pytest
 from dotenv import dotenv_values
@@ -31,6 +32,7 @@ from sqlalchemy.engine import make_url
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 TEST_DATABASE_SUFFIX = "_test"
+TEST_REDIS_DATABASE = 15
 
 
 def _resolve_test_database_url() -> str:
@@ -74,6 +76,42 @@ def _sync_url(url: str):
     return make_url(url).set(drivername="postgresql+psycopg")
 
 
+def _resolve_test_redis_url() -> str:
+    """Use a Redis database that cannot be the application's database."""
+
+    explicit = os.environ.get("TEST_REDIS_URL")
+    base = os.environ.get("REDIS_URL") or dotenv_values(
+        BACKEND_DIR / ".env"
+    ).get("REDIS_URL") or "redis://localhost:6379/0"
+    candidate = explicit
+
+    if not candidate:
+        parsed_base = urlparse(str(base))
+        base_database = int(parsed_base.path.lstrip("/") or "0")
+        test_database = (
+            TEST_REDIS_DATABASE
+            if base_database != TEST_REDIS_DATABASE
+            else TEST_REDIS_DATABASE - 1
+        )
+        candidate = urlunparse(
+            parsed_base._replace(path=f"/{test_database}")
+        )
+
+    parsed_base = urlparse(str(base))
+    parsed_candidate = urlparse(str(candidate))
+    if (
+        parsed_candidate.hostname == parsed_base.hostname
+        and parsed_candidate.port == parsed_base.port
+        and parsed_candidate.path == parsed_base.path
+    ):
+        raise pytest.UsageError(
+            "Refusing to run tests against the application Redis database. "
+            "TEST_REDIS_URL must select a different Redis database."
+        )
+
+    return str(candidate)
+
+
 def _ensure_test_database_exists(url: str) -> None:
     target = _sync_url(url)
 
@@ -105,8 +143,13 @@ def _ensure_test_database_exists(url: str) -> None:
 # --- Everything above must run before `app` is imported. -------------
 
 TEST_DATABASE_URL = _resolve_test_database_url()
+TEST_REDIS_URL = _resolve_test_redis_url()
 
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["REDIS_URL"] = TEST_REDIS_URL
+
+if os.environ.get("RUN_LIVE_GITHUB_TESTS") != "1":
+    os.environ["GITHUB_TEST_ACCESS_TOKEN"] = "test-token-not-for-live-use"
 
 _ensure_test_database_exists(TEST_DATABASE_URL)
 
@@ -116,6 +159,7 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 import pytest_asyncio  # noqa: E402
+from redis import Redis as SyncRedis  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
@@ -129,6 +173,7 @@ import app.models as app_models  # noqa: E402,F401  (registers every table on Ba
 assert (make_url(settings.DATABASE_URL).database or "").endswith(
     TEST_DATABASE_SUFFIX
 ), "settings.DATABASE_URL does not point at a *_test database."
+assert settings.REDIS_URL == TEST_REDIS_URL
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -143,6 +188,31 @@ def test_database_schema():
         yield sync_engine
     finally:
         sync_engine.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def isolated_test_redis():
+    """Clear only the guarded test Redis database around the suite."""
+
+    client = SyncRedis.from_url(TEST_REDIS_URL)
+    client.flushdb()
+    try:
+        yield
+    finally:
+        client.flushdb()
+        client.close()
+
+
+def pytest_collection_modifyitems(config, items):
+    if os.environ.get("RUN_LIVE_GITHUB_TESTS") == "1":
+        return
+
+    skip_live = pytest.mark.skip(
+        reason="Set RUN_LIVE_GITHUB_TESTS=1 to call the live GitHub API."
+    )
+    for item in items:
+        if "live_github" in item.keywords:
+            item.add_marker(skip_live)
 
 
 @pytest_asyncio.fixture(autouse=True)
