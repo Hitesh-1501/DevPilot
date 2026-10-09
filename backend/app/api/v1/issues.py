@@ -60,6 +60,7 @@ router = APIRouter(
 # thousands of GitHub API calls.
 MAX_SYNC_PAGES = 20
 SYNC_PAGE_SIZE = 100
+PriorityFilter = Literal["critical", "high", "medium", "low"]
 
 
 async def _get_owned_repository(
@@ -105,6 +106,52 @@ async def _get_owned_repository(
         )
 
     return repository, github_account
+
+
+@router.get(
+    "/issues",
+    response_model=IssueListResponse,
+    summary="List synced issues across owned repositories",
+)
+async def list_account_issues(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    state: Literal["open", "closed", "all"] = "open",
+    search: str | None = Query(default=None, min_length=1),
+    priority: PriorityFilter | None = None,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=30, ge=1, le=100),
+) -> IssueListResponse:
+    github_account = await GitHubAccountRepository(db).get_by_user_id(
+        current_user.id
+    )
+    if github_account is None:
+        raise AppException(
+            message="GitHub account is not connected.",
+            status_code=404,
+            code="GITHUB_ACCOUNT_NOT_CONNECTED",
+        )
+
+    issues, total_count = await IssueService(db).list_account_issues(
+        github_account.id,
+        state=state,
+        search=search,
+        priority=priority,
+        page=page,
+        per_page=per_page,
+    )
+    total_pages = math.ceil(total_count / per_page) if total_count else 0
+    return IssueListResponse(
+        issues=[IssueResponse.model_validate(issue) for issue in issues],
+        pagination=IssuePaginationMeta(
+            page=page,
+            per_page=per_page,
+            total_count=total_count,
+            total_pages=total_pages,
+            has_next=page < total_pages,
+            has_previous=page > 1,
+        ),
+    )
 
 
 @router.post(
@@ -187,6 +234,7 @@ async def list_repository_issues(
     db: AsyncSession = Depends(get_db),
     state: Literal["open", "closed", "all"] = "open",
     search: str | None = Query(default=None, min_length=1),
+    priority: PriorityFilter | None = None,
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=30, ge=1, le=100),
 ) -> IssueListResponse:
@@ -205,6 +253,7 @@ async def list_repository_issues(
         repository_id,
         state=state,
         search=search,
+        priority=priority,
         page=page,
         per_page=per_page,
     )

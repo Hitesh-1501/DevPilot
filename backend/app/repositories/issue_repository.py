@@ -3,10 +3,22 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.issue import Issue
+from app.models.repository import Repository
+
+
+def _priority_filter(priority: str):
+    label_text = cast(Issue.labels, String)
+    needles = {
+        "critical": ("critical", "p0", "blocker"),
+        "high": ("high", "p1"),
+        "medium": ("medium", "p2"),
+        "low": ("low", "p3"),
+    }[priority]
+    return or_(*(label_text.ilike(f"%{needle}%") for needle in needles))
 
 
 class IssueRepository:
@@ -55,6 +67,7 @@ class IssueRepository:
         *,
         state: str = "open",
         search: str | None = None,
+        priority: str | None = None,
         page: int = 1,
         per_page: int = 30,
     ) -> tuple[list[Issue], int]:
@@ -71,6 +84,9 @@ class IssueRepository:
 
         if search:
             filters.append(Issue.title.ilike(f"%{search}%"))
+
+        if priority:
+            filters.append(_priority_filter(priority))
 
         count_result = await self.db.execute(
             select(func.count())
@@ -89,6 +105,37 @@ class IssueRepository:
         )
 
         return list(result.scalars().all()), total_count
+
+    async def list_by_github_account(
+        self,
+        github_account_id: uuid.UUID,
+        *,
+        state: str = "open",
+        search: str | None = None,
+        priority: str | None = None,
+        page: int = 1,
+        per_page: int = 30,
+    ) -> tuple[list[Issue], int]:
+        filters: list[Any] = [
+            Repository.github_account_id == github_account_id,
+        ]
+        if state != "all":
+            filters.append(Issue.state == state)
+        if search:
+            filters.append(Issue.title.ilike(f"%{search}%"))
+        if priority:
+            filters.append(_priority_filter(priority))
+
+        base = select(Issue).join(Repository).where(*filters)
+        count_result = await self.db.execute(
+            select(func.count()).select_from(Issue).join(Repository).where(*filters)
+        )
+        result = await self.db.execute(
+            base.order_by(Issue.github_updated_at.desc().nullslast(), Issue.number.desc())
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+        )
+        return list(result.scalars().all()), count_result.scalar_one()
 
     async def create(
         self,
