@@ -114,7 +114,10 @@ async def test_github_callback_requires_code() -> None:
             params={"state": "test-state"},
         )
 
-    assert response.status_code == 401
+    assert response.status_code == 302
+    assert response.headers["location"].endswith(
+        "?error=oauth_state_invalid"
+    )
 
 
 @pytest.mark.asyncio
@@ -130,7 +133,10 @@ async def test_github_callback_requires_state() -> None:
             params={"code": "test-code"},
         )
 
-    assert response.status_code == 401
+    assert response.status_code == 302
+    assert response.headers["location"].endswith(
+        "?error=oauth_state_invalid"
+    )
 
 
 @pytest.mark.asyncio
@@ -149,4 +155,7 @@ async def test_github_callback_rejects_invalid_state() -> None:
             },
         )
 
-    assert response.status_code == 401
+    assert response.status_code == 302
+    assert response.headers["location"].endswith(
+        "?error=oauth_state_invalid"
+    )
