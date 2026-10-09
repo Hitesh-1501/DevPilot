@@ -5,6 +5,7 @@ import { getCurrentUser } from "../api/profileApi";
 import { useOnboardingStore } from "../../onboarding/store/onboardingStore";
 import { useAuthStore } from "../store/authStore";
 import { useProfileStore } from "../store/profileStore";
+import { clearServerState } from "../../../app/queryClient";
 import "../styles/github-callback.css";
 
 export default function GitHubCallbackPage() {
@@ -27,12 +28,17 @@ export default function GitHubCallbackPage() {
     const params = new URLSearchParams(location.search);
     const code = params.get("code");
     const oauthError = params.get("error");
-    const oauthErrorDescription = params.get("error_description");
 
     if (oauthError || !code) {
+      const safeMessages: Record<string, string> = {
+        oauth_denied: "GitHub authorization was cancelled.",
+        oauth_state_invalid:
+          "This sign-in request expired or came from a different browser. Please try again.",
+        oauth_code_missing: "GitHub did not return a sign-in code. Please try again.",
+        oauth_failed: "GitHub sign-in could not be completed. Please try again.",
+      };
       setError(
-        oauthErrorDescription ||
-          oauthError ||
+        (oauthError ? safeMessages[oauthError] : undefined) ||
           "GitHub authorization could not be completed.",
       );
       return;
@@ -52,13 +58,13 @@ export default function GitHubCallbackPage() {
         // request was in flight. The second effect reuses this same promise.
         if (!active) return;
 
-        setTokens(tokens);
-
         // Onboarding state is stored per browser, not per account. Drop
         // whatever a previous sign-in left behind before deciding where
         // this user belongs.
         resetOnboarding();
         clearProfile();
+        clearServerState();
+        setTokens(tokens);
 
         // The handoff code is one-time. Remove it from browser history
         // before moving into onboarding.

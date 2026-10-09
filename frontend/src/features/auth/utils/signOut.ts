@@ -1,4 +1,5 @@
 import { useOnboardingStore } from "../../onboarding/store/onboardingStore";
+import { clearServerState } from "../../../app/queryClient";
 import { revokeSession } from "../api/profileApi";
 import { useAuthStore } from "../store/authStore";
 import { useProfileStore } from "../store/profileStore";
@@ -27,5 +28,6 @@ export function signOut(): void {
 
   useOnboardingStore.getState().resetOnboarding();
   useProfileStore.getState().clearProfile();
+  clearServerState();
   useAuthStore.getState().signOut();
 }
