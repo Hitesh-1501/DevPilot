@@ -183,10 +183,7 @@ export const validateRepositoryConfiguration = async (
   const { data } =
     await authenticatedClient.post<ConfigurationValidationResponse>(
       `/github/repositories/${repositoryId}/configuration/validate`,
-      {
-        repository_id: request.repository_id,
-        configured_branch: request.configured_branch,
-      },
+      request,
     );
   return data;
 };
