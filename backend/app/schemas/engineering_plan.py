@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
+from ai.agents.engineering_planner.schemas import PlanReviewDetails
 
 
 class EngineeringTaskResponse(BaseModel):
@@ -33,6 +34,7 @@ class EngineeringPlanResponse(BaseModel):
     approach: str | None
     tasks: list[EngineeringTaskResponse]
     testing_strategy: list[str]
+    review_details: PlanReviewDetails | None = None
     error_message: str | None
     created_at: datetime
 

@@ -27,6 +27,7 @@ from app.repositories.workflow_repository import WorkflowRepository
 from app.services.github_account_client_service import GitHubAccountClientService
 from app.services.github_repository_reader import GitHubRepositorySource
 from app.services.llm_client_factory import get_llm_client
+from app.services.engineering_plan_service import EngineeringPlanService, EngineeringPlanApprovalError
 
 CANCELLABLE = (WorkflowStatus.RUNNING.value, WorkflowStatus.READY_FOR_EXECUTION.value)
 
@@ -78,6 +79,13 @@ class WorkflowService:
         plan: EngineeringPlan,
         analysis: IssueAnalysis | None,
     ) -> WorkflowRun:
+        if (issue.repository_id != repository.id or plan.issue_id != issue.id
+                or analysis is None or analysis.id != plan.analysis_id or analysis.issue_id != issue.id):
+            raise WorkflowStartError("Plan and analysis must belong to this issue.")
+        try:
+            await EngineeringPlanService(self._repository.db).require_current_valid_plan(plan)
+        except EngineeringPlanApprovalError as error:
+            raise WorkflowStartError(str(error)) from error
         if plan.status != EngineeringPlanStatus.COMPLETED.value:
             raise WorkflowStartError("The engineering plan is not completed.")
 
@@ -232,6 +240,7 @@ class WorkflowService:
                 "approach": plan.approach or "",
                 "tasks": plan.tasks,
                 "testing_strategy": plan.testing_strategy or [],
+                "review_details": plan.review_details,
             }
         )
 
