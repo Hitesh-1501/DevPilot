@@ -157,13 +157,26 @@ class ContextManager:
                 "possible_cause": analysis.possible_cause if analysis else None,
                 "repository_summary": understanding.summary if understanding else None,
                 "frameworks": understanding.frameworks if understanding else [],
+                "source_revision": state.get("source_revision"),
+                "coding_constraints": [
+                    "Only the current task and listed verified files are authorized.",
+                    "Do not modify configuration, dependency, credential, or Git metadata files.",
+                    "Return a proposal for developer review; do not claim it was committed or deployed.",
+                ],
             }
         )
 
         if understanding:
             wanted = set(task.related_files)
+            file_contents = state.get("file_contents", {})
             context["files"] = [
-                {"path": f.path, "role": f.role, "reason": f.reason, "relevance": f.relevance.value}
+                {
+                    "path": f.path,
+                    "role": f.role,
+                    "reason": f.reason,
+                    "relevance": f.relevance.value,
+                    "content": file_contents.get(f.path),
+                }
                 for f in understanding.relevant_files
                 if f.path in wanted
             ]
@@ -187,4 +200,5 @@ class ContextManager:
                 else None
             ),
             "handoff": state.get("handoff", {}),
+            "source_revision": state.get("source_revision"),
         }

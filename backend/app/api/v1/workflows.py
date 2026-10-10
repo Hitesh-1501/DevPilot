@@ -25,6 +25,7 @@ from app.services.workflow_service import (
     WorkflowCancelError,
     WorkflowService,
     WorkflowStartError,
+    WorkflowTaskError,
 )
 
 router = APIRouter(prefix="/workflows", tags=["AI Workflows"])
@@ -199,3 +200,26 @@ async def cancel_workflow(
     await db.commit()
 
     return _to_response(cancelled)
+
+
+@router.post(
+    "/{run_id}/tasks/{task_id}/execute",
+    response_model=WorkflowRunResponse,
+    summary="Generate and validate a proposed change for one eligible coding task",
+)
+async def execute_workflow_task(
+    run_id: uuid.UUID,
+    task_id: str,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> WorkflowRunResponse:
+    service, run = await _get_owned_run(db, current_user, run_id)
+    _, github_account = await _get_owned_repository(db, current_user, run.repository_id)
+    try:
+        updated = await service.execute_task(run.id, task_id, github_account)
+    except WorkflowTaskError as error:
+        raise AppException(
+            message=str(error), status_code=error.status_code, code=error.code
+        ) from error
+    await db.commit()
+    return _to_response(updated)
