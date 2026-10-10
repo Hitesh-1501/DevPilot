@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai.agents.coding_agent import CodingAgent, PatchValidator
 from ai.agents.engineering_planner.schemas import EngineeringPlanResult
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
 from ai.context.issue_context import RepositoryContext
@@ -15,7 +16,7 @@ from ai.graph.devpilot_graph import (
     build_devpilot_graph,
     initial_state,
 )
-from ai.graph.state import ExecutionEvent, WorkflowStage, WorkflowStatus
+from ai.graph.state import DevPilotState, ExecutableTask, ExecutionEvent, RepositoryUnderstanding, StageStatus, TaskStatus, WorkflowStage, WorkflowStatus
 from ai.memory.context_manager import ContextManager
 from app.models.engineering_plan import EngineeringPlan, EngineeringPlanStatus, PlanApprovalStatus
 from app.models.github_account import GitHubAccount
@@ -23,11 +24,15 @@ from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.repository import Repository
 from app.models.workflow import WorkflowRun
-from app.repositories.workflow_repository import WorkflowRepository
+from app.repositories.workflow_repository import WorkflowClaimBusy, WorkflowRepository
+from app.repositories.issue_analysis_repository import IssueAnalysisRepository
 from app.services.github_account_client_service import GitHubAccountClientService
 from app.services.github_repository_reader import GitHubRepositorySource
 from app.services.llm_client_factory import get_llm_client
 from app.services.engineering_plan_service import EngineeringPlanService, EngineeringPlanApprovalError
+from github.branches import BranchManager
+from github.repositories.contents import RepositoryContentFetcher
+from github.utils.exceptions import GitHubPermissionError, GitHubRateLimitError, GitHubValidationError
 
 CANCELLABLE = (WorkflowStatus.RUNNING.value, WorkflowStatus.READY_FOR_EXECUTION.value)
 
@@ -38,6 +43,13 @@ class WorkflowStartError(Exception):
 
 class WorkflowCancelError(Exception):
     """The run is already finished and can't be cancelled."""
+
+
+class WorkflowTaskError(Exception):
+    def __init__(self, message: str, *, code: str = "TASK_NOT_EXECUTABLE", status_code: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
 
 
 class WorkflowService:
@@ -104,19 +116,24 @@ class WorkflowService:
             repository_id=repository.id, issue_id=issue.id, plan_id=plan.id
         )
 
-        try:
-            state = self._build_state(run, repository, issue, plan, analysis)
-        except Exception as error:  # corrupt stored plan/analysis
-            return await self._fail(run, f"Could not load the plan: {error}")
-
         llm_client, unavailable_reason = self._resolve_llm()
 
         try:
-            source = GitHubRepositorySource(
-                GitHubAccountClientService.create_client(github_account)
-            )
+            github_client = GitHubAccountClientService.create_client(github_account)
         except Exception as error:  # e.g. missing/invalid GitHub credentials
             return await self._fail(run, f"Could not connect to GitHub: {error}")
+
+        try:
+            source_revision = await BranchManager(github_client).get_ref_sha(
+                repository.owner, repository.name, repository.default_branch
+            )
+            state = self._build_state(
+                run, repository, issue, plan, analysis, source_revision=source_revision
+            )
+            source = GitHubRepositorySource(github_client, source_ref=source_revision)
+        except Exception as error:
+            await github_client.close()
+            return await self._fail(run, f"Could not pin the repository source revision: {error}")
 
         graph = build_devpilot_graph(
             GraphDependencies(
@@ -139,14 +156,31 @@ class WorkflowService:
         await self._repository.append_events(
             run, [event.model_dump(mode="json") for event in final.get("events", [])]
         )
+        verified_contents: dict[str, str] = {}
+        remaining_chars = 40_000
+        relevant = {
+            item.path for item in getattr(final.get("repository_understanding"), "relevant_files", [])
+        }
+        for path, content in getattr(source, "read_files", {}).items():
+            if path in relevant and len(content) <= remaining_chars:
+                verified_contents[path] = content
+                remaining_chars -= len(content)
+
+        tasks = [task.model_dump(mode="json") for task in final.get("tasks", [])]
+        for task in tasks:
+            task["related_files"] = [p for p in task.get("related_files", []) if p in verified_contents]
+            task["related_files_verified"] = bool(task["related_files"])
+        context = ContextManager().snapshot(final)
+        context["verified_file_contents"] = verified_contents
+
         await self._repository.save_result(
             run,
             status=status,
             current_stage=final.get("current_stage"),
             current_task_id=final.get("current_task_id"),
             stage_status=final.get("stage_status", {}),
-            tasks=[task.model_dump(mode="json") for task in final.get("tasks", [])],
-            context=ContextManager().snapshot(final),
+            tasks=tasks,
+            context=context,
             errors=final.get("errors", []),
             completed_at=datetime.now(timezone.utc) if finished else None,
         )
@@ -189,6 +223,206 @@ class WorkflowService:
         )
         return await self._reload(run.id)
 
+    async def execute_task(
+        self, run_id: uuid.UUID, task_id: str, github_account: GitHubAccount
+    ) -> WorkflowRun:
+        """Atomically claim one eligible coding task and persist a validated proposal."""
+
+        snapshot = await self._repository.get_by_id(run_id)
+        if snapshot is None:
+            raise WorkflowTaskError("Workflow not found.", code="WORKFLOW_NOT_FOUND", status_code=404)
+        plan = await EngineeringPlanService(self._repository.db).get_by_id(snapshot.plan_id)
+        if plan is None:
+            raise WorkflowTaskError("The workflow engineering plan no longer exists.")
+        try:
+            await EngineeringPlanService(self._repository.db).require_current_valid_plan(plan)
+        except EngineeringPlanApprovalError as error:
+            raise WorkflowTaskError(str(error), code="WORKFLOW_PLAN_STALE") from error
+
+        try:
+            run = await self._repository.get_by_id_for_update(run_id)
+        except WorkflowClaimBusy as error:
+            raise WorkflowTaskError(str(error), code="TASK_EXECUTION_BUSY", status_code=409) from error
+        if run is None or run.plan_id != plan.id:
+            raise WorkflowTaskError("Workflow context changed. Refresh before executing.", code="WORKFLOW_STALE")
+        if run.repository.github_account_id != github_account.id:
+            raise WorkflowTaskError("Repository ownership does not match this workflow.", status_code=403)
+        if run.status != WorkflowStatus.READY_FOR_EXECUTION.value:
+            raise WorkflowTaskError(f"Workflow cannot execute tasks in '{run.status}' state.")
+
+        matches = [(index, item) for index, item in enumerate(run.tasks or []) if item.get("id") == task_id]
+        if len(matches) != 1:
+            raise WorkflowTaskError("The requested task is unknown or duplicated in this workflow.")
+        task_index, target = matches[0]
+        target = dict(target)
+        if target.get("agent") != "coding_agent":
+            raise WorkflowTaskError("This task belongs to a different execution agent.", code="WRONG_TASK_AGENT")
+        status_by_id = {item.get("id"): item.get("status") for item in run.tasks or []}
+        if any(status_by_id.get(dep) != TaskStatus.COMPLETED.value for dep in target.get("dependencies", [])):
+            raise WorkflowTaskError("Complete all prerequisite tasks before running this task.", code="TASK_DEPENDENCY_INCOMPLETE", status_code=409)
+        if target.get("status") not in (TaskStatus.READY.value, TaskStatus.FAILED.value):
+            code = "TASK_ALREADY_COMPLETED" if target.get("status") == TaskStatus.COMPLETED.value else "TASK_NOT_READY"
+            raise WorkflowTaskError("This task is not eligible for coding execution.", code=code, status_code=409)
+        if not target.get("related_files_verified") or not target.get("related_files"):
+            raise WorkflowTaskError("This task has no repository-verified file scope.", code="TASK_SCOPE_UNVERIFIED")
+
+        source_revision = (run.context or {}).get("source_revision")
+        if not isinstance(source_revision, str) or len(source_revision) != 40:
+            raise WorkflowTaskError("The workflow has no valid pinned repository revision.", code="SOURCE_REVISION_MISSING")
+
+        tasks = [dict(item) for item in run.tasks]
+        target["status"] = TaskStatus.IN_PROGRESS.value
+        tasks[task_index] = target
+        stage_status = dict(run.stage_status or {})
+        stage_status[WorkflowStage.CODING.value] = StageStatus.RUNNING.value
+        await self._repository.save_result(
+            run, status=WorkflowStatus.RUNNING.value, current_stage=WorkflowStage.CODING.value,
+            current_task_id=task_id, stage_status=stage_status, tasks=tasks,
+            context=run.context or {}, errors=run.errors or [], completed_at=None,
+        )
+        await self._repository.append_events(run, [ExecutionEvent(
+            stage=WorkflowStage.CODING.value, agent="Coordinator Agent", status="running",
+            message=f"Task {task_id} was atomically claimed for the Coding Agent.",
+            data={"task_id": task_id},
+        ).model_dump(mode="json")])
+
+        try:
+            client = GitHubAccountClientService.create_client(github_account)
+        except Exception as error:
+            return await self._fail_task(run, task_id, "GitHub client could not be initialized.")
+
+        branch: dict | None = None
+        try:
+            branch = await BranchManager(client).ensure_isolated_branch(
+                run.repository.owner, run.repository.name, run.issue.number,
+                f"run-{str(run.id)[:8]}",
+                expected_default_branch=run.repository.default_branch,
+                source_sha=source_revision,
+            )
+            originals: dict[str, str] = {}
+            fetcher = RepositoryContentFetcher(client)
+            total_chars = 0
+            for path in target["related_files"][:12]:
+                fetched = await fetcher.get_file(
+                    run.repository.owner, run.repository.name, path, source_revision,
+                    max_bytes=40 * 1024,
+                )
+                if fetched.text is None:
+                    raise WorkflowTaskError(f"Verified source file '{path}' is no longer readable at the pinned revision.")
+                total_chars += len(fetched.text)
+                if total_chars > 40_000:
+                    raise WorkflowTaskError("Verified coding context exceeds the 40,000-character limit.")
+                originals[path] = fetched.text
+
+            # Earlier validated proposals form the in-memory baseline for later tasks.
+            for prior in sorted(tasks, key=lambda item: int(item.get("order", 0))):
+                if prior.get("id") == task_id:
+                    break
+                if prior.get("status") != TaskStatus.COMPLETED.value:
+                    continue
+                for changed in (prior.get("code_change") or {}).get("files", []):
+                    path = changed.get("path")
+                    if path not in originals:
+                        continue
+                    if changed.get("action") == "delete":
+                        originals.pop(path, None)
+                    elif isinstance(changed.get("new_content"), str):
+                        originals[path] = changed["new_content"]
+
+            analysis = await IssueAnalysisRepository(self._repository.db).get_by_id(plan.analysis_id)
+            state = self._build_state(
+                run, run.repository, run.issue, plan, analysis, source_revision=source_revision
+            )
+            state["tasks"] = [ExecutableTask.model_validate(item) for item in tasks]
+            state["current_task_id"] = task_id
+            state["file_contents"] = originals
+            state["repository_understanding"] = RepositoryUnderstanding.model_validate(
+                (run.context or {}).get("repository_understanding") or {}
+            )
+            coding_context = ContextManager().for_stage(WorkflowStage.CODING, state, task_id)
+            if {item.get("path") for item in coding_context.get("files", [])} != set(originals):
+                raise WorkflowTaskError("Coding context does not match the verified task file scope.")
+
+            llm_client, unavailable = self._resolve_llm()
+            if llm_client is None:
+                raise WorkflowTaskError(f"AI provider unavailable: {unavailable}", code="AI_PROVIDER_UNAVAILABLE")
+            change = await CodingAgent(llm_client).generate_code_change(coding_context)
+            validation = PatchValidator().validate_code_change(
+                change, expected_task_id=task_id, allowed_files=originals.keys(),
+                trusted_originals=originals, authorized_create_files=(), config_authorized_files=(),
+            )
+            if not validation.is_valid:
+                raise WorkflowTaskError(
+                    "Patch validation failed: " + "; ".join(validation.errors),
+                    code="PATCH_VALIDATION_FAILED",
+                )
+        except WorkflowTaskError as error:
+            return await self._fail_task(run, task_id, str(error), branch=branch)
+        except GitHubPermissionError:
+            return await self._fail_task(run, task_id, "GitHub contents write permission is required for the isolated branch.", branch=branch)
+        except GitHubRateLimitError:
+            return await self._fail_task(run, task_id, "GitHub rate limit prevented coding context verification.", branch=branch)
+        except GitHubValidationError:
+            return await self._fail_task(run, task_id, "Repository branch or source revision validation failed.", branch=branch)
+        except Exception:
+            return await self._fail_task(run, task_id, "Coding execution failed safely. Retry after checking provider and GitHub access.", branch=branch)
+        finally:
+            await client.close()
+
+        target["status"] = TaskStatus.COMPLETED.value
+        target["branch"] = branch
+        target["code_change"] = change.model_dump(mode="json")
+        tasks[task_index] = target
+        completed_ids = {item["id"] for item in tasks if item.get("status") == TaskStatus.COMPLETED.value}
+        for item in tasks:
+            if item.get("status") == TaskStatus.PENDING.value and set(item.get("dependencies", [])) <= completed_ids:
+                item["status"] = TaskStatus.READY.value
+
+        next_task = next((item for item in sorted(tasks, key=lambda x: int(x.get("order", 0))) if item.get("status") == TaskStatus.READY.value), None)
+        all_completed = all(item.get("status") == TaskStatus.COMPLETED.value for item in tasks)
+        stage_status[WorkflowStage.CODING.value] = StageStatus.COMPLETED.value
+        context = dict(run.context or {})
+        context["branch"] = branch
+        await self._repository.append_events(run, [ExecutionEvent(
+            stage=WorkflowStage.CODING.value, agent="Coding Agent", status="completed",
+            message=f"Task {task_id} produced a validated proposal for developer review.",
+            data={"task_id": task_id, "files": validation.validated_files, "branch": branch},
+        ).model_dump(mode="json")])
+        await self._repository.save_result(
+            run, status=WorkflowStatus.COMPLETED.value if all_completed else WorkflowStatus.READY_FOR_EXECUTION.value,
+            current_stage=WorkflowStage.CODING.value,
+            current_task_id=next_task.get("id") if next_task else None,
+            stage_status=stage_status, tasks=tasks, context=context,
+            errors=[error for error in (run.errors or []) if not error.startswith(f"{task_id}:")],
+            completed_at=datetime.now(timezone.utc) if all_completed else None,
+        )
+        return await self._reload(run.id)
+
+    async def _fail_task(
+        self, run: WorkflowRun, task_id: str, message: str, branch: dict | None = None
+    ) -> WorkflowRun:
+        tasks = [dict(item) for item in (run.tasks or [])]
+        for item in tasks:
+            if item.get("id") == task_id:
+                item["status"] = TaskStatus.FAILED.value
+                if branch:
+                    item["branch"] = branch
+                break
+        stage_status = dict(run.stage_status or {})
+        stage_status[WorkflowStage.CODING.value] = StageStatus.FAILED.value
+        await self._repository.append_events(run, [ExecutionEvent(
+            stage=WorkflowStage.CODING.value, agent="Coding Agent", status="failed",
+            message=message, data={"task_id": task_id},
+        ).model_dump(mode="json")])
+        await self._repository.save_result(
+            run, status=WorkflowStatus.READY_FOR_EXECUTION.value,
+            current_stage=WorkflowStage.CODING.value, current_task_id=task_id,
+            stage_status=stage_status, tasks=tasks, context=run.context or {},
+            errors=[error for error in (run.errors or []) if not error.startswith(f"{task_id}:")] + [f"{task_id}: {message}"],
+            completed_at=None,
+        )
+        return await self._reload(run.id)
+
     async def _reload(self, run_id: uuid.UUID) -> WorkflowRun:
         run = await self._repository.get_by_id(run_id)
         assert run is not None
@@ -220,7 +454,7 @@ class WorkflowService:
         return await self._reload(run.id)
 
     @staticmethod
-    def _build_state(run, repository, issue, plan, analysis):
+    def _build_state(run, repository, issue, plan, analysis, *, source_revision: str | None = None):
         analysis_result = (
             IssueAnalysisResult(
                 problem_summary=analysis.problem_summary or "",
@@ -262,6 +496,7 @@ class WorkflowService:
             plan=plan_result,
             plan_status=plan.status,
             approval_status=plan.approval_status,
+            source_revision=source_revision,
         )
 
         if analysis_result is not None:
