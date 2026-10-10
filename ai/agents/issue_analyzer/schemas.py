@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class IssueSeverity(str, Enum):
@@ -25,11 +25,13 @@ class IssueAnalysisResult(BaseModel):
     fill in, not just a response wrapper.
     """
 
-    problem_summary: str = Field(
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    problem_summary: str = Field(min_length=1, max_length=6000,
         description="What is actually going wrong, in plain language."
     )
 
-    possible_cause: str = Field(
+    possible_cause: str = Field(min_length=1, max_length=6000,
         description=(
             "The agent's best-supported hypothesis for the root "
             "cause, given only the information it was provided."
