@@ -1,4 +1,5 @@
 from __future__ import annotations
+import asyncio
 
 import logging
 import math
@@ -445,12 +446,12 @@ async def analyze_repository_issue(
     try:
         fetcher = IssueFetcher(github_client)
 
-        comment_page = await fetcher.list_issue_comments(
+        comment_page = await asyncio.wait_for(fetcher.list_issue_comments(
             repository.owner,
             repository.name,
             issue_number,
             per_page=100,
-        )
+        ), timeout=10)
 
         comments = [
             IssueComment(
@@ -466,7 +467,6 @@ async def analyze_repository_issue(
             issue_number,
             repository.owner,
             repository.name,
-            exc_info=True,
         )
     finally:
         await github_client.close()
@@ -638,7 +638,10 @@ async def generate_engineering_plan(
 
     plan_service = EngineeringPlanService(db)
 
-    plan = await plan_service.generate_plan(repository, issue, analysis)
+    try:
+        plan = await plan_service.generate_plan(repository, issue, analysis)
+    except EngineeringPlanApprovalError as error:
+        raise AppException(message=str(error), status_code=400, code="ENGINEERING_PLAN_STALE_ANALYSIS") from error
 
     await db.commit()
 

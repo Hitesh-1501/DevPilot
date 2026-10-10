@@ -98,12 +98,14 @@ class EngineeringPlanRepository:
         approach: str,
         tasks: list[dict[str, Any]],
         testing_strategy: list[str],
+        review_details: dict[str, Any] | None = None,
     ) -> EngineeringPlan:
         plan.status = EngineeringPlanStatus.COMPLETED.value
         plan.summary = summary
         plan.approach = approach
         plan.tasks = tasks
         plan.testing_strategy = testing_strategy
+        plan.review_details = review_details
 
         await self.db.flush()
         await self.db.refresh(plan)
