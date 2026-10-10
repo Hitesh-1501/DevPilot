@@ -102,8 +102,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | F25 Architecture Summary | Partial | AI/heuristic summary and UI exist; pure analyzer tests pass; live path unverified. | Medium | Critical | 1-2 h | D5 | Summary cites observed structure and labels fallback instead of inventing components. |
 | F26 Folder Structure | Partial | Bounded tree/source paths exist; UI emphasizes files rather than navigable structure. | Low | High | 0.5-1 h | D5 | Relevant folders displayed accurately with truncation/limit cues. |
 | F27 Related Modules | Partial | Import-verified relationships exist; JS/TS parser is deliberately limited. | Medium | Critical | 1-2 h | D5 | Show verified relationships and unsupported/unknown cases honestly. |
-| F28 Important Files | Partial | Candidate and result paths validated against read files; live content integration unverified. | High | Critical | 1-2 h | D5 | Every verified file was read at the pinned ref; missing/binary/oversized files labeled. |
-| F29 Bounded Repository Inspection | Partial | All six limits are implemented and exercised by pure tests; integration still needs pinned-ref verification. | High | Critical | 0.5-1 h | D5 | Limits hold through GitHub reader and coding context, including oversized/failure cases. |
+| F28 Important Files | Partial | Workflow startup records only files read at the pinned SHA; executable tasks retain only repository-verified paths and coding refetches them at that SHA. Missing/binary/oversized labeling is still limited. | Medium | Critical | 0.5-1 h | D5-D6 | Every verified file was read at the pinned ref; missing/binary/oversized files labeled. |
+| F29 Bounded Repository Inspection | Complete | Tree, candidate, file-size, per-excerpt, file-count and total coding-context limits are enforced in the analyzer, reader and executor with deterministic tests. | Medium | Critical | — | D5 | Limits hold through GitHub reader and coding context, including oversized/failure cases. |
 
 ## 10. AI Task Breakdown
 
@@ -116,24 +116,24 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F30 Task Decomposition | Partial | Plan tasks converted to ExecutableTask; pure breakdown tests pass. | Medium | Critical | 0.5-1 h | D5 | Multiple actionable tasks with scope/outcomes persist correctly and reach executor. |
-| F31 Task Dependencies | Partial | Planner/topological handling exists; coding service branch does not enforce prerequisites at execution. | High | Critical | 1-2 h | D5 | Unknown/cyclic dependencies rejected; API refuses task until prerequisites complete. |
-| F32 Task Execution Order | Partial | Deterministic preparation order exists; later task execution is absent in checkout. | High | Critical | 1-2 h | D5-D6 | Execution follows dependency order and uses prior validated changes as next baseline. |
+| F31 Task Dependencies | Complete | Planner validation rejects invalid graphs and the execution API returns conflict until every prerequisite is completed. | Medium | Critical | — | D5 | Unknown/cyclic dependencies rejected; API refuses task until prerequisites complete. |
+| F32 Task Execution Order | Complete | Tasks remain deterministically ordered; the backend atomically claims eligible tasks and overlays earlier validated proposals onto later task baselines. | Medium | Critical | — | D5 | Execution follows dependency order and uses prior validated changes as next baseline. |
 
 ## 11. Coding Agent
 
-**Source:** Active extension points: backend/app/services/workflow_service.py; ai/graph/devpilot_graph.py. Candidate ONLY at feature/coding: ai/agents/coding_agent/main.py; ai/agents/coding_agent/schemas.py; ai/agents/coding_agent/validator.py; github/branches/fetcher.py; frontend/src/features/workflow/components/CodeChangeViewer.tsx
+**Source:** backend/app/services/workflow_service.py; backend/app/api/v1/workflows.py; ai/agents/coding_agent/main.py; ai/agents/coding_agent/schemas.py; ai/agents/coding_agent/validator.py; github/branches/fetcher.py; frontend/src/features/workflow/components/CodeChangeViewer.tsx
 
-**API / contract:** No active coding endpoint. Candidate contract G
+**API / contract:** POST /api/v1/workflows/{run_id}/tasks/{task_id}/execute; WorkflowRunResponse embeds per-task branch and code_change records.
 
-**Existing tests / verification:** Candidate-only backend/app/tests/ai/workflow/test_coding_agent_contracts.py; test_coding_context_and_prompts.py; test_coding_workflow_integration.py; test_git_branch_isolation.py; test_patch_validator.py (not run; not in checkout)
+**Existing tests / verification:** backend/app/tests/ai/workflow/test_coding_agent_contracts.py; test_coding_context_and_prompts.py; test_git_branch_isolation.py; test_patch_validator.py; backend/app/tests/api/test_workflows_api.py (all pass in the isolated backend suite).
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F33 Code Patch | Missing | No active CodingAgent; feature/coding contains incomplete context/task execution integration. | High | Critical | 4-8 h | D5 | Approved eligible task receives verified bounded source context and returns persisted scoped change. |
-| F34 Git Diff | Missing | No active diff generator/viewer; candidate branch accepts untrusted original/patch data. | High | Critical | 2-4 h | D5 | Diff reconstructed from trusted baseline and proposed content; actions/content/headers agree. |
-| F35 Code Explanation | Missing | Candidate CodingAgent summary/file explanations exist only on feature/coding. | Medium | High | 1-2 h | D5 | Viewer explains verified changes and risks for each changed file. |
-| F36 Safe Patch Validation | Missing | Candidate validator exists with scope/protected-path/patch consistency gaps (R7). | High | Critical | 4-6 h | D5 | Hostile paths, nested secrets, unapproved creates and malformed/inconsistent patches fail closed. |
-| F37 Isolated Branch | Missing | BranchManager only on feature/coding; remote warnings/protection not fully enforced or displayed. | High | Critical | 2-4 h | D5-D6 | Actual branch SHA/status/permissions persisted; protected target denied; preview distinguished. |
+| F33 Code Patch | Complete | The configured LLMClient generates one structured proposal for an approved, eligible task using bounded verified source context; successful results persist in the run. | Medium | Critical | — | D5 | Approved eligible task receives verified bounded source context and returns persisted scoped change. |
+| F34 Git Diff | Complete | Unified diffs are reconstructed server-side from trusted originals and validated proposed content, then displayed without claiming a commit. | Medium | Critical | — | D5 | Diff reconstructed from trusted baseline and proposed content; actions/content/headers agree. |
+| F35 Code Explanation | Complete | Persisted summaries, per-file explanations and risk notes appear in the expandable code-change viewer. | Low | High | — | D5 | Viewer explains verified changes and risks for each changed file. |
+| F36 Safe Patch Validation | Complete | Fail-closed validation covers normalized scope, protected paths, create/modify/delete rules, duplicates, trusted originals, derived diffs and supported syntax. | Medium | Critical | — | D5 | Hostile paths, nested secrets, unapproved creates and malformed/inconsistent patches fail closed. |
+| F37 Isolated Branch | Complete | Execution creates or verifies a namespaced remote branch at the pinned SHA after checking current default branch, permissions and protection; truthful status is persisted/displayed. | Medium | Critical | — | D5 | Actual branch SHA/status/permissions persisted; protected target denied; preview distinguished. |
 
 ## 12. Impact Analysis
 
@@ -361,8 +361,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F77 Secret Protection | Partial | Env files ignored/untracked currently; raw credential storage/log risks and tracked venv config remain. | High | Critical | 2-4 h | D2,D9 | No secrets in output/index; safe logging/storage decisions documented and tested. |
-| F78 Protected Branches | Missing | No active coding targets; candidate only guards fixed/default names and needs actual protection checks. | High | Critical | 1-2 shared h | D5 | All unsafe default/protected targets denied before mutation; existing feature branch verified. |
-| F79 AI Patch Safety | Missing | No active patch gate; same candidate defects as Safe Patch Validation. | High | Critical | 4-6 shared h | D5 | Fail-closed task/path/content validation; no arbitrary generated execution. |
+| F78 Protected Branches | Complete | Active branch creation rejects default/development/production targets and protected existing/created branches, and verifies the exact source SHA. | Medium | Critical | — | D5 | All unsafe default/protected targets denied before mutation; existing feature branch verified. |
+| F79 AI Patch Safety | Complete | The active coding endpoint enforces ownership, current approval, atomic eligibility, verified scope and fail-closed structured patch validation; generated code is never executed. | Medium | Critical | — | D5 | Fail-closed task/path/content validation; no arbitrary generated execution. |
 
 ## 29. Testing & Quality
 
