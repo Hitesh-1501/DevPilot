@@ -176,3 +176,9 @@
   .ai-analysis-page { padding: 18px 16px 32px; }
   .ai-analysis-grid { grid-template-columns: 1fr; }
 }
+.ai-review-history { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 20px; }
+.ai-review-history select { min-width: 0; max-width: 100%; padding: 8px; color: inherit; background: var(--bg-secondary, #161b22); border: 1px solid var(--border, #30363d); border-radius: 6px; }
+.ai-review-history p { flex-basis: 100%; overflow-wrap: anywhere; }
+.ai-analysis-page p, .ai-analysis-page strong, .ai-analysis-page code { overflow-wrap: anywhere; }
+.ai-analysis-page button:disabled { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .ai-analysis-spin { animation: none !important; } }
