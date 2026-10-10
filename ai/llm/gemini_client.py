@@ -64,11 +64,11 @@ class GeminiClient(LLMClient):
             )
         except genai_errors.APIError as error:
             raise LLMGenerationError(
-                f"Gemini API error ({self._model}): {error}"
+                "Gemini API error. Check provider availability and retry."
             ) from error
         except Exception as error:
             raise LLMGenerationError(
-                f"Gemini request failed ({self._model}): {error}"
+                "Gemini request failed. Please retry."
             ) from error
 
         parsed = response.parsed
