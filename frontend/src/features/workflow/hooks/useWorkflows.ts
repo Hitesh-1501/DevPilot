@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getLatestEngineeringPlan } from "../../issues/api/engineeringPlanApi";
 import {
   cancelWorkflow,
+  executeWorkflowTask,
   listWorkflows,
   startWorkflow,
   type WorkflowRun,
@@ -23,8 +24,12 @@ export function useIssueWorkflows(repositoryId: string, issueNumber: number) {
   return useQuery({
     queryKey: workflowKeys.issue(repositoryId, issueNumber),
     queryFn: () => listWorkflows(repositoryId, issueNumber),
-    refetchInterval: (query) =>
-      query.state.data?.[0]?.status === "running" ? POLL_MS : false,
+    refetchInterval: (query) => {
+      const latest = query.state.data?.[0];
+      return latest?.status === "running" || latest?.tasks.some((task) => task.status === "in_progress")
+        ? POLL_MS
+        : false;
+    },
   });
 }
 
@@ -69,6 +74,21 @@ export function useCancelWorkflow(repositoryId: string, issueNumber: number) {
       queryClient.setQueryData<WorkflowRun[]>(
         workflowKeys.issue(repositoryId, issueNumber),
         (runs = []) => runs.map((existing) => (existing.id === run.id ? run : existing)),
+      );
+      void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+    },
+  });
+}
+
+export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, taskId }: { runId: string; taskId: string }) =>
+      executeWorkflowTask(runId, taskId),
+    onSuccess: (run) => {
+      queryClient.setQueryData<WorkflowRun[]>(
+        workflowKeys.issue(repositoryId, issueNumber),
+        (runs = []) => runs.map((item) => (item.id === run.id ? run : item)),
       );
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
     },

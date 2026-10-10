@@ -5,6 +5,7 @@ export type WorkflowStatus =
   | "running"
   | "ready_for_execution"
   | "failed"
+  | "completed"
   | "cancelled";
 export type StageStatus = "pending" | "running" | "completed" | "failed";
 
@@ -31,6 +32,34 @@ export interface WorkflowTask {
   status: "pending" | "ready" | "in_progress" | "completed" | "failed";
   order: number;
   agent: string;
+  branch: WorkflowBranch | null;
+  code_change: CodeChange | null;
+}
+
+export interface WorkflowBranch {
+  name: string;
+  status: "created_remote" | "existing_remote";
+  created: boolean;
+  base_branch: string;
+  base_sha: string;
+  head_sha: string;
+}
+
+export interface FileChange {
+  path: string;
+  action: "create" | "modify" | "delete";
+  explanation: string;
+  new_content: string | null;
+  original_content: string | null;
+  patch: string | null;
+}
+
+export interface CodeChange {
+  task_id: string;
+  summary: string;
+  files: FileChange[];
+  risk_notes: string | null;
+  dependencies_added: string[];
 }
 
 export interface WorkflowEvent {
@@ -131,5 +160,14 @@ export const listWorkflows = async (
 
 export const cancelWorkflow = async (runId: string): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>(`/workflows/${runId}/cancel`);
+  return data;
+};
+
+export const executeWorkflowTask = async (runId: string, taskId: string): Promise<WorkflowRun> => {
+  const { data } = await authenticatedClient.post<WorkflowRun>(
+    `/workflows/${runId}/tasks/${encodeURIComponent(taskId)}/execute`,
+    undefined,
+    { timeout: 70_000 },
+  );
   return data;
 };
