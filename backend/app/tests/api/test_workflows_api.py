@@ -13,6 +13,7 @@ from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.repository import Repository
 from app.models.user import User
+from app.models.workflow import WorkflowRun
 from app.tests.plan_fixtures import REVIEW_DETAILS
 from ai.agents.coding_agent.schemas import CodeChangeResult
 from ai.llm.base import LLMClient, LLMGenerationError
@@ -264,6 +265,69 @@ async def test_get_list_and_cancel(client: AsyncClient):
 
     again = await client.post(f"/api/v1/workflows/{run['id']}/cancel", headers=_auth(seed))
     assert again.status_code == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("representation", "persisted_branch", "expected_branch"),
+    [
+        ("missing", None, None),
+        ("null", None, None),
+        (
+            "legacy",
+            "devpilot/issue-4-T1",
+            {
+                "name": "devpilot/issue-4-T1",
+                "status": "legacy_unverified",
+                "created": False,
+                "verified": False,
+            },
+        ),
+        (
+            "structured",
+            {
+                "name": "devpilot/issue-5-run-demo",
+                "status": "created_remote",
+                "created": True,
+                "base_branch": "main",
+                "base_sha": "a" * 40,
+                "head_sha": "a" * 40,
+            },
+            {
+                "name": "devpilot/issue-5-run-demo",
+                "status": "created_remote",
+                "created": True,
+                "base_branch": "main",
+                "base_sha": "a" * 40,
+                "head_sha": "a" * 40,
+            },
+        ),
+    ],
+)
+async def test_workflow_reads_normalize_persisted_branch_formats(
+    client: AsyncClient, representation, persisted_branch, expected_branch
+):
+    seed = await _seed()
+    run = (await _start(client, seed)).json()
+
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        tasks = [dict(task) for task in stored.tasks]
+        if representation == "missing":
+            tasks[0].pop("branch", None)
+        else:
+            tasks[0]["branch"] = persisted_branch
+        stored.tasks = tasks
+        await db.commit()
+
+    detail = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    listed = await client.get("/api/v1/workflows", headers=_auth(seed))
+
+    assert detail.status_code == 200
+    assert listed.status_code == 200
+    assert detail.json()["tasks"][0]["branch"] == expected_branch
+    listed_run = next(item for item in listed.json()["runs"] if item["id"] == run["id"])
+    assert listed_run["tasks"][0]["branch"] == expected_branch
 
 
 @pytest.mark.asyncio

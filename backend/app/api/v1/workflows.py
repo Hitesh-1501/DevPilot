@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +32,29 @@ from app.services.workflow_service import (
 router = APIRouter(prefix="/workflows", tags=["AI Workflows"])
 
 
+def _task_to_response(task: dict[str, Any]) -> WorkflowTaskResponse:
+    """Normalize persisted task formats without upgrading stored workflow data."""
+    task_data = dict(task)
+    branch = task_data.get("branch")
+
+    if isinstance(branch, str):
+        branch_name = branch.strip()
+        task_data["branch"] = (
+            {
+                "name": branch_name,
+                "status": "legacy_unverified",
+                "created": False,
+                "verified": False,
+            }
+            if branch_name
+            else None
+        )
+    elif branch is not None and not isinstance(branch, dict):
+        task_data["branch"] = None
+
+    return WorkflowTaskResponse(**task_data)
+
+
 def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
     stages = []
 
@@ -59,7 +83,7 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         current_stage=run.current_stage,
         current_task_id=run.current_task_id,
         stages=stages,
-        tasks=[WorkflowTaskResponse(**task) for task in run.tasks],
+        tasks=[_task_to_response(task) for task in run.tasks],
         repository_understanding=(run.context or {}).get("repository_understanding"),
         errors=run.errors,
         events=[

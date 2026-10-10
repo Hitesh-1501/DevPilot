@@ -9,6 +9,7 @@ interface CodeChangeViewerProps {
 }
 
 export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, branch }) => {
+  const branchIsVerified = branch && branch.status !== "legacy_unverified";
   const renderDiffLines = (diffText: string | null | undefined) => {
     if (!diffText || !diffText.trim()) {
       return <div className="diff-line diff-line--ctx">(No diff available)</div>;
@@ -38,11 +39,21 @@ export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, bran
       <div className="code-change-banner">
         <div className="code-change-branch">
           <GitBranch size={14} aria-hidden="true" />
-          <span>{branch ? `Remote branch: ${branch.name}` : "Remote branch unavailable"}</span>
+          <span>
+            {branchIsVerified
+              ? `Remote branch: ${branch.name}`
+              : branch
+                ? `Saved branch name: ${branch.name}`
+                : "Remote branch unavailable"}
+          </span>
         </div>
         <div className="code-change-notice">
           <ShieldAlert size={14} aria-hidden="true" />
-          <span>{branch ? `${branch.status.replace("_", " ")} · proposal only · not committed` : "Branch verification unavailable"}</span>
+          <span>
+            {branchIsVerified
+              ? `${branch.status.replace("_", " ")} · proposal only · not committed`
+              : "Historical branch record · remote status unverified"}
+          </span>
         </div>
       </div>
 

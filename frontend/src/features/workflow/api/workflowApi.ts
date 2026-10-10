@@ -38,11 +38,12 @@ export interface WorkflowTask {
 
 export interface WorkflowBranch {
   name: string;
-  status: "created_remote" | "existing_remote";
+  status: "created_remote" | "existing_remote" | "legacy_unverified";
   created: boolean;
-  base_branch: string;
-  base_sha: string;
-  head_sha: string;
+  verified?: boolean;
+  base_branch?: string;
+  base_sha?: string;
+  head_sha?: string;
 }
 
 export interface FileChange {
