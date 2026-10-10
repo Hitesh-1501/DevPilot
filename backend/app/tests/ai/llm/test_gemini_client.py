@@ -121,7 +121,7 @@ async def test_generate_structured_wraps_unexpected_errors():
 
         client = GeminiClient(api_key="fake-key")
 
-        with pytest.raises(LLMGenerationError, match="network exploded"):
+        with pytest.raises(LLMGenerationError, match="Gemini request failed"):
             await client.generate_structured(
                 system_prompt="system",
                 user_prompt="user",

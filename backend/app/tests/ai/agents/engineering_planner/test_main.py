@@ -8,6 +8,7 @@ from ai.agents.engineering_planner.validation import (
 from ai.context.engineering_plan_context import build_engineering_plan_context
 from ai.context.issue_context import RepositoryContext
 from ai.llm.base import LLMClient, LLMGenerationError
+from app.tests.plan_fixtures import REVIEW_DETAILS
 
 
 def _make_context():
@@ -52,6 +53,7 @@ class _FakeLLMClient(LLMClient):
 
 
 _VALID_PLAN_PAYLOAD = {
+    "review_details": REVIEW_DETAILS,
     "summary": "Fix the buffer overflow.",
     "approach": "Stream writes instead of buffering the whole file.",
     "tasks": [
@@ -156,7 +158,7 @@ async def test_agent_wraps_unexpected_errors_as_llm_generation_error():
     fake_client = _FakeLLMClient(error=RuntimeError("provider is down"))
     agent = EngineeringPlannerAgent(llm_client=fake_client)
 
-    with pytest.raises(LLMGenerationError, match="provider is down"):
+    with pytest.raises(LLMGenerationError, match="AI provider unavailable"):
         await agent.generate(_make_context())
 
 
