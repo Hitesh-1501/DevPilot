@@ -39,6 +39,7 @@ class WorkflowStatus(str, Enum):
     RUNNING = "running"
     # Orchestration finished; waiting for the Coding Agent (Week 5).
     READY_FOR_EXECUTION = "ready_for_execution"
+    COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
 
@@ -159,6 +160,8 @@ class DevPilotState(TypedDict, total=False):
     events: Annotated[list[ExecutionEvent], operator.add]
     errors: Annotated[list[str], operator.add]
     results: Annotated[dict[str, Any], _merge_dicts]
+    source_revision: str
+    file_contents: Annotated[dict[str, str], _merge_dicts]
 
 
 class WorkflowTransitionError(Exception):
