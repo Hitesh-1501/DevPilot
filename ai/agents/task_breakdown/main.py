@@ -11,8 +11,6 @@ from ai.tools.tokens import tokenize, tokens_match
 MAX_RELATED_FILES = 5
 PRIORITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
-AGENT_BY_TYPE = {"testing": "testing_agent", "documentation": "documentation_agent"}
-
 OUTCOME_BY_TYPE = {
     "backend": "Backend change implemented and covered by the plan's tests.",
     "frontend": "UI change implemented and rendering correctly.",
@@ -64,7 +62,10 @@ class TaskBreakdownAgent:
                     expected_outcome=OUTCOME_BY_TYPE.get(task_type, OUTCOME_BY_TYPE["other"]),
                     status=TaskStatus.READY if not task.dependencies else TaskStatus.PENDING,
                     order=position,
-                    agent=AGENT_BY_TYPE.get(task_type, "coding_agent"),
+                    # Plan tasks are repository implementation work, including
+                    # adding tests or documentation files. Specialized validation
+                    # agents run after every proposed patch is complete.
+                    agent="coding_agent",
                 )
             )
 
