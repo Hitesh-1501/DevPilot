@@ -7,6 +7,7 @@ from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.engineering_plan import EngineeringPlan
 from app.models.workflow import WorkflowEvent, WorkflowRun
+from app.models.notification import Notification
 
 __all__ = [
     "GitHubAccount",
@@ -19,4 +20,5 @@ __all__ = [
     "EngineeringPlan",
     "WorkflowRun",
     "WorkflowEvent",
+    "Notification",
 ]

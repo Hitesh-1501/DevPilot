@@ -22,6 +22,7 @@ from app.schemas.workflow import (
 )
 from app.services.engineering_plan_service import EngineeringPlanService
 from app.services.issue_analysis_service import IssueAnalysisService
+from app.services.notification_service import NotificationService
 from app.services.workflow_service import (
     WorkflowCancelError,
     WorkflowService,
@@ -154,6 +155,15 @@ async def start_workflow(
             message=str(error), status_code=400, code="WORKFLOW_PLAN_NOT_APPROVED"
         ) from error
 
+    if run.status == "failed":
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{run.id}:failed",
+            kind="workflow_failed",
+            title="AI workflow failed",
+            message=f"Workflow for issue #{issue.number} failed before task execution.",
+            resource_url=f"/issues/{repository.id}/{issue.number}/workflow",
+        )
     await db.commit()
 
     return _to_response(run)
@@ -245,5 +255,26 @@ async def execute_workflow_task(
         raise AppException(
             message=str(error), status_code=error.status_code, code=error.code
         ) from error
+
+    task = next((item for item in updated.tasks if item.get("id") == task_id), None)
+    if task and task.get("status") in {"completed", "failed"}:
+        outcome = task["status"]
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{updated.id}:task:{task_id}:{outcome}",
+            kind=f"coding_task_{outcome}",
+            title=f"Coding task {outcome}",
+            message=f"Task {task_id} for issue #{updated.issue.number} {outcome}.",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow",
+        )
+    if updated.status in {"completed", "failed"}:
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{updated.id}:{updated.status}",
+            kind=f"workflow_{updated.status}",
+            title=f"AI workflow {updated.status}",
+            message=f"Workflow for issue #{updated.issue.number} {updated.status}.",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow",
+        )
     await db.commit()
     return _to_response(updated)
