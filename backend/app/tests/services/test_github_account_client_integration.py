@@ -8,6 +8,7 @@ from app.core.config import settings
 
 
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_github_account_access_token_can_call_github():
     github_account = GitHubAccount(

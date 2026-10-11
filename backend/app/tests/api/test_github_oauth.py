@@ -7,6 +7,39 @@ from app.models.user import User
 
 
 @pytest.mark.asyncio
+async def test_github_login_sets_http_only_browser_binding(
+    client: AsyncClient,
+):
+    with (
+        patch(
+            "app.api.v1.auth.generate_oauth_state",
+            return_value="generated-state",
+        ),
+        patch(
+            "app.api.v1.auth.build_github_authorization_url",
+            return_value="https://github.com/login/oauth/authorize",
+        ),
+        patch("app.api.v1.auth.OAuthStateService") as mock_state,
+    ):
+        mock_state.STATE_TTL_SECONDS = 600
+        mock_state.return_value.store_state = AsyncMock()
+        response = await client.get(
+            "/api/v1/auth/github",
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 302
+    cookie = response.headers["set-cookie"]
+    assert "devpilot_oauth_browser=" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=lax" in cookie
+    mock_state.return_value.store_state.assert_awaited_once()
+    assert mock_state.return_value.store_state.await_args.args[0] == (
+        "generated-state"
+    )
+
+
+@pytest.mark.asyncio
 async def test_github_callback_missing_code(
     client: AsyncClient,
 ):
@@ -17,7 +50,8 @@ async def test_github_callback_missing_code(
         },
     )
 
-    assert response.status_code == 401
+    assert response.status_code == 302
+    assert response.headers["location"].endswith("?error=oauth_state_invalid")
 
 
 @pytest.mark.asyncio
@@ -31,45 +65,58 @@ async def test_github_callback_missing_state(
         },
     )
 
-    assert response.status_code == 401
+    assert response.status_code == 302
+    assert response.headers["location"].endswith("?error=oauth_state_invalid")
 
 
 @pytest.mark.asyncio
 async def test_github_callback_invalid_state(
     client: AsyncClient,
 ):
-    response = await client.get(
-        "/api/v1/auth/github/callback",
-        params={
-            "code": "fake-code",
-            "state": "invalid-state",
-        },
-    )
+    with patch("app.api.v1.auth.OAuthStateService") as mock_state:
+        mock_state.return_value.validate_and_consume_state = AsyncMock(
+            return_value=False
+        )
+        client.cookies.set(
+            "devpilot_oauth_browser",
+            "browser-binding",
+            path="/api/v1/auth",
+        )
+        response = await client.get(
+            "/api/v1/auth/github/callback",
+            params={
+                "code": "fake-code",
+                "state": "invalid-state",
+            },
+        )
 
-    assert response.status_code == 401
-
-    data = response.json()
-
-    assert data["error"]["code"] == "AUTHENTICATION_ERROR"
+    assert response.status_code == 302
+    assert response.headers["location"].endswith("?error=oauth_state_invalid")
 
 
 @pytest.mark.asyncio
 async def test_github_authorization_denied(
     client: AsyncClient,
 ):
-    response = await client.get(
-        "/api/v1/auth/github/callback",
-        params={
-            "error": "access_denied",
-            "state": "test-state",
-        },
-    )
+    with patch("app.api.v1.auth.OAuthStateService") as mock_state:
+        mock_state.return_value.validate_and_consume_state = AsyncMock(
+            return_value=True
+        )
+        client.cookies.set(
+            "devpilot_oauth_browser",
+            "browser-binding",
+            path="/api/v1/auth",
+        )
+        response = await client.get(
+            "/api/v1/auth/github/callback",
+            params={
+                "error": "access_denied",
+                "state": "test-state",
+            },
+        )
 
-    assert response.status_code == 401
-
-    data = response.json()
-
-    assert data["error"]["code"] == "AUTHENTICATION_ERROR"
+    assert response.status_code == 302
+    assert response.headers["location"].endswith("?error=oauth_denied")
 
 
 
@@ -137,6 +184,11 @@ async def test_github_callback_success(
             AsyncMock(return_value="test-handoff-code")
         )
 
+        client.cookies.set(
+            "devpilot_oauth_browser",
+            "browser-binding",
+            path="/api/v1/auth",
+        )
         response = await client.get(
             "/api/v1/auth/github/callback",
             params={

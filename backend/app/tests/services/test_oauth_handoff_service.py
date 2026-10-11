@@ -30,10 +30,15 @@ async def test_create_handoff(
     assert code
     assert isinstance(code, str)
 
-    redis.hset.assert_awaited_once()
-    redis.expire.assert_awaited_once_with(
+    redis.eval.assert_awaited_once_with(
+        service._CREATE_SCRIPT,
+        1,
         f"oauth:handoff:{code}",
-        60,
+        "access-token",
+        "refresh-token",
+        "bearer",
+        "1800",
+        "60",
     )
 
 
@@ -44,12 +49,16 @@ async def test_consume_handoff(
 ):
     code = "test-handoff-code"
 
-    redis.hgetall.return_value = {
-        "access_token": "access-token",
-        "refresh_token": "refresh-token",
-        "token_type": "bearer",
-        "expires_in": "1800",
-    }
+    redis.eval.return_value = [
+        "access_token",
+        "access-token",
+        "refresh_token",
+        "refresh-token",
+        "token_type",
+        "bearer",
+        "expires_in",
+        "1800",
+    ]
 
     result = await service.consume_handoff(code)
 
@@ -60,11 +69,9 @@ async def test_consume_handoff(
         "expires_in": "1800",
     }
 
-    redis.hgetall.assert_awaited_once_with(
-        f"oauth:handoff:{code}",
-    )
-
-    redis.delete.assert_awaited_once_with(
+    redis.eval.assert_awaited_once_with(
+        service._CONSUME_SCRIPT,
+        1,
         f"oauth:handoff:{code}",
     )
 
@@ -76,14 +83,14 @@ async def test_consume_handoff_invalid_code(
 ):
     code = "invalid-code"
 
-    redis.hgetall.return_value = {}
+    redis.eval.return_value = []
 
     result = await service.consume_handoff(code)
 
     assert result is None
 
-    redis.hgetall.assert_awaited_once_with(
+    redis.eval.assert_awaited_once_with(
+        service._CONSUME_SCRIPT,
+        1,
         f"oauth:handoff:{code}",
     )
-
-    redis.delete.assert_not_awaited()

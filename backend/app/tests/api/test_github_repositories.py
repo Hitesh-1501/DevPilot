@@ -189,6 +189,74 @@ async def test_list_repositories_search_and_pagination(
 
 
 @pytest.mark.asyncio
+async def test_get_repository_returns_owned_repository(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        try:
+            _, github_account, token = await _create_connected_account(db)
+            repository = Repository(
+                github_account_id=github_account.id,
+                github_id=uuid4().int % 2_000_000_000,
+                name="detail-repository",
+                full_name="test-user/detail-repository",
+                owner="test-user",
+                visibility="private",
+                default_branch="main",
+                html_url="https://github.com/test-user/detail-repository",
+                language="Python",
+            )
+            db.add(repository)
+            await db.commit()
+
+            response = await client.get(
+                f"/api/v1/github/repositories/{repository.id}",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+            assert response.status_code == 200
+            assert response.json()["full_name"] == (
+                "test-user/detail-repository"
+            )
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_get_repository_rejects_foreign_owner(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        try:
+            _, owner_account, _ = await _create_connected_account(db)
+            _, _, other_token = await _create_connected_account(db)
+            repository = Repository(
+                github_account_id=owner_account.id,
+                github_id=uuid4().int % 2_000_000_000,
+                name="private-repository",
+                full_name="owner/private-repository",
+                owner="owner",
+                visibility="private",
+                default_branch="main",
+                html_url="https://github.com/owner/private-repository",
+            )
+            db.add(repository)
+            await db.commit()
+
+            response = await client.get(
+                f"/api/v1/github/repositories/{repository.id}",
+                headers={"Authorization": f"Bearer {other_token}"},
+            )
+
+            assert response.status_code == 403
+            assert response.json()["error"]["code"] == (
+                "REPOSITORY_ACCESS_DENIED"
+            )
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
 async def test_sync_repositories_upserts_from_github(
     client: AsyncClient,
 ):

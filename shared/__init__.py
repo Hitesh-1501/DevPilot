@@ -1,1 +1,1 @@
-""""""Python package.""""""
+"""Shared DevPilot package."""

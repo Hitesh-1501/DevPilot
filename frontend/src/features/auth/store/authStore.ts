@@ -16,6 +16,7 @@ interface AuthState {
    * login screen.
    */
   signedOut: boolean;
+  sessionVersion: number;
 
   setTokens: (tokens: AuthTokenResponse) => void;
   /** Clear credentials because the session is no longer valid. */
@@ -35,6 +36,7 @@ export const useAuthStore = create<AuthState>()(
       expiresIn: null,
       isAuthenticated: false,
       signedOut: false,
+      sessionVersion: 0,
 
       setTokens: (tokens) =>
         set({
@@ -47,23 +49,26 @@ export const useAuthStore = create<AuthState>()(
         }),
 
       clearAuth: () =>
-        set({
+        set((state) => ({
           accessToken: null,
           refreshToken: null,
           tokenType: null,
           expiresIn: null,
           isAuthenticated: false,
-        }),
+          signedOut: false,
+          sessionVersion: state.sessionVersion + 1,
+        })),
 
       signOut: () =>
-        set({
+        set((state) => ({
           accessToken: null,
           refreshToken: null,
           tokenType: null,
           expiresIn: null,
           isAuthenticated: false,
           signedOut: true,
-        }),
+          sessionVersion: state.sessionVersion + 1,
+        })),
 
       acknowledgeSignOut: () => set({ signedOut: false }),
     }),

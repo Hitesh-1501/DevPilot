@@ -6,6 +6,7 @@ from app.services.github_account_client_service import (
 )
 from app.repositories.github_account_repository import GitHubAccountRepository
 from github.repositories.fetcher import RepositoryFetcher
+from github.utils.exceptions import GitHubNotFoundError
 from app.schemas.github_configuration import (
     ConfigurationValidationRequest,
     ConfigurationValidationResponse,
@@ -89,19 +90,13 @@ class ProjectConfigurationValidationService:
         try:
             fetcher = RepositoryFetcher(github_client)
 
-            branches_result = await fetcher.list_branches(
-                repository.owner,
-                repository.name,
-                page=1,
-                per_page=100,
-            )
-
-            branch_names = {
-                branch["name"]
-                for branch in branches_result.branches
-            }
-
-            if request.configured_branch not in branch_names:
+            try:
+                await fetcher.get_branch(
+                    repository.owner,
+                    repository.name,
+                    request.configured_branch,
+                )
+            except GitHubNotFoundError:
                 errors.append(
                     "Configured branch does not exist."
                 )
@@ -141,7 +136,10 @@ class ProjectConfigurationValidationService:
                     "Read branches permission is required."
                 )
 
-            if not permissions["create_draft_pull_requests"]:
+            if (
+                request.draft_pull_requests_enabled
+                and not permissions["create_draft_pull_requests"]
+            ):
                 errors.append(
                     "Create draft pull requests permission is required."
                 )

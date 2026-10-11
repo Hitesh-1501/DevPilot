@@ -24,6 +24,7 @@ class GitHubRepositoryPermissionsResponse(BaseModel):
 class ConfigurationValidationRequest(BaseModel):
     repository_id: uuid.UUID
     configured_branch: str = Field(min_length=1)
+    draft_pull_requests_enabled: bool = False
 
 class ConfigurationValidationResponse(BaseModel):
     valid: bool

@@ -1,76 +1,81 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Bot,
-  CheckCircle2,
-  ClipboardList,
-  FileSearch,
-  FolderOpen,
-  Link2,
-  Search,
-} from "lucide-react";
-import { StatCard } from "../components/StatCard";
-import { QuickAction } from "../components/QuickAction";
-import { DashboardTables } from "../components/DashboardTable";
-import { RepositoryCard } from "../components/RepositoryCard";
-import { EmptyStateCard } from "../components/EmptyStateCard";
+import { CheckCircle2, ClipboardList, FileSearch, FolderOpen, GitBranch, Search } from "lucide-react";
+
+import { getApiErrorMessage } from "../../../api/errorMessage";
+import { listAccountIssues } from "../../issues/api/issuesApi";
+import { getAllStoredRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
+import { listWorkflows } from "../../workflow/api/workflowApi";
 import { useProfileStore } from "../../auth/store/profileStore";
+import { EmptyStateCard } from "../components/EmptyStateCard";
+import { QuickAction } from "../components/QuickAction";
+import { RepositoryCard } from "../components/RepositoryCard";
+import { StatCard } from "../components/StatCard";
 import "../styles/dashboard.css";
+
+interface DashboardData {
+  repositories: GitHubRepository[];
+  openIssues: number | null;
+  workflows: number | null;
+  completedWorkflows: number | null;
+}
 
 export default function DashboardPage() {
   const navigate = useNavigate();
   const username = useProfileStore((state) => state.profile?.username);
+  const [data, setData] = useState<DashboardData>({ repositories: [], openIssues: null, workflows: null, completedWorkflows: null });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const goToIssues = () => navigate("/issues");
-  const goToRepositories = () => navigate("/repositories");
-  const goToConnectRepository = () => navigate("/onboarding/repository-access");
-  const goToReports = () => navigate("/reports");
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true); setError(null);
+      try {
+        const repositories = await getAllStoredRepositories();
+        const [workflowResult, issueResult] = await Promise.all([
+          listWorkflows().then((runs) => ({ runs })).catch((reason) => ({ reason })),
+          listAccountIssues({ state: "open", page: 1, per_page: 1 }).then((response) => ({ response })).catch((reason) => ({ reason })),
+        ]);
+        if (!active) return;
+        const workflows = "runs" in workflowResult ? workflowResult.runs : null;
+        const openIssues = "response" in issueResult ? issueResult.response.pagination.total_count : null;
+        setData({
+          repositories,
+          openIssues,
+          workflows: workflows?.length ?? null,
+          completedWorkflows: workflows?.filter((run) => Boolean(run.completed_at)).length ?? null,
+        });
+        if (openIssues === null || workflows === null) setError("Some dashboard totals are unavailable because one or more services could not be reached.");
+      } catch (loadError) {
+        if (active) setError(getApiErrorMessage(loadError, "Dashboard data is unavailable."));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, []);
 
-  return (
-    <div className="dashboard-page">
-      <section className="dashboard-welcome">
-        <h1>Welcome back{username ? `, ${username}` : ""} <span>👋</span></h1>
-        <p>Manage your repositories and use AI to analyze issues and improve your development workflow.</p>
-      </section>
+  const value = (count: number | null) => loading ? "…" : count === null ? "—" : String(count);
 
-      <section className="dashboard-stat-grid" aria-label="Overview statistics">
-        <StatCard title="Connected Repositories" value="8" caption="3 added this week" icon={FolderOpen} tone="purple" />
-        <StatCard title="Open Issues" value="14" caption="5 need your attention" icon={FileSearch} tone="blue" />
-        <StatCard title="AI Analyses" value="23" caption="12 completed this week" icon={Bot} tone="green" />
-        <StatCard title="Completed Workflows" value="18" caption="This week" icon={CheckCircle2} tone="amber" />
-      </section>
-
-      <section className="dashboard-section">
-        <div className="dashboard-section__title"><h2>Quick Actions</h2></div>
-        <div className="dashboard-quick-grid">
-          <QuickAction title="Connect Repository" description="Add a GitHub repository to DevPilot" icon={Link2} tone="purple" onClick={goToConnectRepository} />
-          <QuickAction title="Analyze Issue" description="Analyze issues using AI agents" icon={Search} tone="blue" onClick={goToIssues} />
-          <QuickAction title="View Reports" description="View AI analysis and workflow reports" icon={ClipboardList} tone="green" onClick={goToReports} />
-        </div>
-      </section>
-
-      <DashboardTables onViewAll={goToIssues} />
-
-      <section className="dashboard-section">
-        <div className="dashboard-section__title dashboard-section__title--with-action">
-          <h2>Connected Repositories</h2><button type="button" onClick={goToRepositories}>View all →</button>
-        </div>
-        <div className="dashboard-repository-grid">
-          <RepositoryCard name="DevPilot" description="AI Engineering Execution Platform" issues={14} analyzed="2 hours ago" visibility="Private" onView={goToRepositories} />
-          <RepositoryCard name="Android-App" description="Android application" issues={7} analyzed="1 day ago" visibility="Public" onView={goToRepositories} />
-          <RepositoryCard name="Portfolio" description="Personal developer portfolio" issues={5} analyzed="2 days ago" visibility="Public" onView={goToRepositories} />
-        </div>
-      </section>
-
-      <section className="dashboard-empty-grid">
-        <EmptyStateCard title="No repositories connected" description="Connect a GitHub repository to get started." button="Connect Repository" icon={FolderOpen} tone="purple" onButtonClick={goToConnectRepository} />
-        <EmptyStateCard title="No issues found" description="Issues from your repositories will appear here." button="Analyze Issue" icon={FileSearch} tone="blue" onButtonClick={goToIssues} />
-        <EmptyStateCard title="No AI workflows yet" description="Start analyzing issues to see AI workflows here." button="Analyze Issue" icon={Bot} tone="green" onButtonClick={goToIssues} />
-      </section>
-
-      <footer className="dashboard-footer">
-        <span>DevPilot — AI Engineering Execution Platform</span>
-        <span>© 2025 DevPilot. All rights reserved.</span>
-      </footer>
-    </div>
-  );
+  return <div className="dashboard-page">
+    <section className="dashboard-welcome"><h1>Welcome back{username ? `, ${username}` : ""} <span>👋</span></h1><p>Manage repositories, inspect issues, and continue verified AI workflows.</p></section>
+    {error && <div className="repositories-error" role="status">{error}</div>}
+    <section className="dashboard-stat-grid" aria-label="Overview statistics">
+      <StatCard title="Connected Repositories" value={loading ? "…" : String(data.repositories.length)} caption="Persisted DevPilot records" icon={FolderOpen} tone="purple" />
+      <StatCard title="Open Issues" value={value(data.openIssues)} caption={data.openIssues === null && !loading ? "Unavailable" : "Synchronized records"} icon={FileSearch} tone="blue" />
+      <StatCard title="Workflow Runs" value={value(data.workflows)} caption={data.workflows === null && !loading ? "Unavailable" : "Persisted runs"} icon={GitBranch} tone="green" />
+      <StatCard title="Completed Workflows" value={value(data.completedWorkflows)} caption={data.completedWorkflows === null && !loading ? "Unavailable" : "Runs with completion time"} icon={CheckCircle2} tone="amber" />
+    </section>
+    <section className="dashboard-section"><div className="dashboard-section__title"><h2>Quick Actions</h2></div><div className="dashboard-quick-grid">
+      <QuickAction title="Browse Repositories" description="View or synchronize authorized repositories" icon={FolderOpen} tone="purple" onClick={() => navigate("/repositories")} />
+      <QuickAction title="Analyze Issue" description="Open a synchronized issue for AI analysis" icon={Search} tone="blue" onClick={() => navigate("/issues")} />
+      <QuickAction title="View Reports" description="View available workflow reports" icon={ClipboardList} tone="green" onClick={() => navigate("/reports")} />
+    </div></section>
+    <section className="dashboard-section"><div className="dashboard-section__title dashboard-section__title--with-action"><h2>Connected Repositories</h2><button type="button" onClick={() => navigate("/repositories")}>View all →</button></div>
+      {loading ? <p className="repository-muted">Loading repository records…</p> : data.repositories.length === 0 ? <div className="dashboard-empty-grid"><EmptyStateCard title="No repositories available" description="Sync repositories already authorized in GitHub." button="Open Repositories" icon={FolderOpen} tone="purple" onButtonClick={() => navigate("/repositories")} /></div> : <div className="dashboard-repository-grid">{data.repositories.slice(0, 3).map((repository) => <RepositoryCard key={repository.id} name={repository.full_name ?? repository.name} description={repository.description?.trim() || "No description provided."} branch={repository.default_branch} language={repository.language} visibility={repository.visibility} onView={() => navigate(`/repositories/${repository.id}`)} />)}</div>}
+    </section>
+    <footer className="dashboard-footer"><span>DevPilot — AI Engineering Execution Platform</span></footer>
+  </div>;
 }

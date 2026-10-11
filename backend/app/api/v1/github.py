@@ -264,6 +264,44 @@ async def list_repository_branches(
         await github_client.close()
 
 
+@router.get(
+    "/repositories/{repository_id}",
+    response_model=RepositoryResponse,
+    summary="Get an owned DevPilot repository",
+)
+async def get_github_repository(
+    repository_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> RepositoryResponse:
+    """Return one locally synced repository owned by the caller."""
+
+    repository = await RepositoryRepository(db).get_by_id(repository_id)
+
+    if repository is None:
+        raise AppException(
+            message="Repository not found.",
+            status_code=404,
+            code="REPOSITORY_NOT_FOUND",
+        )
+
+    github_account = await GitHubAccountRepository(db).get_by_user_id(
+        current_user.id
+    )
+
+    if (
+        github_account is None
+        or repository.github_account_id != github_account.id
+    ):
+        raise AppException(
+            message="You do not have access to this repository.",
+            status_code=403,
+            code="REPOSITORY_ACCESS_DENIED",
+        )
+
+    return RepositoryResponse.model_validate(repository)
+
+
 
 @router.get(
     "/repositories/{repository_id}/permissions",
@@ -446,6 +484,25 @@ async def save_repository_configuration(
             message="Repository ID in request body does not match path.",
             status_code=400,
             code="REPOSITORY_ID_MISMATCH",
+        )
+
+    validation_service = ProjectConfigurationValidationService(db)
+    validation = await validation_service.validate(
+        request=ConfigurationValidationRequest(
+            repository_id=request.repository_id,
+            configured_branch=request.configured_branch,
+            draft_pull_requests_enabled=(
+                request.draft_pull_requests_enabled
+            ),
+        ),
+        user_id=current_user.id,
+    )
+
+    if not validation.valid:
+        raise AppException(
+            message=" ".join(validation.errors),
+            status_code=422,
+            code="CONFIGURATION_VALIDATION_FAILED",
         )
 
     repository_repository = RepositoryRepository(db)

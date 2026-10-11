@@ -59,12 +59,29 @@ export const listIssues = async (
   params: {
     state?: IssueState;
     search?: string;
+    priority?: "critical" | "high" | "medium" | "low";
     page?: number;
     per_page?: number;
   } = {},
 ): Promise<IssueListResponse> => {
   const { data } = await authenticatedClient.get<IssueListResponse>(
     `/github/repositories/${repositoryId}/issues`,
+    { params },
+  );
+  return data;
+};
+
+export const listAccountIssues = async (
+  params: {
+    state?: IssueState;
+    search?: string;
+    priority?: "critical" | "high" | "medium" | "low";
+    page?: number;
+    per_page?: number;
+  } = {},
+): Promise<IssueListResponse> => {
+  const { data } = await authenticatedClient.get<IssueListResponse>(
+    "/github/issues",
     { params },
   );
   return data;
@@ -92,9 +109,26 @@ export const syncIssues = async (
 export const listIssueComments = async (
   repositoryId: string,
   issueNumber: number,
+  page = 1,
+  perPage = 100,
 ): Promise<IssueCommentListResponse> => {
   const { data } = await authenticatedClient.get<IssueCommentListResponse>(
     `/github/repositories/${repositoryId}/issues/${issueNumber}/comments`,
+    { params: { page, per_page: perPage } },
   );
   return data;
+};
+
+export const getAllIssueComments = async (
+  repositoryId: string,
+  issueNumber: number,
+): Promise<IssueComment[]> => {
+  const comments: IssueComment[] = [];
+  let page = 1;
+  while (true) {
+    const response = await listIssueComments(repositoryId, issueNumber, page, 100);
+    comments.push(...response.comments);
+    if (!response.pagination.has_next) return comments;
+    page += 1;
+  }
 };
