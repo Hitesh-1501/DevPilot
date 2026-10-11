@@ -5,6 +5,7 @@ import {
   executeWorkflowTask,
   getWorkflow,
   listWorkflows,
+  runPostChangeAgents,
   startWorkflow,
   type WorkflowRun,
 } from "../api/workflowApi";
@@ -100,6 +101,21 @@ export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number
         workflowKeys.issue(repositoryId, issueNumber),
         (runs = []) => runs.map((item) => (item.id === run.id ? run : item)),
       );
+      void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+    },
+  });
+}
+
+export function usePostChangeAgents(repositoryId: string, issueNumber: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => runPostChangeAgents(runId),
+    onSuccess: (run) => {
+      queryClient.setQueryData<WorkflowRun[]>(
+        workflowKeys.issue(repositoryId, issueNumber),
+        (runs = []) => runs.map((item) => (item.id === run.id ? run : item)),
+      );
+      queryClient.setQueryData(workflowKeys.detail(run.id), run);
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
     },
   });

@@ -1,17 +1,19 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, XCircle } from "lucide-react";
+import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
 
 import { Badge } from "../../issues/components/Badge";
 import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
 import { RepositoryUnderstandingCard } from "../components/RepositoryUnderstandingCard";
 import { WorkflowTasks } from "../components/WorkflowTasks";
 import { WorkflowTimeline } from "../components/WorkflowTimeline";
+import { PostChangePanel } from "../components/PostChangePanel";
 import {
   useCancelWorkflow,
   useExecuteWorkflowTask,
   useIssueWorkflows,
   useLatestPlan,
+  usePostChangeAgents,
   useStartWorkflow,
   useWorkflowById,
 } from "../hooks/useWorkflows";
@@ -36,6 +38,7 @@ export default function WorkflowPage() {
   const start = useStartWorkflow(repositoryId, issueNo);
   const cancel = useCancelWorkflow(repositoryId, issueNo);
   const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
+  const postChange = usePostChangeAgents(repositoryId, issueNo);
   const [executingTaskId, setExecutingTaskId] = useState<string | null>(null);
 
   if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) {
@@ -52,6 +55,18 @@ export default function WorkflowPage() {
   }
 
   const run = selectedRunId ? selectedRunQuery.data ?? null : runsQuery.data[0] ?? null;
+  if (
+    selectedRunId &&
+    run &&
+    (run.repository_id !== repositoryId || run.issue_number !== issueNo)
+  ) {
+    return (
+      <ErrorState
+        message="This workflow run does not belong to the repository and issue in the current route."
+        onRetry={() => setSearchParams({})}
+      />
+    );
+  }
   const plan = planQuery.data ?? null;
   const planApproved = plan?.status === "completed" && plan.approval_status === "approved";
   const canCancel = run?.status === "running" || run?.status === "ready_for_execution";
@@ -64,6 +79,8 @@ export default function WorkflowPage() {
       ? "Couldn't cancel this workflow."
       : executeTask.isError
         ? "Task execution failed. Please check the execution history below."
+      : postChange.isError
+        ? "Post-change validation failed. The persisted workflow is unchanged; retry when the provider is available."
         : null;
 
   const handleStart = () => start.mutate(plan?.id);
@@ -130,6 +147,17 @@ export default function WorkflowPage() {
             >
               <XCircle size={15} aria-hidden="true" />
               Cancel
+            </button>
+          )}
+          {run?.status === "completed" && run.post_change?.status !== "completed" && (
+            <button
+              type="button"
+              className="issue-detail-action"
+              onClick={() => postChange.mutate(run.id)}
+              disabled={postChange.isPending}
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              {postChange.isPending ? "Running validation…" : run.post_change?.status === "failed" ? "Retry validation agents" : "Run validation agents"}
             </button>
           )}
         </div>
@@ -200,6 +228,8 @@ export default function WorkflowPage() {
                 executingTaskId={executingTaskId}
               />
             </section>
+
+            {run.post_change && <PostChangePanel result={run.post_change} />}
 
 
             <section className="workflow-card">

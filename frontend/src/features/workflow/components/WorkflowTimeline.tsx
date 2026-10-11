@@ -1,4 +1,4 @@
-import { Check, Circle, Loader2, XCircle } from "lucide-react";
+import { Check, Circle, Loader2, Minus, XCircle } from "lucide-react";
 import type { WorkflowStage } from "../api/workflowApi";
 
 const formatTime = (value: string | null) =>
@@ -8,6 +8,7 @@ function StageIcon({ status }: { status: WorkflowStage["status"] }) {
   if (status === "completed") return <Check size={14} aria-hidden="true" />;
   if (status === "running") return <Loader2 size={14} className="workflow-spin" aria-hidden="true" />;
   if (status === "failed") return <XCircle size={14} aria-hidden="true" />;
+  if (status === "skipped") return <Minus size={14} aria-hidden="true" />;
   return <Circle size={10} aria-hidden="true" />;
 }
 
