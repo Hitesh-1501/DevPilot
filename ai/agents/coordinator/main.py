@@ -64,14 +64,8 @@ class CoordinatorAgent:
             raise WorkflowTransitionError("No task is ready to execute.")
 
         task = ready[0]
-        stage = (
-            WorkflowStage.TESTING
-            if task.agent == "testing_agent"
-            else WorkflowStage.CODING
-        )
-
         return {
             "task_id": task.id,
             "agent": task.agent,
-            "context": self.context.for_stage(stage, state, task.id),
+            "context": self.context.for_stage(WorkflowStage.CODING, state, task.id),
         }
