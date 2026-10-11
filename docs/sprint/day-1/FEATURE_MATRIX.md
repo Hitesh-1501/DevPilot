@@ -216,10 +216,10 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F53 Engineering Timeline | Partial | WorkflowEvent timeline exists; all events currently persist after graph returns. | Medium | High | 2-3 h | D6-D7 | Durable chronological stages/progress/failures survive reload and interruption. |
-| F54 Engineering Statistics | Missing | Dashboard is hard-coded; reports placeholder; no real aggregate contract. | Medium | Medium | 2-3 h | D7 | Counts/durations calculated from stored runs with scope/time-window definitions. |
+| F54 Engineering Statistics | Partial | Day 6 adds owner-scoped persisted repository/issue/workflow/task/code-change counts and status/date/repository report filters. Duration and provider telemetry are not recorded, so they remain unavailable. | Medium | Medium | 2-3 h | D7 | Counts/durations calculated from stored runs with scope/time-window definitions. |
 | F55 AI Performance | Missing | No measured provider timing/token/cost telemetry; model_used alone is insufficient. | Medium | Medium | 2-4 h | D7+ conditional | Only recorded AI timings/usage displayed; estimates labeled; no data means unavailable. |
 | F56 Success Rate | Missing | No real success-rate calculation; ready_for_execution must not count as delivered change. | Medium | Medium | 1-2 h | D7 | Explicit success definition/denominator from stored results, including zero-run behavior. |
-| F57 Workflow History | Partial | Run list/detail and UI exist; last-50 limit and latest-run screen constrain history. | Medium | High | 2-3 h | D6-D7 | Select older runs by ID, correct repo filtering/pagination, persisted events/tasks readable. |
+| F57 Workflow History | Complete | Day 6 adds owner-scoped paginated report history with repository/status/date filters and exact run-ID navigation; persisted task outcomes and code-change counts are shown. | Medium | High | 2-3 h | D6-D7 | Select older runs by ID, correct repo filtering/pagination, persisted events/tasks readable. |
 
 ## 18. Knowledge Base
 
@@ -247,7 +247,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F63 Engineering Dashboard | Broken | Dashboard renders hard-coded counts/repositories and contradictory empty states. | Medium | High | 2-4 h | D3,D7 | Real repository/issue/workflow data; one consistent loading/empty/error/success state. |
+| F63 Engineering Dashboard | Complete | Day 6 dashboard API and UI use owner-scoped persisted counts plus recent repository, issue, and workflow records with loading, error/retry, and empty states. | Medium | High | 2-4 h | D3,D7 | Real repository/issue/workflow data; one consistent loading/empty/error/success state. |
 
 ## 20. Notifications
 
@@ -259,7 +259,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F64 Workflow Notifications | Missing | Notifications route is a heading; no persisted read/unread notification contract. | Low | Medium | 2-4 h | D8 conditional | Meaningful events only, accurate read/unread persistence and clear empty state. |
+| F64 Workflow Notifications | Complete | Day 6 persists deduplicated plan-decision, workflow, and coding-task outcome notifications per user; list, unread count, mark-read/all-read, navigation, and empty state are implemented and tested. | Low | Medium | 2-4 h | D8 conditional | Meaningful events only, accurate read/unread persistence and clear empty state. |
 
 ## 21. Settings
 
@@ -271,7 +271,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F65 Application Settings | Partial | Onboarding configuration/theme persist; /settings page is a placeholder and flags are not fully honored. | Medium | Medium | 2-4 h | D3,D8 | Supported settings validated/saved and enforced; unsupported toggles not advertised. |
+| F65 Application Settings | Partial | Day 6 replaces the placeholder with authenticated account/GitHub status, persisted repository configuration summaries, validated configuration links, and logout. No unsupported global preference toggles are advertised; some stored project flags still need full runtime enforcement. | Medium | Medium | 2-4 h | D3,D8 | Supported settings validated/saved and enforced; unsupported toggles not advertised. |
 
 ## 22. User Profile
 
@@ -283,7 +283,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F66 User / Developer Profile | Partial | GET /auth/me and header/profile store exist; no profile editor/save endpoint. | Low | Medium | 1-3 h | D8 conditional | Real user details with loading/error; only approved editable fields persist. |
+| F66 User / Developer Profile | Complete | Day 6 adds a refresh-safe profile route using `/auth/me`, real avatar/username/email/account timestamps, loading/error retry, and read-only labeling for GitHub-managed identity. No unsupported editor is shown. | Low | Medium | 1-3 h | D8 conditional | Real user details with loading/error; only approved editable fields persist. |
 
 ## 23. UI / UX
 
