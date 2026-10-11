@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.security import create_access_token
 from app.database.session import AsyncSessionLocal
@@ -16,6 +17,7 @@ from app.models.user import User
 from app.models.workflow import WorkflowRun
 from app.tests.plan_fixtures import REVIEW_DETAILS
 from ai.agents.coding_agent.schemas import CodeChangeResult
+from ai.agents.post_change_schemas import DocumentationAgentOutput, ReviewAgentOutput
 from ai.llm.base import LLMClient, LLMGenerationError
 from github.repositories.contents import FetchedFile
 from app.tests.ai.workflow.helpers import (
@@ -166,6 +168,27 @@ class CodingLLM(LLMClient):
                        "patch": None, "original_content": None}],
             "risk_notes": "Review the login flow.", "dependencies_added": [],
         })
+
+
+class PostChangeLLM(LLMClient):
+    @property
+    def model_name(self):
+        return "deterministic-post-change"
+
+    async def generate_structured(self, *, system_prompt, user_prompt, response_model):
+        if response_model is ReviewAgentOutput:
+            return response_model.model_validate({
+                "summary": "Validated patch reviewed.", "findings": [],
+                "maintainability_score": 7,
+                "maintainability_rationale": "The proposal is focused and bounded.",
+            })
+        if response_model is DocumentationAgentOutput:
+            return response_model.model_validate({
+                "pr_title": "Guard authentication handling",
+                "pr_description": "## Summary\nGuard auth.\n\n## Implementation\nFocused change.\n\n## Testing\nNot run.\n\n## Risks\nReview required.",
+                "changelog": "Guard authentication handling.",
+            })
+        raise NotImplementedError(response_model)
 
 
 async def _start_verified(client, seed, *, tasks_files=FILES):
@@ -504,3 +527,119 @@ async def test_concurrent_execution_accepts_exactly_one_result(client: AsyncClie
         release.set()
         responses = await asyncio.wait_for(asyncio.gather(first, second), timeout=10)
     assert sorted(response.status_code for response in responses) == [200, 409]
+
+
+@pytest.mark.asyncio
+async def test_post_change_agents_require_completed_owned_run_and_persist_results(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+
+    early = await client.post(
+        f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+    )
+    assert early.status_code == 400
+
+    patches = _execution_patches(CodingLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        completed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert completed.status_code == 200
+
+    stranger = await _seed()
+    forbidden = await client.post(
+        f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(stranger)
+    )
+    assert forbidden.status_code == 403
+
+    with patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()):
+        response = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert response.status_code == 200
+    result = response.json()["post_change"]
+    assert result["status"] == "completed"
+    assert result["testing"]["status"] == "not_run"
+    assert result["testing"]["coverage_percent"] is None
+    assert result["review"]["model_used"] == "deterministic-post-change"
+    assert result["documentation"]["publication_status"] == "preview_only"
+
+    fetched = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert fetched.status_code == 200
+    assert fetched.json()["post_change"] == result
+
+    # Successful results are idempotent and do not need the provider again.
+    again = await client.post(
+        f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+    )
+    assert again.status_code == 200
+    assert again.json()["post_change"] == result
+
+
+@pytest.mark.asyncio
+async def test_post_change_provider_failure_persists_and_can_retry(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        completed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert completed.status_code == 200
+
+    with patch(
+        "app.services.workflow_service.get_llm_client",
+        side_effect=RuntimeError("provider credential detail"),
+    ):
+        failed = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert failed.status_code == 200
+    failed_body = failed.json()
+    assert failed_body["post_change"]["status"] == "failed"
+    assert failed_body["post_change"]["review"] is None
+    assert failed_body["post_change"]["testing"]["status"] == "not_run"
+    assert "provider credential detail" not in failed.text
+
+    with patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()):
+        retried = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert retried.status_code == 200
+    assert retried.json()["post_change"]["status"] == "completed"
+    assert all(not item.startswith("post_change:") for item in retried.json()["errors"])
+
+
+@pytest.mark.asyncio
+async def test_legacy_testing_task_can_finish_as_repository_implementation_work(client: AsyncClient):
+    seed = await _seed()
+    run = await _start_verified(client, seed)
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        tasks = [dict(item) for item in stored.tasks]
+        tasks[1]["agent"] = "testing_agent"
+        tasks[1]["related_files"] = [AUTH_FORM]
+        tasks[1]["related_files_verified"] = True
+        stored.tasks = tasks
+        flag_modified(stored, "tasks")
+        await db.commit()
+
+    first_patches = _execution_patches(CodingLLM())
+    with first_patches[0], first_patches[1], first_patches[2], first_patches[3]:
+        first = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert first.status_code == 200
+
+    second_patches = _execution_patches(CodingLLM(
+        task_id="T2",
+        new_content=FILES[AUTH_FORM] + "\n// validated proposal\n// test coverage proposal\n",
+    ))
+    with second_patches[0], second_patches[1], second_patches[2], second_patches[3]:
+        second = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed)
+        )
+    assert second.status_code == 200
+    body = second.json()
+    assert body["status"] == "completed"
+    assert body["tasks"][1]["agent"] == "coding_agent"

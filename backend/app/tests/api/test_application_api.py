@@ -106,6 +106,10 @@ async def test_dashboard_reports_settings_and_profile_use_owned_persisted_data(c
     assert reports.json()["pagination"]["total_count"] == 1
     assert reports.json()["runs"][0]["failed_tasks"] == 1
     assert reports.json()["runs"][0]["repository_id"] == str(owner["repository_id"])
+    assert reports.json()["successful_run_count"] == 0
+    assert reports.json()["terminal_run_count"] == 1
+    assert reports.json()["success_rate_percent"] == 0
+    assert reports.json()["runs"][0]["validation_status"] is None
 
     empty = await client.get("/api/v1/reports", params={"status": "failed"}, headers=_auth(owner))
     assert empty.status_code == 200 and empty.json()["runs"] == []

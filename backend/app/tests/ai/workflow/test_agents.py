@@ -79,11 +79,11 @@ def test_dependency_cycles_are_rejected():
         TaskBreakdownAgent().break_down(cyclic)
 
 
-def test_agents_follow_task_type():
+def test_plan_tasks_are_all_executable_repository_changes():
     tasks = {t.id: t for t in TaskBreakdownAgent().break_down(make_plan())}
 
     assert tasks["T1"].agent == "coding_agent"
-    assert tasks["T3"].agent == "testing_agent"
+    assert tasks["T3"].agent == "coding_agent"
     assert tasks["T1"].expected_outcome
 
 
