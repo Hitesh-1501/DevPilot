@@ -37,6 +37,9 @@ class WorkflowSummary(BaseModel):
     completed_tasks: int
     failed_tasks: int
     code_changes: int
+    validation_status: str | None
+    test_status: str | None
+    review_findings: int | None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
@@ -66,6 +69,9 @@ class Pagination(BaseModel):
 class ReportListResponse(BaseModel):
     runs: list[WorkflowSummary]
     status_counts: dict[str, int]
+    successful_run_count: int
+    terminal_run_count: int
+    success_rate_percent: float | None
     pagination: Pagination
 
 

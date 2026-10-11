@@ -65,6 +65,7 @@ class WorkflowRunResponse(BaseModel):
     stages: list[WorkflowStageResponse]
     tasks: list[WorkflowTaskResponse]
     repository_understanding: dict[str, Any] | None
+    post_change: dict[str, Any] | None = None
     errors: list[str]
     events: list[WorkflowEventResponse]
     created_at: datetime

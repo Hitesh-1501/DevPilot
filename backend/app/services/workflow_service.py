@@ -7,9 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.agents.coding_agent import CodingAgent, PatchValidator
 from ai.agents.engineering_planner.schemas import EngineeringPlanResult
+from ai.agents.impact_analyzer import ImpactAnalyzerAgent
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
+from ai.agents.post_change_schemas import PostChangeResult
+from ai.agents.review_agent import ReviewAgent
+from ai.agents.testing_agent import TestingAgent
 from ai.context.issue_context import RepositoryContext
-from ai.llm.base import LLMClient
+from ai.documentation.main import DocumentationAgent
+from ai.llm.base import LLMClient, LLMGenerationError
 from ai.llm.mock_client import MockLLMClient
 from ai.graph.devpilot_graph import (
     GraphDependencies,
@@ -52,6 +57,13 @@ class WorkflowTaskError(Exception):
         self.status_code = status_code
 
 
+class WorkflowPostChangeError(Exception):
+    def __init__(self, message: str, *, code: str = "POST_CHANGE_NOT_READY", status_code: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+
+
 class WorkflowService:
     """Starts, runs and reads LangGraph workflow runs."""
 
@@ -72,8 +84,8 @@ class WorkflowService:
 
         try:
             client = get_llm_client()
-        except Exception as error:
-            return None, f"AI provider could not be initialised ({error})."
+        except Exception:
+            return None, "AI provider could not be initialised."
 
         if isinstance(client, MockLLMClient):
             return None, (
@@ -255,8 +267,16 @@ class WorkflowService:
             raise WorkflowTaskError("The requested task is unknown or duplicated in this workflow.")
         task_index, target = matches[0]
         target = dict(target)
-        if target.get("agent") != "coding_agent":
+        legacy_agent = target.get("agent") in {"testing_agent", "documentation_agent"}
+        legacy_implementation_type = target.get("type") in {"testing", "documentation"}
+        if target.get("agent") != "coding_agent" and not (
+            legacy_agent and legacy_implementation_type
+        ):
             raise WorkflowTaskError("This task belongs to a different execution agent.", code="WRONG_TASK_AGENT")
+        if legacy_agent:
+            # Compatibility for pre-Day-7 persisted runs whose test/docs file
+            # changes were assigned to agents that had no execution endpoint.
+            target["agent"] = "coding_agent"
         status_by_id = {item.get("id"): item.get("status") for item in run.tasks or []}
         if any(status_by_id.get(dep) != TaskStatus.COMPLETED.value for dep in target.get("dependencies", [])):
             raise WorkflowTaskError("Complete all prerequisite tasks before running this task.", code="TASK_DEPENDENCY_INCOMPLETE", status_code=409)
@@ -395,6 +415,187 @@ class WorkflowService:
             stage_status=stage_status, tasks=tasks, context=context,
             errors=[error for error in (run.errors or []) if not error.startswith(f"{task_id}:")],
             completed_at=datetime.now(timezone.utc) if all_completed else None,
+        )
+        return await self._reload(run.id)
+
+    async def run_post_change_agents(self, run_id: uuid.UUID) -> WorkflowRun:
+        """Persist impact, test status, review, and documentation for a completed patch."""
+
+        try:
+            run = await self._repository.get_by_id_for_update(run_id)
+        except WorkflowClaimBusy as error:
+            raise WorkflowPostChangeError(
+                "Another request is already updating this workflow.",
+                code="WORKFLOW_BUSY",
+                status_code=409,
+            ) from error
+        if run is None:
+            raise WorkflowPostChangeError(
+                "Workflow not found.", code="WORKFLOW_NOT_FOUND", status_code=404
+            )
+
+        existing = (run.context or {}).get("post_change")
+        if isinstance(existing, dict) and existing.get("status") == "completed":
+            return run
+        if run.status != WorkflowStatus.COMPLETED.value:
+            raise WorkflowPostChangeError("Complete every coding task before validation agents run.")
+
+        changes = [
+            item["code_change"]
+            for item in (run.tasks or [])
+            if item.get("status") == TaskStatus.COMPLETED.value
+            and isinstance(item.get("code_change"), dict)
+        ]
+        if not changes or len(changes) != len(run.tasks or []):
+            raise WorkflowPostChangeError(
+                "Every workflow task must have a validated code-change proposal."
+            )
+
+        context = dict(run.context or {})
+        impact = ImpactAnalyzerAgent().analyze(
+            changes, context.get("repository_understanding")
+        )
+        testing = TestingAgent().analyze(changes)
+        stage_status = dict(run.stage_status or {})
+        stage_status[WorkflowStage.IMPACT_ANALYSIS.value] = StageStatus.COMPLETED.value
+        stage_status[WorkflowStage.TESTING.value] = StageStatus.SKIPPED.value
+        events = [
+            ExecutionEvent(
+                stage=WorkflowStage.IMPACT_ANALYSIS.value,
+                agent="Impact Analysis Agent",
+                status="completed",
+                message=f"Derived impact from {sum(len(change.get('files') or []) for change in changes)} validated file change(s).",
+                data={"modified_modules": len(impact.modified_modules)},
+            ),
+            ExecutionEvent(
+                stage=WorkflowStage.TESTING.value,
+                agent="Testing Agent",
+                status="skipped",
+                message=testing.summary,
+                data={"execution_status": testing.status},
+            ),
+        ]
+
+        client, unavailable = self._resolve_llm()
+        if client is None:
+            return await self._persist_post_change_failure(
+                run,
+                context,
+                stage_status,
+                events,
+                impact=impact.model_dump(mode="json"),
+                testing=testing.model_dump(mode="json"),
+                message=f"Review Agent unavailable: {unavailable}",
+            )
+
+        try:
+            review = await ReviewAgent(client).review(
+                changes, impact.model_dump(mode="json")
+            )
+            stage_status[WorkflowStage.REVIEW.value] = StageStatus.COMPLETED.value
+            events.append(
+                ExecutionEvent(
+                    stage=WorkflowStage.REVIEW.value,
+                    agent="Review Agent",
+                    status="completed",
+                    message=f"Structured review completed with {len(review.findings)} finding(s).",
+                    data={"model_used": review.model_used, "findings": len(review.findings)},
+                )
+            )
+            documentation = await DocumentationAgent(client).generate(
+                issue={"number": run.issue.number, "title": run.issue.title},
+                changes=changes,
+                impact=impact.model_dump(mode="json"),
+                testing=testing.model_dump(mode="json"),
+                review=review.model_dump(mode="json"),
+            )
+        except LLMGenerationError as error:
+            return await self._persist_post_change_failure(
+                run,
+                context,
+                stage_status,
+                events,
+                impact=impact.model_dump(mode="json"),
+                testing=testing.model_dump(mode="json"),
+                message=str(error),
+            )
+
+        stage_status[WorkflowStage.DOCUMENTATION.value] = StageStatus.COMPLETED.value
+        events.append(
+            ExecutionEvent(
+                stage=WorkflowStage.DOCUMENTATION.value,
+                agent="Documentation Agent",
+                status="completed",
+                message="Prepared an editable documentation preview; nothing was published.",
+                data={"model_used": documentation.model_used, "publication_status": "preview_only"},
+            )
+        )
+        result = PostChangeResult(
+            status="completed",
+            impact=impact,
+            testing=testing,
+            review=review,
+            documentation=documentation,
+        )
+        context["post_change"] = result.model_dump(mode="json")
+        await self._repository.append_events(
+            run, [event.model_dump(mode="json") for event in events]
+        )
+        await self._repository.save_result(
+            run,
+            status=run.status,
+            current_stage=WorkflowStage.DOCUMENTATION.value,
+            current_task_id=None,
+            stage_status=stage_status,
+            tasks=run.tasks,
+            context=context,
+            errors=[item for item in (run.errors or []) if not item.startswith("post_change:")],
+            completed_at=run.completed_at,
+        )
+        return await self._reload(run.id)
+
+    async def _persist_post_change_failure(
+        self,
+        run: WorkflowRun,
+        context: dict,
+        stage_status: dict[str, str],
+        events: list[ExecutionEvent],
+        *,
+        impact: dict,
+        testing: dict,
+        message: str,
+    ) -> WorkflowRun:
+        stage = WorkflowStage.REVIEW
+        stage_status[stage.value] = StageStatus.FAILED.value
+        safe_message = message or "Post-change review failed safely."
+        events.append(
+            ExecutionEvent(
+                stage=stage.value,
+                agent="Review Agent",
+                status="failed",
+                message=safe_message,
+            )
+        )
+        context["post_change"] = PostChangeResult(
+            status="failed",
+            impact=impact,
+            testing=testing,
+            error=safe_message,
+        ).model_dump(mode="json")
+        await self._repository.append_events(
+            run, [event.model_dump(mode="json") for event in events]
+        )
+        await self._repository.save_result(
+            run,
+            status=run.status,
+            current_stage=stage.value,
+            current_task_id=None,
+            stage_status=stage_status,
+            tasks=run.tasks,
+            context=context,
+            errors=[item for item in (run.errors or []) if not item.startswith("post_change:")]
+            + [f"post_change: {safe_message}"],
+            completed_at=run.completed_at,
         )
         return await self._reload(run.id)
 

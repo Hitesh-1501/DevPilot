@@ -92,10 +92,16 @@ class ApplicationRepository:
         )).all()
         status_rows = (await self.db.execute(
             select(WorkflowRun.status, func.count(WorkflowRun.id))
-            .where(WorkflowRun.repository_id.in_(owned))
+            .where(*filters)
             .group_by(WorkflowRun.status)
         )).all()
-        return rows, total, dict(status_rows)
+        terminal_tasks = list((await self.db.execute(
+            select(WorkflowRun.status, WorkflowRun.tasks).where(
+                *filters,
+                WorkflowRun.status.in_(("completed", "failed", "cancelled")),
+            )
+        )).all())
+        return rows, total, dict(status_rows), terminal_tasks
 
     async def settings(self, user_id: uuid.UUID):
         account = (await self.db.execute(
