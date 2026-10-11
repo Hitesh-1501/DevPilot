@@ -21,6 +21,7 @@ class WorkflowStage(str, Enum):
     TASK_BREAKDOWN = "task_breakdown"
     COORDINATOR = "coordinator"
     CODING = "coding"
+    IMPACT_ANALYSIS = "impact_analysis"
     TESTING = "testing"
     REVIEW = "review"
     DOCUMENTATION = "documentation"
@@ -32,6 +33,7 @@ class StageStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    SKIPPED = "skipped"
 
 
 class WorkflowStatus(str, Enum):
@@ -61,6 +63,7 @@ STAGE_DEFINITIONS: list[tuple[WorkflowStage, str, str]] = [
     (WorkflowStage.TASK_BREAKDOWN, "Task Breakdown", "Task Breakdown Agent"),
     (WorkflowStage.COORDINATOR, "Coordinator Execution", "Coordinator Agent"),
     (WorkflowStage.CODING, "Coding", "Coding Agent"),
+    (WorkflowStage.IMPACT_ANALYSIS, "Impact Analysis", "Impact Analysis Agent"),
     (WorkflowStage.TESTING, "Testing", "Testing Agent"),
     (WorkflowStage.REVIEW, "Review", "Review Agent"),
     (WorkflowStage.DOCUMENTATION, "Documentation", "Documentation Agent"),

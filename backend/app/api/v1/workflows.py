@@ -25,6 +25,7 @@ from app.services.issue_analysis_service import IssueAnalysisService
 from app.services.notification_service import NotificationService
 from app.services.workflow_service import (
     WorkflowCancelError,
+    WorkflowPostChangeError,
     WorkflowService,
     WorkflowStartError,
     WorkflowTaskError,
@@ -86,6 +87,7 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         stages=stages,
         tasks=[_task_to_response(task) for task in run.tasks],
         repository_understanding=(run.context or {}).get("repository_understanding"),
+        post_change=(run.context or {}).get("post_change"),
         errors=run.errors,
         events=[
             WorkflowEventResponse(
@@ -162,7 +164,7 @@ async def start_workflow(
             kind="workflow_failed",
             title="AI workflow failed",
             message=f"Workflow for issue #{issue.number} failed before task execution.",
-            resource_url=f"/issues/{repository.id}/{issue.number}/workflow",
+            resource_url=f"/issues/{repository.id}/{issue.number}/workflow?runId={run.id}",
         )
     await db.commit()
 
@@ -265,7 +267,7 @@ async def execute_workflow_task(
             kind=f"coding_task_{outcome}",
             title=f"Coding task {outcome}",
             message=f"Task {task_id} for issue #{updated.issue.number} {outcome}.",
-            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
         )
     if updated.status in {"completed", "failed"}:
         await NotificationService(db).emit(
@@ -274,7 +276,40 @@ async def execute_workflow_task(
             kind=f"workflow_{updated.status}",
             title=f"AI workflow {updated.status}",
             message=f"Workflow for issue #{updated.issue.number} {updated.status}.",
-            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+        )
+    await db.commit()
+    return _to_response(updated)
+
+
+@router.post(
+    "/{run_id}/post-change",
+    response_model=WorkflowRunResponse,
+    summary="Run post-change impact, testing, review, and documentation agents",
+)
+async def run_post_change_agents(
+    run_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> WorkflowRunResponse:
+    service, run = await _get_owned_run(db, current_user, run_id)
+    try:
+        updated = await service.run_post_change_agents(run.id)
+    except WorkflowPostChangeError as error:
+        raise AppException(
+            message=str(error), status_code=error.status_code, code=error.code
+        ) from error
+
+    post_change = (updated.context or {}).get("post_change") or {}
+    outcome = post_change.get("status")
+    if outcome in {"completed", "failed"}:
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{updated.id}:post-change:{outcome}",
+            kind=f"workflow_post_change_{outcome}",
+            title=f"Workflow validation {outcome}",
+            message=f"Post-change agents for issue #{updated.issue.number} {outcome}.",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
         )
     await db.commit()
     return _to_response(updated)

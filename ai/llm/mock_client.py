@@ -136,6 +136,26 @@ def _mock_payload_for(response_model: type[ResponseModel]) -> dict:
             "dependencies_added": [],
         }
 
+    if {"findings", "maintainability_score", "maintainability_rationale"}.issubset(fields):
+        return {
+            "summary": "[mock] The validated patch evidence was reviewed without a live AI provider.",
+            "findings": [],
+            "maintainability_score": 5,
+            "maintainability_rationale": "[mock] Neutral placeholder assessment; configure a live provider for an evidence-based review.",
+        }
+
+    if {"pr_title", "pr_description", "changelog"}.issubset(fields):
+        return {
+            "pr_title": "[mock] Review validated DevPilot changes",
+            "pr_description": (
+                "## Summary\n[mock] Validated change proposal.\n\n"
+                "## Implementation\nSee the persisted code-change evidence.\n\n"
+                "## Testing\nTests were not run by the mock provider.\n\n"
+                "## Risks\nRequires developer review before publication."
+            ),
+            "changelog": "[mock] Prepared a reviewable validated change proposal.",
+        }
+
     raise NotImplementedError(
         f"MockLLMClient has no canned payload for {response_model!r}. "
         "Add one in ai/llm/mock_client.py, or use a real LLMClient."
