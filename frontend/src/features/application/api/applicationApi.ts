@@ -12,6 +12,9 @@ export interface WorkflowSummary {
   completed_tasks: number;
   failed_tasks: number;
   code_changes: number;
+  validation_status: string | null;
+  test_status: string | null;
+  review_findings: number | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -43,6 +46,9 @@ export interface Pagination {
 export interface ReportsResponse {
   runs: WorkflowSummary[];
   status_counts: Record<string, number>;
+  successful_run_count: number;
+  terminal_run_count: number;
+  success_rate_percent: number | null;
   pagination: Pagination;
 }
 

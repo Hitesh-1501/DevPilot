@@ -7,7 +7,7 @@ export type WorkflowStatus =
   | "failed"
   | "completed"
   | "cancelled";
-export type StageStatus = "pending" | "running" | "completed" | "failed";
+export type StageStatus = "pending" | "running" | "completed" | "failed" | "skipped";
 
 export interface WorkflowStage {
   key: string;
@@ -110,6 +110,67 @@ export interface RepositoryUnderstanding {
   content_chars_sent: number;
 }
 
+export interface PostChangeResult {
+  status: "completed" | "failed";
+  error: string | null;
+  impact: null | {
+    modified_modules: string[];
+    affected_components: Array<{
+      component: string;
+      changed_path: string;
+      evidence_path: string;
+      relationship: string;
+    }>;
+    dependency_changes: Array<{
+      manifest: string;
+      dependency: string;
+      action: "added" | "removed" | "changed";
+      before: string | null;
+      after: string | null;
+    }>;
+    warnings: string[];
+  };
+  testing: null | {
+    status: "not_run" | "passed" | "failed";
+    summary: string;
+    recommended_tests: string[];
+    commands: Array<{
+      command: string;
+      status: "passed" | "failed" | "timed_out";
+      exit_code: number | null;
+      duration_ms: number;
+      output: string;
+    }>;
+    coverage_percent: number | null;
+    coverage_tool: string | null;
+    regression_status: "not_run" | "passed" | "failed";
+    execution_environment: string;
+  };
+  review: null | {
+    summary: string;
+    findings: Array<{
+      category: "security" | "performance" | "maintainability";
+      severity: "low" | "medium" | "high" | "critical";
+      title: string;
+      description: string;
+      path: string;
+      recommendation: string;
+    }>;
+    maintainability_score: number;
+    maintainability_rationale: string;
+    analysis_mode: "ai" | "mock";
+    model_used: string;
+    limitations: string[];
+  };
+  documentation: null | {
+    pr_title: string;
+    pr_description: string;
+    changelog: string;
+    model_used: string;
+    publication_status: "preview_only";
+  };
+}
+
 export interface WorkflowRun {
   id: string;
   repository_id: string;
@@ -124,6 +185,7 @@ export interface WorkflowRun {
   stages: WorkflowStage[];
   tasks: WorkflowTask[];
   repository_understanding: RepositoryUnderstanding | null;
+  post_change: PostChangeResult | null;
   errors: string[];
   events: WorkflowEvent[];
   created_at: string;
@@ -169,6 +231,15 @@ export const executeWorkflowTask = async (runId: string, taskId: string): Promis
     `/workflows/${runId}/tasks/${encodeURIComponent(taskId)}/execute`,
     undefined,
     { timeout: 70_000 },
+  );
+  return data;
+};
+
+export const runPostChangeAgents = async (runId: string): Promise<WorkflowRun> => {
+  const { data } = await authenticatedClient.post<WorkflowRun>(
+    `/workflows/${runId}/post-change`,
+    undefined,
+    { timeout: 100_000 },
   );
   return data;
 };

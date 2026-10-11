@@ -139,58 +139,58 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 **Source:** ai/graph/state.py and ai/agents/repository_analyzer/schemas.py provide pre-change context only; candidate CodingAgent schema has files/risk_notes/dependencies_added. No impact module.
 
-**API / contract:** No impact API; proposed result should extend workflow contract after review.
+**API / contract:** Day 7 adds persisted `post_change.impact` data to the workflow contract and a post-change execution endpoint.
 
-**Existing tests / verification:** Repository understanding tests pass; no post-change impact tests.
+**Existing tests / verification:** Day 7 unit/API tests cover validated paths, verified relationships, manifest comparison, persistence, authorization and retry behavior.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F38 Modified Modules | Missing | No generated change impact pipeline in checkout; repository understanding is pre-change context. | Medium | High | 1-2 h | D7 | Modified modules derived from validated changed paths, linked to run/task. |
-| F39 Affected Components | Partial | Verified repository relationships available, but no post-patch impact result/API/UI. | Medium | High | 2-3 h | D7 | Affected components tied to observed relationships and patch; uncertainty explicit. |
-| F40 Dependency Changes | Missing | Candidate branch declares dependencies_added, without authoritative manifest comparison. | High | High | 2-3 h | D7 | Manifest additions/removals/versions derived from diff and require developer review. |
+| F38 Modified Modules | Complete | Day 7 derives modules from validated changed paths and persists them against the workflow. | Medium | High | 1-2 h | D7 | Modified modules derived from validated changed paths, linked to run/task. |
+| F39 Affected Components | Complete | Day 7 reports only repository-verified relationships and states when relationship evidence is unavailable. | Medium | High | 2-3 h | D7 | Affected components tied to observed relationships and patch; uncertainty explicit. |
+| F40 Dependency Changes | Partial | Day 7 compares trusted original/new `package.json` and `requirements*.txt` content; other manifest formats are reported as unsupported rather than inferred. | High | High | 2-3 h | D7 | Manifest additions/removals/versions derived from diff and require developer review. |
 
 ## 13. Testing Agent
 
-**Source:** ai/graph/state.py declares TESTING stage, no execution implementation; backend/app/models/workflow.py is the existing persistence extension point.
+**Source:** Day 7 adds `ai/agents/testing_agent/main.py` and persists its result in the existing workflow context JSON.
 
-**API / contract:** No testing/results/coverage API or schema.
+**API / contract:** The workflow post-change contract includes structured test status, commands, coverage, regression status, environment and limitations.
 
-**Existing tests / verification:** No product Testing Agent tests; development pytest is not this feature.
+**Existing tests / verification:** Unit/API/browser fixtures verify fail-closed `not_run` behavior and that coverage is never fabricated. No controlled disposable executor exists yet.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F41 Testing Agent | Missing | No Testing Agent or controlled execution environment. | High | Critical | 12-20 package h | D7+ conditional | Approved tests execute in bounded isolated environment; structured provenance/results persisted. |
-| F42 Test Summary | Missing | No persisted executed-test results; testing_strategy is only a plan. | Medium | High | 1-2 within package h | D7+ conditional | Summary reports actual executed cases, exit status, failures and not-run cases. |
-| F43 Coverage | Missing | No generated-change coverage ingestion; local .coverage artifact is not product coverage. | Medium | High | 1-2 within package h | D7+ conditional | Only measured coverage shown with tool/run provenance; unavailable remains unavailable. |
-| F44 Regression Check | Missing | No product regression runner/results. | High | Critical | 2-4 within package h | D7+ conditional | Existing approved regression suite checked against controlled patch; failures block success. |
+| F41 Testing Agent | Partial | Day 7 integrates the agent, persistence and UI, but it safely returns `not_run` until a bounded disposable execution environment is implemented. | High | Critical | 12-20 package h | D7+ conditional | Approved tests execute in bounded isolated environment; structured provenance/results persisted. |
+| F42 Test Summary | Partial | Structured persisted summaries distinguish recommended commands from commands actually executed and expose explicit not-run reasons. | Medium | High | 1-2 within package h | D7+ conditional | Summary reports actual executed cases, exit status, failures and not-run cases. |
+| F43 Coverage | Partial | Contract and UI expose measured coverage only; Day 7 correctly reports unavailable because no test command ran. | Medium | High | 1-2 within package h | D7+ conditional | Only measured coverage shown with tool/run provenance; unavailable remains unavailable. |
+| F44 Regression Check | Partial | Contract and UI expose regression status and recommendations; controlled execution remains unavailable, so status is `not_run`. | High | Critical | 2-4 within package h | D7+ conditional | Existing approved regression suite checked against controlled patch; failures block success. |
 
 ## 14. Review Agent
 
-**Source:** ai/graph/state.py declares REVIEW stage; no Review Agent source.
+**Source:** Day 7 adds `ai/agents/review_agent/main.py` and persists its structured result in workflow context.
 
-**API / contract:** No review API/schema.
+**API / contract:** The workflow post-change contract includes review mode/model, evidence-linked findings, security/performance/maintainability summaries, score and limitations.
 
-**Existing tests / verification:** No Review Agent tests.
+**Existing tests / verification:** Deterministic provider unit/API/browser fixtures verify schema validation, changed-path restrictions, persistence and provider-failure retry. Live-provider behavior is unverified.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F45 Security Review | Missing | No Review Agent; candidate patch validation is not a security review. | High | Critical | 3-5 within review h | D7+ conditional | Actionable evidence-linked findings, explicit limitations and approval gate. |
-| F46 Performance Review | Missing | No performance review output or integration. | Medium | High | 1-2 within review h | D7+ conditional | Potential regression findings tied to changed code; no fabricated benchmarks. |
-| F47 Maintainability Score | Missing | No maintainability assessment. | Low | Medium | 1-2 within review h | D7+ conditional | Documented rubric; result clearly AI assessment, not measured quality guarantee. |
+| F45 Security Review | Partial | Provider-backed structured assessment is restricted to changed-path evidence and explicitly labeled as AI review, not a security scanner. | High | Critical | 3-5 within review h | D7+ conditional | Actionable evidence-linked findings, explicit limitations and approval gate. |
+| F46 Performance Review | Partial | Provider-backed assessment can report evidence-linked risks; it explicitly does not claim measured benchmarks. | Medium | High | 1-2 within review h | D7+ conditional | Potential regression findings tied to changed code; no fabricated benchmarks. |
+| F47 Maintainability Score | Partial | Day 7 exposes a bounded AI assessment with rationale, model and limitations; it is not presented as measured quality. | Low | Medium | 1-2 within review h | D7+ conditional | Documented rubric; result clearly AI assessment, not measured quality guarantee. |
 
 ## 15. Documentation Agent
 
-**Source:** ai/documentation/main.py is a stub; no documentation result model/UI.
+**Source:** Day 7 implements `ai/documentation/main.py` and an editable preview in `PostChangePanel.tsx`.
 
-**API / contract:** No documentation API/schema.
+**API / contract:** The post-change contract persists generated PR title, description and changelog preview from verified workflow evidence.
 
-**Existing tests / verification:** No Documentation Agent tests.
+**Existing tests / verification:** Deterministic provider unit/API/browser fixtures verify generated preview content and persistence. Local UI edits are intentionally not persisted yet.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F48 PR Title | Missing | ai/documentation/main.py is a stub; no generated title contract. | Medium | High | 1 within docs h | D7 conditional | Title reflects validated work and is editable before publication. |
-| F49 PR Description | Missing | No documentation agent/result API/UI. | Medium | High | 2-3 within docs h | D7 conditional | Preview includes verified summary, implementation, actual tests and risks. |
-| F50 Changelog | Missing | No changelog output. | Low | Medium | 1 within docs h | D7 conditional | Concise change record linked to completed work; no invented outcomes. |
+| F48 PR Title | Partial | Generated from verified workflow evidence and editable in the preview; live-provider behavior and persisted edits remain unverified/unimplemented. | Medium | High | 1 within docs h | D7 conditional | Title reflects validated work and is editable before publication. |
+| F49 PR Description | Partial | Generated preview includes verified changes, explicit test status and risks; no publication action exists. | Medium | High | 2-3 within docs h | D7 conditional | Preview includes verified summary, implementation, actual tests and risks. |
+| F50 Changelog | Partial | Generated preview is persisted with the workflow and editable locally; edited content is not yet saved. | Low | Medium | 1 within docs h | D7 conditional | Concise change record linked to completed work; no invented outcomes. |
 
 ## 16. Pull Request
 
@@ -216,9 +216,9 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F53 Engineering Timeline | Partial | WorkflowEvent timeline exists; all events currently persist after graph returns. | Medium | High | 2-3 h | D6-D7 | Durable chronological stages/progress/failures survive reload and interruption. |
-| F54 Engineering Statistics | Partial | Day 6 adds owner-scoped persisted repository/issue/workflow/task/code-change counts and status/date/repository report filters. Duration and provider telemetry are not recorded, so they remain unavailable. | Medium | Medium | 2-3 h | D7 | Counts/durations calculated from stored runs with scope/time-window definitions. |
+| F54 Engineering Statistics | Partial | Day 7 adds owner-scoped validation/test/review outcomes and a strict delivered-change success ratio. Duration and provider telemetry are not recorded, so they remain unavailable. | Medium | Medium | 2-3 h | D7 | Counts/durations calculated from stored runs with scope/time-window definitions. |
 | F55 AI Performance | Missing | No measured provider timing/token/cost telemetry; model_used alone is insufficient. | Medium | Medium | 2-4 h | D7+ conditional | Only recorded AI timings/usage displayed; estimates labeled; no data means unavailable. |
-| F56 Success Rate | Missing | No real success-rate calculation; ready_for_execution must not count as delivered change. | Medium | Medium | 1-2 h | D7 | Explicit success definition/denominator from stored results, including zero-run behavior. |
+| F56 Success Rate | Complete | Day 7 defines success as a terminal completed run with non-empty tasks, every task completed and one persisted code change per task; denominator is terminal completed/failed/cancelled runs under active filters. | Medium | Medium | 1-2 h | D7 | Explicit success definition/denominator from stored results, including zero-run behavior. |
 | F57 Workflow History | Complete | Day 6 adds owner-scoped paginated report history with repository/status/date filters and exact run-ID navigation; persisted task outcomes and code-change counts are shown. | Medium | High | 2-3 h | D6-D7 | Select older runs by ID, correct repo filtering/pagination, persisted events/tasks readable. |
 
 ## 18. Knowledge Base
