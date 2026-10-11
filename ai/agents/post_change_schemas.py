@@ -24,12 +24,26 @@ class AffectedComponent(BaseModel):
     relationship: str = Field(min_length=1, max_length=1000)
 
 
+class ImpactEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fact: str = Field(min_length=1, max_length=1000)
+    source: Literal["validated_change", "repository_relationship", "manifest_diff"]
+    paths: list[str] = Field(min_length=1, max_length=20)
+
+
 class ImpactAnalysisResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     modified_modules: list[str] = Field(default_factory=list, max_length=100)
     affected_components: list[AffectedComponent] = Field(default_factory=list, max_length=100)
     dependency_changes: list[DependencyChange] = Field(default_factory=list, max_length=100)
+    risk_level: Literal["low", "medium", "high"] = "low"
+    risk_rationale: str = Field(default="No elevated impact evidence was derived.", min_length=1, max_length=4000)
+    compatibility_assessment: str = Field(default="Compatibility was not independently verified.", min_length=1, max_length=4000)
+    regression_recommendations: list[str] = Field(default_factory=list, max_length=30)
+    evidence: list[ImpactEvidence] = Field(default_factory=list, max_length=100)
+    unsupported_manifests: list[str] = Field(default_factory=list, max_length=30)
     warnings: list[str] = Field(default_factory=list, max_length=20)
 
 

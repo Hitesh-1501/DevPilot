@@ -7,6 +7,7 @@ from typing import Any
 from ai.agents.post_change_schemas import (
     AffectedComponent,
     DependencyChange,
+    ImpactEvidence,
     ImpactAnalysisResult,
 )
 
@@ -73,6 +74,19 @@ class ImpactAnalyzerAgent:
         modules = sorted({_module(path) for path in changed_paths})
         warnings: list[str] = []
         dependencies: list[DependencyChange] = []
+        impact_evidence = [
+            ImpactEvidence(fact="Validated proposal changes this file.", source="validated_change", paths=[path])
+            for path in sorted(changed_paths)
+        ]
+        supported = {"package.json"}
+        unsupported_names = {"pyproject.toml", "poetry.lock", "pdm.lock", "go.mod", "go.sum", "cargo.toml", "cargo.lock", "gemfile", "pom.xml", "build.gradle"}
+        unsupported_manifests = sorted({
+            path for path in changed_paths
+            if PurePosixPath(path).name.lower() in unsupported_names
+            and PurePosixPath(path).name.lower() not in supported
+        })
+        if unsupported_manifests:
+            warnings.append("Dependency impact is incomplete for unsupported manifest formats: " + ", ".join(unsupported_manifests))
 
         for change in changes:
             for file in change.get("files") or []:
@@ -98,38 +112,65 @@ class ImpactAnalyzerAgent:
                             after=new,
                         )
                     )
+                    impact_evidence.append(ImpactEvidence(
+                        fact=f"Dependency '{name}' was {action}.", source="manifest_diff", paths=[path]
+                    ))
 
         components: list[AffectedComponent] = []
         seen: set[tuple[str, str, str]] = set()
         for relation in (repository_understanding or {}).get("relationships", []):
             source, target = relation.get("source"), relation.get("target")
             if source in changed_paths:
-                changed, evidence = source, target
+                changed, evidence_path = source, target
             elif target in changed_paths:
-                changed, evidence = target, source
+                changed, evidence_path = target, source
             else:
                 continue
-            if not isinstance(evidence, str) or not evidence:
+            if not isinstance(evidence_path, str) or not evidence_path:
                 continue
-            key = (changed, evidence, str(relation.get("kind") or "related"))
+            key = (changed, evidence_path, str(relation.get("kind") or "related"))
             if key in seen:
                 continue
             seen.add(key)
             components.append(
                 AffectedComponent(
-                    component=_module(evidence),
+                    component=_module(evidence_path),
                     changed_path=changed,
-                    evidence_path=evidence,
+                    evidence_path=evidence_path,
                     relationship=str(relation.get("description") or relation.get("kind") or "verified repository relationship"),
                 )
             )
+            impact_evidence.append(ImpactEvidence(
+                fact=f"Repository analysis recorded a {key[2]} relationship.",
+                source="repository_relationship", paths=[changed, evidence_path],
+            ))
 
         if not components and changed_paths:
             warnings.append("No repository-verified cross-file relationships matched the changed paths.")
+
+        risk_level = "high" if dependencies else "medium" if components or len(changed_paths) > 3 else "low"
+        risk_rationale = (
+            "Validated dependency manifest changes require compatibility and regression review."
+            if dependencies else
+            "Verified cross-file relationships or broad file scope may affect adjacent components."
+            if risk_level == "medium" else
+            "The validated proposal is narrowly scoped and no dependency changes were derived."
+        )
+        regression = [f"Exercise behavior that imports or calls {item.changed_path} from {item.evidence_path}." for item in components[:10]]
+        if dependencies:
+            regression.append("Install the changed dependency set in a disposable environment and run the approved regression suite.")
+        if not regression:
+            regression.append("Run focused tests for each changed module in a disposable environment.")
 
         return ImpactAnalysisResult(
             modified_modules=modules,
             affected_components=components,
             dependency_changes=dependencies,
+            risk_level=risk_level,
+            risk_rationale=risk_rationale,
+            compatibility_assessment="Derived from validated paths, supported manifest diffs, and repository relationships; runtime compatibility was not executed.",
+            regression_recommendations=regression,
+            evidence=impact_evidence,
+            unsupported_manifests=unsupported_manifests,
             warnings=warnings,
         )
