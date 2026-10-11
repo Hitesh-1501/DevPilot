@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChevronRight, ExternalLink, MessageSquare, Pencil, Sparkles } from "lucide-react";
 
-import { getRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
-import { getIssue, listIssueComments, type Issue, type IssueComment } from "../api/issuesApi";
+import { getApiErrorMessage } from "../../../api/errorMessage";
+import { getRepository, type GitHubRepository } from "../../onboarding/api/githubApi";
+import { getAllIssueComments, getIssue, type Issue, type IssueComment } from "../api/issuesApi";
 import { PriorityBadge, StatusBadge, LabelChip } from "../components/Badge";
 import { ErrorState, LoadingState } from "../components/AsyncState";
 import { derivePriorityFromLabels } from "../utils/priority";
@@ -20,31 +21,38 @@ export default function IssueDetailPage() {
   const [comments, setComments] = useState<IssueComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [commentsLoading, setCommentsLoading] = useState(true);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
 
-  const load = () => {
+  const loadComments = useCallback(() => {
+    setCommentsLoading(true);
+    setCommentsError(null);
+    getAllIssueComments(repositoryId, Number(issueNumber))
+      .then(setComments)
+      .catch((loadError) => setCommentsError(getApiErrorMessage(loadError, "Unable to load comments.")))
+      .finally(() => setCommentsLoading(false));
+  }, [repositoryId, issueNumber]);
+
+  const load = useCallback(() => {
     setLoading(true);
     setError(null);
 
     Promise.all([
       getIssue(repositoryId, Number(issueNumber)),
-      getRepositories(1, 100).then(
-        (response) => response.repositories.find((repo) => repo.id === repositoryId) ?? null,
-      ),
-      listIssueComments(repositoryId, Number(issueNumber)).then(
-        (response) => response.comments,
-        () => [] as IssueComment[],
-      ),
+      getRepository(repositoryId),
     ])
-      .then(([issueResult, repositoryResult, commentsResult]) => {
+      .then(([issueResult, repositoryResult]) => {
         setIssue(issueResult);
         setRepository(repositoryResult);
-        setComments(commentsResult);
+        loadComments();
       })
-      .catch(() => setError("Unable to load this issue."))
+      .catch((loadError) => setError(getApiErrorMessage(loadError, "Unable to load this issue.")))
       .finally(() => setLoading(false));
-  };
+  }, [repositoryId, issueNumber, loadComments]);
 
-  useEffect(load, [repositoryId, issueNumber]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   if (loading) return <LoadingState label="Loading issue…" />;
   if (error || !issue) return <ErrorState message={error ?? "Issue not found."} onRetry={load} />;
@@ -54,7 +62,7 @@ export default function IssueDetailPage() {
   return (
     <div className="issue-detail-page">
       <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb">
-        <Link to="/issues">Issues</Link>
+        <Link to={`/repositories/${repositoryId}/issues`}>Issues</Link>
         <ChevronRight size={14} aria-hidden="true" />
         <span>{repository?.name ?? "Repository"}</span>
         <ChevronRight size={14} aria-hidden="true" />
@@ -116,7 +124,11 @@ export default function IssueDetailPage() {
               Discussion {comments.length > 0 && `(${comments.length})`}
             </h2>
 
-            {comments.length === 0 ? (
+            {commentsLoading ? (
+              <LoadingState label="Loading comments…" />
+            ) : commentsError ? (
+              <ErrorState message={commentsError} onRetry={loadComments} />
+            ) : comments.length === 0 ? (
               <p className="issue-detail-empty">No comments yet.</p>
             ) : (
               <ul className="issue-detail-comments">

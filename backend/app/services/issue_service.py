@@ -36,6 +36,7 @@ class IssueService:
         *,
         state: str = "open",
         search: str | None = None,
+        priority: str | None = None,
         page: int = 1,
         per_page: int = 30,
     ) -> tuple[list[Issue], int]:
@@ -45,6 +46,26 @@ class IssueService:
             repository_id,
             state=state,
             search=search,
+            priority=priority,
+            page=page,
+            per_page=per_page,
+        )
+
+    async def list_account_issues(
+        self,
+        github_account_id: uuid.UUID,
+        *,
+        state: str = "open",
+        search: str | None = None,
+        priority: str | None = None,
+        page: int = 1,
+        per_page: int = 30,
+    ) -> tuple[list[Issue], int]:
+        return await self.repository.list_by_github_account(
+            github_account_id,
+            state=state,
+            search=search,
+            priority=priority,
             page=page,
             per_page=per_page,
         )

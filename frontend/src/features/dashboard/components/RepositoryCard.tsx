@@ -1,16 +1,16 @@
-import { AlertCircle, Clock3, Globe2, LockKeyhole } from "lucide-react";
+import { GitBranch, Globe2, LockKeyhole } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
 interface RepositoryCardProps {
   name: string;
   description: string;
-  issues: number;
-  analyzed: string;
-  visibility: "Private" | "Public";
+  branch?: string;
+  language?: string | null;
+  visibility: string;
   onView?: () => void;
 }
 
-export function RepositoryCard({ name, description, issues, analyzed, visibility, onView }: RepositoryCardProps) {
+export function RepositoryCard({ name, description, branch, language, visibility, onView }: RepositoryCardProps) {
   return (
     <article className="dashboard-repository-card">
       <div className="dashboard-repository-card__top">
@@ -30,8 +30,8 @@ export function RepositoryCard({ name, description, issues, analyzed, visibility
         </span>
       </div>
       <div className="dashboard-repository-card__bottom">
-        <span><AlertCircle size={14} /> {issues} Open Issues</span>
-        <span><Clock3 size={14} /> Last analyzed: {analyzed}</span>
+        <span><GitBranch size={14} /> {branch ?? "Branch unavailable"}</span>
+        <span>{language ?? "Language unavailable"}</span>
         <button type="button" className="dashboard-view-button" onClick={onView}>View</button>
       </div>
     </article>
