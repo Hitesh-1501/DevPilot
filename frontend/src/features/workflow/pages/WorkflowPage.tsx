@@ -8,12 +8,14 @@ import { RepositoryUnderstandingCard } from "../components/RepositoryUnderstandi
 import { WorkflowTasks } from "../components/WorkflowTasks";
 import { WorkflowTimeline } from "../components/WorkflowTimeline";
 import { PostChangePanel } from "../components/PostChangePanel";
+import { PublicationPanel } from "../components/PublicationPanel";
 import {
   useCancelWorkflow,
   useExecuteWorkflowTask,
   useIssueWorkflows,
   useLatestPlan,
   usePostChangeAgents,
+  usePublicationLifecycle,
   useStartWorkflow,
   useWorkflowById,
 } from "../hooks/useWorkflows";
@@ -39,6 +41,11 @@ export default function WorkflowPage() {
   const cancel = useCancelWorkflow(repositoryId, issueNo);
   const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
   const postChange = usePostChangeAgents(repositoryId, issueNo);
+  const candidateRun = selectedRunId ? selectedRunQuery.data : runsQuery.data?.[0];
+  const publicationQuery = usePublicationLifecycle(
+    candidateRun?.id ?? null,
+    candidateRun?.post_change?.status === "completed",
+  );
   const [executingTaskId, setExecutingTaskId] = useState<string | null>(null);
 
   if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) {
@@ -230,6 +237,16 @@ export default function WorkflowPage() {
             </section>
 
             {run.post_change && <PostChangePanel result={run.post_change} />}
+
+            {run.post_change?.status === "completed" && publicationQuery.data && (
+              <PublicationPanel runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} />
+            )}
+            {run.post_change?.status === "completed" && publicationQuery.isError && (
+              <div className="ai-analysis-alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                Publication readiness could not be loaded. Check the database migration and retry.
+              </div>
+            )}
 
 
             <section className="workflow-card">

@@ -3,9 +3,15 @@ import { getLatestEngineeringPlan } from "../../issues/api/engineeringPlanApi";
 import {
   cancelWorkflow,
   executeWorkflowTask,
+  executePublication,
+  getPublicationLifecycle,
   getWorkflow,
   listWorkflows,
+  preparePublication,
+  approvePublication,
   runPostChangeAgents,
+  savePublicationDocumentation,
+  savePublicationReview,
   startWorkflow,
   type WorkflowRun,
 } from "../api/workflowApi";
@@ -20,6 +26,7 @@ export const workflowKeys = {
     ["workflows", "plan", repositoryId, issueNumber] as const,
   mine: ["workflows", "mine"] as const,
   detail: (runId: string) => ["workflows", "detail", runId] as const,
+  publication: (runId: string) => ["workflows", "publication", runId] as const,
 };
 
 /** Runs for one issue, newest first. Polls while a run is executing. */
@@ -34,6 +41,27 @@ export function useIssueWorkflows(repositoryId: string, issueNumber: number) {
         : false;
     },
   });
+}
+
+export function usePublicationLifecycle(runId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: workflowKeys.publication(runId ?? "none"),
+    queryFn: () => getPublicationLifecycle(runId as string),
+    enabled: Boolean(runId) && enabled,
+  });
+}
+
+export function usePublicationActions(runId: string) {
+  const queryClient = useQueryClient();
+  const update = (data: Awaited<ReturnType<typeof getPublicationLifecycle>>) =>
+    queryClient.setQueryData(workflowKeys.publication(runId), data);
+  return {
+    review: useMutation({ mutationFn: (input: Parameters<typeof savePublicationReview>[1]) => savePublicationReview(runId, input), onSuccess: update }),
+    documentation: useMutation({ mutationFn: (input: Parameters<typeof savePublicationDocumentation>[1]) => savePublicationDocumentation(runId, input), onSuccess: update }),
+    prepare: useMutation({ mutationFn: (message: string) => preparePublication(runId, message), onSuccess: update }),
+    approve: useMutation({ mutationFn: (input: { digest: string; acknowledge: boolean }) => approvePublication(runId, input.digest, input.acknowledge), onSuccess: update }),
+    publish: useMutation({ mutationFn: (digest: string) => executePublication(runId, digest), onSuccess: update }),
+  };
 }
 
 /** The issue's latest engineering plan, or null if none exists yet. */
