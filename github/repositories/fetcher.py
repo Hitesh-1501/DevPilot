@@ -186,6 +186,24 @@ class RepositoryFetcher:
             pagination=self._client.get_pagination(response),
         )
 
+    async def get_branch(
+        self,
+        owner: str,
+        repo: str,
+        branch: str,
+    ) -> dict[str, Any]:
+        """Get one branch by its exact name."""
+
+        self._validate_repository_identifier(owner, repo)
+
+        if not branch.strip():
+            raise ValueError("Branch name is required.")
+
+        encoded_branch = quote(branch, safe="")
+        return await self._client.get(
+            f"/repos/{owner}/{repo}/branches/{encoded_branch}"
+        )
+
 
     async def get_repository_permissions(
         self,

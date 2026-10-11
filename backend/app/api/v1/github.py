@@ -448,6 +448,25 @@ async def save_repository_configuration(
             code="REPOSITORY_ID_MISMATCH",
         )
 
+    validation_service = ProjectConfigurationValidationService(db)
+    validation = await validation_service.validate(
+        request=ConfigurationValidationRequest(
+            repository_id=request.repository_id,
+            configured_branch=request.configured_branch,
+            draft_pull_requests_enabled=(
+                request.draft_pull_requests_enabled
+            ),
+        ),
+        user_id=current_user.id,
+    )
+
+    if not validation.valid:
+        raise AppException(
+            message=" ".join(validation.errors),
+            status_code=422,
+            code="CONFIGURATION_VALIDATION_FAILED",
+        )
+
     repository_repository = RepositoryRepository(db)
 
     repository = await repository_repository.get_by_id(

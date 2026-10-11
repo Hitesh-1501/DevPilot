@@ -4,6 +4,7 @@ from app.core.config import settings
 from github.utils.client import GitHubClient
 
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_get_authenticated_user() -> None:
     if not settings.GITHUB_TEST_ACCESS_TOKEN:

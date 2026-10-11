@@ -13,7 +13,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
@@ -96,7 +96,7 @@ export default function PermissionsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPermissions = async () => {
+  const loadPermissions = useCallback(async () => {
     if (!selectedRepository) return;
 
     setLoading(true);
@@ -113,7 +113,7 @@ export default function PermissionsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedRepository, setPermissions]);
 
   useEffect(() => {
     if (!selectedRepository) {
@@ -122,7 +122,7 @@ export default function PermissionsPage() {
     }
 
     void loadPermissions();
-  }, [navigate, selectedRepository]);
+  }, [loadPermissions, navigate, selectedRepository]);
 
   const allGranted = useMemo(
     () =>

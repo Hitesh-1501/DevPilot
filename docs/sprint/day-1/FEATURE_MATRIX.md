@@ -20,8 +20,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F01 GitHub OAuth | Partial | State/handoff exist; atomic consume and browser binding missing (R1-R2). | High | Critical | 3-5 h | D2 | Valid login succeeds; replay, expiry and wrong-browser callbacks rejected. |
-| F02 Session / Token Management | Partial | JWT/session/refresh/logout exist; cache cleanup, transient failure and refresh/logout races unresolved. | High | Critical | 2-4 h | D2 | Bounded recovery, logout wins over refresh, no account cache crossover. |
+| F01 GitHub OAuth | Partial | Atomic browser-bound state and handoff are verified locally; a live provider round-trip remains unverified. | Medium | Critical | 0.5-1 h live smoke | D9 | Valid login succeeds; replay, expiry and wrong-browser callbacks rejected. |
+| F02 Session / Token Management | Partial | Cache cleanup, bounded requests, transient refresh handling and logout precedence are implemented; no frontend concurrency harness exists. | Medium | Critical | 1-2 h test harness | D8-D9 | Bounded recovery, logout wins over refresh, no account cache crossover. |
 
 ## 5. Repository Management
 

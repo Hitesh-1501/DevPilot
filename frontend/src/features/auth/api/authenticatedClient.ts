@@ -1,10 +1,14 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { API_BASE_URL } from "../../../api/client";
+import { clearServerState } from "../../../app/queryClient";
+import { useOnboardingStore } from "../../onboarding/store/onboardingStore";
+import { useProfileStore } from "../store/profileStore";
 import { useAuthStore } from "../store/authStore";
 import { refreshAccessToken } from "./authApi";
 
 export const authenticatedClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 15_000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -29,17 +33,32 @@ authenticatedClient.interceptors.request.use((config) => {
 // refresh failure (expired/invalid refresh token) signs the user out.
 let refreshPromise: Promise<string> | null = null;
 
+class SessionChangedError extends Error {}
+class MissingRefreshTokenError extends Error {}
+let redirectingToLogin = false;
+
 async function getRefreshedAccessToken(): Promise<string> {
   if (refreshPromise) return refreshPromise;
 
-  const refreshToken = useAuthStore.getState().refreshToken;
+  const authState = useAuthStore.getState();
+  const refreshToken = authState.refreshToken;
+  const sessionVersion = authState.sessionVersion;
 
   if (!refreshToken) {
-    throw new Error("No refresh token available.");
+    throw new MissingRefreshTokenError("No refresh token available.");
   }
 
   refreshPromise = refreshAccessToken(refreshToken)
     .then((tokens) => {
+      const currentAuth = useAuthStore.getState();
+      if (
+        currentAuth.sessionVersion !== sessionVersion ||
+        currentAuth.refreshToken !== refreshToken ||
+        !currentAuth.isAuthenticated
+      ) {
+        throw new SessionChangedError("Authentication session changed.");
+      }
+
       useAuthStore.getState().setTokens(tokens);
       return tokens.access_token;
     })
@@ -51,11 +70,24 @@ async function getRefreshedAccessToken(): Promise<string> {
 }
 
 function redirectToLogin() {
+  if (redirectingToLogin) return;
+  redirectingToLogin = true;
+
+  useOnboardingStore.getState().resetOnboarding();
+  useProfileStore.getState().clearProfile();
+  clearServerState();
   useAuthStore.getState().clearAuth();
 
   if (window.location.pathname !== "/login") {
     window.location.href = "/login";
   }
+}
+
+function isTerminalRefreshFailure(error: unknown): boolean {
+  if (error instanceof MissingRefreshTokenError) return true;
+  if (!axios.isAxiosError(error)) return false;
+  const status = error.response?.status;
+  return status === 400 || status === 401 || status === 403;
 }
 
 authenticatedClient.interceptors.response.use(
@@ -83,9 +115,16 @@ authenticatedClient.interceptors.response.use(
       originalRequest.headers.set("Authorization", `Bearer ${newAccessToken}`);
 
       return authenticatedClient(originalRequest);
-    } catch {
-      redirectToLogin();
-      return Promise.reject(error);
+    } catch (refreshError) {
+      if (refreshError instanceof SessionChangedError) {
+        return Promise.reject(refreshError);
+      }
+
+      if (isTerminalRefreshFailure(refreshError)) {
+        redirectToLogin();
+      }
+
+      return Promise.reject(refreshError);
     }
   },
 );

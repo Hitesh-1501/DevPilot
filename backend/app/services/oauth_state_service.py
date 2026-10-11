@@ -1,3 +1,7 @@
+import hashlib
+
+from redis.asyncio import Redis
+
 from app.core.redis import redis_client
 
 
@@ -7,32 +11,55 @@ class OAuthStateService:
     KEY_PREFIX = "oauth:state:"
     STATE_TTL_SECONDS = 600
 
-    async def store_state(self, state: str) -> None:
-        """Store OAuth state for a short period."""
+    _CONSUME_SCRIPT = """
+local value = redis.call('GET', KEYS[1])
+if not value then
+    return 0
+end
+if value ~= ARGV[1] then
+    return -1
+end
+redis.call('DEL', KEYS[1])
+return 1
+"""
+
+    def __init__(self, redis: Redis = redis_client) -> None:
+        self.redis = redis
+
+    @staticmethod
+    def _binding_digest(browser_binding: str) -> str:
+        return hashlib.sha256(browser_binding.encode("utf-8")).hexdigest()
+
+    async def store_state(self, state: str, browser_binding: str) -> None:
+        """Store a browser-bound OAuth state for a short period."""
 
         key = f"{self.KEY_PREFIX}{state}"
 
-        await redis_client.set(
+        stored = await self.redis.set(
             key,
-            "valid",
+            self._binding_digest(browser_binding),
             ex=self.STATE_TTL_SECONDS,
+            nx=True,
         )
+
+        if not stored:
+            raise RuntimeError("OAuth state collision.")
 
     async def validate_and_consume_state(
         self,
         state: str,
+        browser_binding: str,
     ) -> bool:
-        """Validate and consume an OAuth state."""
+        """Atomically validate and consume a browser-bound OAuth state."""
 
         key = f"{self.KEY_PREFIX}{state}"
 
 
-        exists = await redis_client.exists(key)
+        result = await self.redis.eval(
+            self._CONSUME_SCRIPT,
+            1,
+            key,
+            self._binding_digest(browser_binding),
+        )
 
-
-        if not exists:
-            return False
-
-        await redis_client.delete(key)
-
-        return True
+        return result == 1

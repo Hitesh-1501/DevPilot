@@ -477,6 +477,7 @@ def test_is_pull_request_detects_pull_requests() -> None:
     assert IssueFetcher.is_pull_request({"number": 2}) is False
 
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_list_repository_issues_integration() -> None:
     async with GitHubAccountClientService.create_client(
@@ -500,6 +501,7 @@ async def test_list_repository_issues_integration() -> None:
         assert not IssueFetcher.is_pull_request(issue)
 
 
+@pytest.mark.live_github
 @pytest.mark.asyncio
 async def test_list_repository_labels_integration() -> None:
     async with GitHubAccountClientService.create_client(
