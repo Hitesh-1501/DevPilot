@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, XCircle } from "lucide-react";
 
 import { Badge } from "../../issues/components/Badge";
@@ -13,6 +13,7 @@ import {
   useIssueWorkflows,
   useLatestPlan,
   useStartWorkflow,
+  useWorkflowById,
 } from "../hooks/useWorkflows";
 
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
@@ -25,29 +26,32 @@ const formatDateTime = (value: string) => new Date(value).toLocaleString();
 export default function WorkflowPage() {
   const { repositoryId = "", issueNumber = "" } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const issueNo = Number(issueNumber);
+  const selectedRunId = searchParams.get("runId");
 
   const runsQuery = useIssueWorkflows(repositoryId, issueNo);
   const planQuery = useLatestPlan(repositoryId, issueNo);
+  const selectedRunQuery = useWorkflowById(selectedRunId);
   const start = useStartWorkflow(repositoryId, issueNo);
   const cancel = useCancelWorkflow(repositoryId, issueNo);
   const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
   const [executingTaskId, setExecutingTaskId] = useState<string | null>(null);
 
-  if (runsQuery.isPending || planQuery.isPending) {
+  if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) {
     return <LoadingState label="Loading AI workflow…" />;
   }
 
-  if (runsQuery.isError) {
+  if (runsQuery.isError || (selectedRunId && selectedRunQuery.isError)) {
     return (
       <ErrorState
         message="Couldn't load the AI workflow. Try again in a moment."
-        onRetry={() => void runsQuery.refetch()}
+        onRetry={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())}
       />
     );
   }
 
-  const run = runsQuery.data[0] ?? null;
+  const run = selectedRunId ? selectedRunQuery.data ?? null : runsQuery.data[0] ?? null;
   const plan = planQuery.data ?? null;
   const planApproved = plan?.status === "completed" && plan.approval_status === "approved";
   const canCancel = run?.status === "running" || run?.status === "ready_for_execution";
@@ -97,6 +101,7 @@ export default function WorkflowPage() {
         </div>
 
         <div className="ai-analysis-header__actions">
+          {run && runsQuery.data.length > 1 && <select aria-label="Workflow run" value={run.id} onChange={(event) => setSearchParams({ runId: event.target.value })}>{runsQuery.data.map((item) => <option key={item.id} value={item.id}>{new Date(item.created_at).toLocaleString()} · {RUN_LABEL[item.status]}</option>)}</select>}
           {run && <Badge tone={RUN_TONE[run.status]}>{RUN_LABEL[run.status]}</Badge>}
           <button
             type="button"

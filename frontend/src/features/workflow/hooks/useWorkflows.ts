@@ -3,6 +3,7 @@ import { getLatestEngineeringPlan } from "../../issues/api/engineeringPlanApi";
 import {
   cancelWorkflow,
   executeWorkflowTask,
+  getWorkflow,
   listWorkflows,
   startWorkflow,
   type WorkflowRun,
@@ -17,6 +18,7 @@ export const workflowKeys = {
   plan: (repositoryId: string, issueNumber: number) =>
     ["workflows", "plan", repositoryId, issueNumber] as const,
   mine: ["workflows", "mine"] as const,
+  detail: (runId: string) => ["workflows", "detail", runId] as const,
 };
 
 /** Runs for one issue, newest first. Polls while a run is executing. */
@@ -46,6 +48,14 @@ export function useMyWorkflows() {
   return useQuery({
     queryKey: workflowKeys.mine,
     queryFn: () => listWorkflows(),
+  });
+}
+
+export function useWorkflowById(runId: string | null) {
+  return useQuery({
+    queryKey: workflowKeys.detail(runId ?? "none"),
+    queryFn: () => getWorkflow(runId as string),
+    enabled: Boolean(runId),
   });
 }
 
