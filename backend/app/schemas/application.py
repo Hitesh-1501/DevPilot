@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class DashboardRepository(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    description: str | None
+    visibility: str
+    default_branch: str
+    language: str | None
+    updated_at: datetime
+
+
+class DashboardIssue(BaseModel):
+    repository_id: uuid.UUID
+    repository_full_name: str
+    number: int
+    title: str
+    state: str
+    updated_at: datetime
+
+
+class WorkflowSummary(BaseModel):
+    id: uuid.UUID
+    repository_id: uuid.UUID
+    repository_full_name: str
+    issue_number: int
+    issue_title: str
+    plan_id: uuid.UUID
+    status: str
+    task_count: int
+    completed_tasks: int
+    failed_tasks: int
+    code_changes: int
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class DashboardResponse(BaseModel):
+    repository_count: int
+    issue_count: int
+    open_issue_count: int
+    closed_issue_count: int
+    workflow_count: int
+    workflow_status_counts: dict[str, int]
+    recent_repositories: list[DashboardRepository]
+    recent_issues: list[DashboardIssue]
+    recent_workflows: list[WorkflowSummary]
+
+
+class Pagination(BaseModel):
+    page: int
+    per_page: int
+    total_count: int
+    total_pages: int
+    has_next: bool
+    has_previous: bool
+
+
+class ReportListResponse(BaseModel):
+    runs: list[WorkflowSummary]
+    status_counts: dict[str, int]
+    pagination: Pagination
+
+
+class NotificationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    kind: str
+    title: str
+    message: str
+    resource_url: str | None
+    is_read: bool
+    created_at: datetime
+    read_at: datetime | None
+
+
+class NotificationListResponse(BaseModel):
+    notifications: list[NotificationResponse]
+    unread_count: int
+    pagination: Pagination
+
+
+class SettingsRepository(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    default_branch: str
+    configured_branch: str | None
+    ai_analysis_enabled: bool | None
+    automatic_issue_analysis_enabled: bool | None
+    draft_pull_requests_enabled: bool | None
+
+
+class SettingsResponse(BaseModel):
+    github_connected: bool
+    github_username: str | None
+    github_avatar_url: str | None
+    github_connected_at: datetime | None
+    repositories: list[SettingsRepository]
