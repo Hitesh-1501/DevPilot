@@ -128,6 +128,16 @@ export interface PostChangeResult {
       before: string | null;
       after: string | null;
     }>;
+    risk_level?: "low" | "medium" | "high";
+    risk_rationale?: string;
+    compatibility_assessment?: string;
+    regression_recommendations?: string[];
+    evidence?: Array<{
+      fact: string;
+      source: "validated_change" | "repository_relationship" | "manifest_diff";
+      paths: string[];
+    }>;
+    unsupported_manifests?: string[];
     warnings: string[];
   };
   testing: null | {
@@ -193,6 +203,58 @@ export interface WorkflowRun {
   completed_at: string | null;
 }
 
+export interface PublicationLifecycle {
+  proposal_digest: string | null;
+  ready: boolean;
+  blockers: string[];
+  changed_files: string[];
+  testing_status: string | null;
+  review: null | {
+    id: string;
+    decision: "approved" | "changes_requested" | "rejected";
+    rationale: string;
+    reviewer_user_id: string;
+    proposal_digest: string;
+    created_at: string;
+    updated_at: string;
+  };
+  documentation: null | {
+    id: string;
+    version: number;
+    proposal_digest: string;
+    pr_title: string;
+    pr_description: string;
+    changelog: string;
+    implementation_notes: string;
+    testing_summary: string;
+    review_summary: string;
+    known_limitations: string;
+    created_at: string;
+    updated_at: string;
+  };
+  publication: null | {
+    id: string;
+    status: string;
+    approval_digest: string;
+    documentation_version: number;
+    source_repository: string;
+    base_branch: string;
+    base_sha: string;
+    head_branch: string;
+    commit_message: string;
+    tests_not_run_acknowledged: boolean;
+    approved_at: string | null;
+    commit_sha: string | null;
+    branch_sha: string | null;
+    pr_number: number | null;
+    pr_url: string | null;
+    error_code: string | null;
+    error_message: string | null;
+    created_at: string;
+    updated_at: string;
+  };
+}
+
 export const startWorkflow = async (
   repositoryId: string,
   issueNumber: number,
@@ -243,3 +305,50 @@ export const runPostChangeAgents = async (runId: string): Promise<WorkflowRun> =
   );
   return data;
 };
+
+export const getPublicationLifecycle = async (runId: string): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.get<PublicationLifecycle>(`/workflows/${runId}/publication`)).data;
+
+export const savePublicationReview = async (
+  runId: string,
+  input: { decision: "approved" | "changes_requested" | "rejected"; rationale: string },
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.put<PublicationLifecycle>(`/workflows/${runId}/publication/review`, input)).data;
+
+export const savePublicationDocumentation = async (
+  runId: string,
+  input: {
+    expected_version: number | null;
+    pr_title: string;
+    pr_description: string;
+    changelog: string;
+    implementation_notes: string;
+    testing_summary: string;
+    review_summary: string;
+    known_limitations: string;
+  },
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.put<PublicationLifecycle>(`/workflows/${runId}/publication/documentation`, input)).data;
+
+export const preparePublication = async (runId: string, commitMessage: string): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/prepare`, {
+    commit_message: commitMessage,
+  })).data;
+
+export const approvePublication = async (
+  runId: string,
+  approvalDigest: string,
+  acknowledgeTestsNotRun: boolean,
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/approve`, {
+    approval_digest: approvalDigest,
+    acknowledge_tests_not_run: acknowledgeTestsNotRun,
+  })).data;
+
+export const executePublication = async (
+  runId: string,
+  approvalDigest: string,
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/execute`, {
+    approval_digest: approvalDigest,
+  }, { timeout: 100_000 })).data;

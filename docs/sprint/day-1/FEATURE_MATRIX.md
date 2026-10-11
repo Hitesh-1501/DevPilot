@@ -145,9 +145,9 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F38 Modified Modules | Complete | Day 7 derives modules from validated changed paths and persists them against the workflow. | Medium | High | 1-2 h | D7 | Modified modules derived from validated changed paths, linked to run/task. |
-| F39 Affected Components | Complete | Day 7 reports only repository-verified relationships and states when relationship evidence is unavailable. | Medium | High | 2-3 h | D7 | Affected components tied to observed relationships and patch; uncertainty explicit. |
-| F40 Dependency Changes | Partial | Day 7 compares trusted original/new `package.json` and `requirements*.txt` content; other manifest formats are reported as unsupported rather than inferred. | High | High | 2-3 h | D7 | Manifest additions/removals/versions derived from diff and require developer review. |
+| F38 Modified Modules | Complete | Day 8 retains validated-path derivation and adds persisted risk, compatibility, regression and provenance fields. | Medium | High | 1-2 h | D7 | Modified modules derived from validated changed paths, linked to run/task. |
+| F39 Affected Components | Complete | Day 8 records relationship evidence provenance and continues to report uncertainty when repository evidence is absent. | Medium | High | 2-3 h | D7 | Affected components tied to observed relationships and patch; uncertainty explicit. |
+| F40 Dependency Changes | Partial | Trusted `package.json` and `requirements*.txt` diffs are supported; Day 8 explicitly lists unsupported manifest formats, so full ecosystem coverage remains incomplete. | High | High | 2-3 h | D7 | Manifest additions/removals/versions derived from diff and require developer review. |
 
 ## 13. Testing Agent
 
@@ -188,9 +188,9 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F48 PR Title | Partial | Generated from verified workflow evidence and editable in the preview; live-provider behavior and persisted edits remain unverified/unimplemented. | Medium | High | 1 within docs h | D7 conditional | Title reflects validated work and is editable before publication. |
-| F49 PR Description | Partial | Generated preview includes verified changes, explicit test status and risks; no publication action exists. | Medium | High | 2-3 within docs h | D7 conditional | Preview includes verified summary, implementation, actual tests and risks. |
-| F50 Changelog | Partial | Generated preview is persisted with the workflow and editable locally; edited content is not yet saved. | Low | Medium | 1 within docs h | D7 conditional | Concise change record linked to completed work; no invented outcomes. |
+| F48 PR Title | Complete | Day 8 saves bounded editable titles in a versioned workflow/repository/issue/plan/proposal-bound draft. | Medium | High | 1 within docs h | D7 conditional | Title reflects validated work and is editable before publication. |
+| F49 PR Description | Complete | Day 8 persists editable descriptions plus testing/review/limitations summaries and binds the saved version to publication approval. | Medium | High | 2-3 within docs h | D7 conditional | Preview includes verified summary, implementation, actual tests and risks. |
+| F50 Changelog | Complete | Day 8 persists bounded editable changelog content with optimistic version checking and refresh-safe retrieval. | Low | Medium | 1 within docs h | D7 conditional | Concise change record linked to completed work; no invented outcomes. |
 
 ## 16. Pull Request
 
@@ -202,8 +202,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F51 Developer Review Before PR | Missing | Plan approval exists but no separate final publication approval. | High | Critical | 2-3 within PR h | D7+ conditional | Review exact patch/tests/docs/base SHA; changed result invalidates approval. |
-| F52 GitHub Pull Request Creation | Missing | No commit/push/PR service; candidate branch creation does not publish file changes. | High | Critical | 12-20 package h | D7+ conditional | Approved validated changes committed to isolated branch; idempotent PR URL persisted; never merged automatically. |
+| F51 Developer Review Before PR | Complete | Day 8 adds persisted human review, exact proposal/document/base binding, explicit tests-not-run acknowledgment, expiring final approval and stale-input invalidation. | High | Critical | 2-3 within PR h | D7+ conditional | Review exact patch/tests/docs/base SHA; changed result invalidates approval. |
+| F52 GitHub Pull Request Creation | Partial | Commit/tree/isolated-branch/PR publication and reconciliation are implemented and verified with deterministic GitHub substitutes; live GitHub mutation remains intentionally unverified. | High | Critical | 12-20 package h | D7+ conditional | Approved validated changes committed to isolated branch; idempotent PR URL persisted; never merged automatically. |
 
 ## 17. Reports
 

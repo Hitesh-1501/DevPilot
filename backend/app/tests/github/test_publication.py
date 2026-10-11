@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock
+
+import pytest
+
+from github.branches import GitHubBranchProtectionError
+from github.publication import GitHubPublisher, PublicationUncertainError, PublishFile
+from github.utils.exceptions import GitHubConnectionError
+
+
+@pytest.mark.asyncio
+async def test_protected_default_branch_is_rejected_before_remote_mutation():
+    client = AsyncMock()
+    publisher = GitHubPublisher(client)
+    with pytest.raises(GitHubBranchProtectionError):
+        await publisher.publish_commit(
+            "acme", "shop", base_branch="main", base_sha="a" * 40,
+            head_branch="main", message="unsafe", files=[PublishFile("app.py", "pass\n")],
+        )
+    client.post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_lost_blob_response_requires_reconciliation_and_is_not_retried():
+    client = AsyncMock()
+    client.get.side_effect = [
+        {"default_branch": "main", "permissions": {"push": True}},
+        {"object": {"sha": "a" * 40}},
+        {"sha": "a" * 40, "tree": {"sha": "e" * 40}},
+    ]
+    client.post.side_effect = GitHubConnectionError("timeout")
+    publisher = GitHubPublisher(client)
+    with pytest.raises(PublicationUncertainError, match="blob creation"):
+        await publisher.publish_commit(
+            "acme", "shop", base_branch="main", base_sha="a" * 40,
+            head_branch="devpilot/issue-5-publication", message="safe",
+            files=[PublishFile("app.py", "pass\n")],
+        )
+    assert client.post.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_pr_creation_reconciles_existing_remote_pr():
+    client = AsyncMock()
+    expected = {"number": 9, "html_url": "https://github.com/acme/shop/pull/9"}
+    client.get.side_effect = [[], [expected]]
+    client.post.side_effect = GitHubConnectionError("response lost")
+    result = await GitHubPublisher(client).create_pull_request(
+        "acme", "shop", head_branch="devpilot/issue-5-publication",
+        base_branch="main", title="Fix", body="Verified body",
+    )
+    assert result == {"pr_number": 9, "pr_url": expected["html_url"]}
+    assert client.post.await_count == 1
+

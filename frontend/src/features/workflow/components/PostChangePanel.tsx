@@ -29,6 +29,8 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
         <div className="post-change__section">
           <h3><ClipboardCheck size={15} /> Impact analysis</h3>
           <p>Modified modules: {impact.modified_modules.length ? impact.modified_modules.join(", ") : "None"}</p>
+          <p><strong>Risk:</strong> {impact.risk_level ?? "unavailable"} — {impact.risk_rationale ?? "Historical result has no structured risk rationale."}</p>
+          <p><strong>Compatibility:</strong> {impact.compatibility_assessment ?? "Unavailable for this historical result."}</p>
           {impact.affected_components.length > 0 && (
             <ul>{impact.affected_components.map((item) => (
               <li key={`${item.changed_path}:${item.evidence_path}`}>
@@ -44,6 +46,11 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
               </li>
             ))}</ul>
           ) : <p>No dependency manifest changes were derived from the validated patch.</p>}
+          {(impact.unsupported_manifests?.length ?? 0) > 0 && <p className="post-change__caution">Unsupported manifests: {impact.unsupported_manifests?.join(", ")}</p>}
+          <h3>Regression recommendations</h3>
+          <ul>{(impact.regression_recommendations ?? ["Unavailable for this historical result."]).map((item) => <li key={item}>{item}</li>)}</ul>
+          <h3>Evidence provenance</h3>
+          <ul>{(impact.evidence ?? []).map((item, index) => <li key={`${item.source}:${index}`}><strong>{item.source.replaceAll("_", " ")}</strong> — {item.fact} ({item.paths.join(", ")})</li>)}</ul>
           {impact.warnings.map((warning) => <p className="post-change__caution" key={warning}>{warning}</p>)}
         </div>
       )}
