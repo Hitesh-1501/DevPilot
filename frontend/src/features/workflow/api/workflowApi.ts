@@ -5,8 +5,9 @@ export type WorkflowStatus =
   | "running"
   | "ready_for_execution"
   | "failed"
+  | "completed"
   | "cancelled";
-export type StageStatus = "pending" | "running" | "completed" | "failed";
+export type StageStatus = "pending" | "running" | "completed" | "failed" | "skipped";
 
 export interface WorkflowStage {
   key: string;
@@ -15,23 +16,6 @@ export interface WorkflowStage {
   status: StageStatus;
   started_at: string | null;
   finished_at: string | null;
-}
-
-export interface FileModification {
-  path: string;
-  action: "modify" | "create" | "delete";
-  explanation: string;
-  new_content?: string | null;
-  patch?: string | null;
-  original_content?: string | null;
-}
-
-export interface CodeChange {
-  task_id: string;
-  summary: string;
-  files: FileModification[];
-  risk_notes?: string | null;
-  dependencies_added?: string[];
 }
 
 export interface WorkflowTask {
@@ -44,14 +28,41 @@ export interface WorkflowTask {
   estimated_complexity: string;
   related_files: string[];
   related_files_verified: boolean;
+  authorized_create_files: string[];
   expected_outcome: string;
   status: "pending" | "ready" | "in_progress" | "completed" | "failed";
   order: number;
   agent: string;
-  branch?: string | null;
-  code_change?: CodeChange | null;
+  branch: WorkflowBranch | null;
+  code_change: CodeChange | null;
 }
 
+export interface WorkflowBranch {
+  name: string;
+  status: "created_remote" | "existing_remote" | "legacy_unverified";
+  created: boolean;
+  verified?: boolean;
+  base_branch?: string;
+  base_sha?: string;
+  head_sha?: string;
+}
+
+export interface FileChange {
+  path: string;
+  action: "create" | "modify" | "delete";
+  explanation: string;
+  new_content: string | null;
+  original_content: string | null;
+  patch: string | null;
+}
+
+export interface CodeChange {
+  task_id: string;
+  summary: string;
+  files: FileChange[];
+  risk_notes: string | null;
+  dependencies_added: string[];
+}
 
 export interface WorkflowEvent {
   sequence: number;
@@ -100,6 +111,77 @@ export interface RepositoryUnderstanding {
   content_chars_sent: number;
 }
 
+export interface PostChangeResult {
+  status: "completed" | "failed";
+  error: string | null;
+  impact: null | {
+    modified_modules: string[];
+    affected_components: Array<{
+      component: string;
+      changed_path: string;
+      evidence_path: string;
+      relationship: string;
+    }>;
+    dependency_changes: Array<{
+      manifest: string;
+      dependency: string;
+      action: "added" | "removed" | "changed";
+      before: string | null;
+      after: string | null;
+    }>;
+    risk_level?: "low" | "medium" | "high";
+    risk_rationale?: string;
+    compatibility_assessment?: string;
+    regression_recommendations?: string[];
+    evidence?: Array<{
+      fact: string;
+      source: "validated_change" | "repository_relationship" | "manifest_diff";
+      paths: string[];
+    }>;
+    unsupported_manifests?: string[];
+    warnings: string[];
+  };
+  testing: null | {
+    status: "not_run" | "passed" | "failed";
+    summary: string;
+    recommended_tests: string[];
+    commands: Array<{
+      command: string;
+      status: "passed" | "failed" | "timed_out";
+      exit_code: number | null;
+      duration_ms: number;
+      output: string;
+    }>;
+    coverage_percent: number | null;
+    coverage_tool: string | null;
+    regression_status: "not_run" | "passed" | "failed";
+    execution_environment: string;
+  };
+  review: null | {
+    summary: string;
+    findings: Array<{
+      category: "security" | "performance" | "maintainability";
+      severity: "low" | "medium" | "high" | "critical";
+      title: string;
+      description: string;
+      path: string;
+      recommendation: string;
+    }>;
+    maintainability_score: number;
+    maintainability_rationale: string;
+    analysis_mode: "ai" | "mock";
+    model_used: string;
+    limitations: string[];
+  };
+  documentation: null | {
+    pr_title: string;
+    pr_description: string;
+    changelog: string;
+    model_used: string;
+    publication_status: "preview_only";
+  };
+}
+
 export interface WorkflowRun {
   id: string;
   repository_id: string;
@@ -114,11 +196,64 @@ export interface WorkflowRun {
   stages: WorkflowStage[];
   tasks: WorkflowTask[];
   repository_understanding: RepositoryUnderstanding | null;
+  post_change: PostChangeResult | null;
   errors: string[];
   events: WorkflowEvent[];
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+}
+
+export interface PublicationLifecycle {
+  proposal_digest: string | null;
+  ready: boolean;
+  blockers: string[];
+  changed_files: string[];
+  testing_status: string | null;
+  review: null | {
+    id: string;
+    decision: "approved" | "changes_requested" | "rejected";
+    rationale: string;
+    reviewer_user_id: string;
+    proposal_digest: string;
+    created_at: string;
+    updated_at: string;
+  };
+  documentation: null | {
+    id: string;
+    version: number;
+    proposal_digest: string;
+    pr_title: string;
+    pr_description: string;
+    changelog: string;
+    implementation_notes: string;
+    testing_summary: string;
+    review_summary: string;
+    known_limitations: string;
+    created_at: string;
+    updated_at: string;
+  };
+  publication: null | {
+    id: string;
+    status: string;
+    approval_digest: string;
+    documentation_version: number;
+    source_repository: string;
+    base_branch: string;
+    base_sha: string;
+    head_branch: string;
+    commit_message: string;
+    tests_not_run_acknowledged: boolean;
+    approved_at: string | null;
+    commit_sha: string | null;
+    branch_sha: string | null;
+    pr_number: number | null;
+    pr_url: string | null;
+    error_code: string | null;
+    error_message: string | null;
+    created_at: string;
+    updated_at: string;
+  };
 }
 
 export const startWorkflow = async (
@@ -154,13 +289,75 @@ export const cancelWorkflow = async (runId: string): Promise<WorkflowRun> => {
   return data;
 };
 
-export const executeWorkflowTask = async (
-  runId: string,
-  taskId: string,
-): Promise<WorkflowRun> => {
+export const executeWorkflowTask = async (runId: string, taskId: string): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>(
-    `/workflows/${runId}/tasks/${taskId}/execute`,
+    `/workflows/${runId}/tasks/${encodeURIComponent(taskId)}/execute`,
+    undefined,
+    { timeout: 70_000 },
   );
   return data;
 };
 
+export const runPostChangeAgents = async (runId: string, executeTests: boolean): Promise<WorkflowRun> => {
+  const { data } = await authenticatedClient.post<WorkflowRun>(
+    `/workflows/${runId}/post-change`,
+    { execute_tests: executeTests },
+    { timeout: 100_000 },
+  );
+  return data;
+};
+
+export const getPublicationLifecycle = async (runId: string): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.get<PublicationLifecycle>(`/workflows/${runId}/publication`)).data;
+
+export const savePublicationReview = async (
+  runId: string,
+  input: { decision: "approved" | "changes_requested" | "rejected"; rationale: string },
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.put<PublicationLifecycle>(`/workflows/${runId}/publication/review`, input)).data;
+
+export const savePublicationDocumentation = async (
+  runId: string,
+  input: {
+    expected_version: number | null;
+    pr_title: string;
+    pr_description: string;
+    changelog: string;
+    implementation_notes: string;
+    testing_summary: string;
+    review_summary: string;
+    known_limitations: string;
+  },
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.put<PublicationLifecycle>(`/workflows/${runId}/publication/documentation`, input)).data;
+
+export const preparePublication = async (runId: string, commitMessage: string): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/prepare`, {
+    commit_message: commitMessage,
+  })).data;
+
+export const approvePublication = async (
+  runId: string,
+  approvalDigest: string,
+  acknowledgeTestsNotRun: boolean,
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/approve`, {
+    approval_digest: approvalDigest,
+    acknowledge_tests_not_run: acknowledgeTestsNotRun,
+  })).data;
+
+export const executePublication = async (
+  runId: string,
+  approvalDigest: string,
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/execute`, {
+    approval_digest: approvalDigest,
+  }, { timeout: 100_000 })).data;
+
+export const reconcilePublication = async (
+  runId: string,
+  approvalDigest: string,
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/reconcile`, {
+    approval_digest: approvalDigest,
+  }, { timeout: 30_000 })).data;

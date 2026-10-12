@@ -30,6 +30,7 @@ from app.services.github_account_client_service import (
 from app.services.issue_analysis_service import IssueAnalysisService
 from app.services.issue_service import IssueService
 from app.services.issue_sync_service import IssueSyncService
+from app.services.notification_service import NotificationService
 from app.schemas.engineering_plan import (
     EngineeringPlanListResponse,
     EngineeringPlanResponse,
@@ -767,6 +768,14 @@ async def approve_engineering_plan(
             code="ENGINEERING_PLAN_NOT_DECIDABLE",
         ) from error
 
+    await NotificationService(db).emit(
+        current_user.id,
+        event_key=f"plan:{approved.id}:approved",
+        kind="plan_approved",
+        title="Engineering plan approved",
+        message=f"Plan for issue #{issue.number} was approved and is ready for workflow execution.",
+        resource_url=f"/issues/{repository_id}/{issue.number}/engineering-plan",
+    )
     await db.commit()
 
     return EngineeringPlanResponse.model_validate(approved)
@@ -805,6 +814,14 @@ async def reject_engineering_plan(
             code="ENGINEERING_PLAN_NOT_DECIDABLE",
         ) from error
 
+    await NotificationService(db).emit(
+        current_user.id,
+        event_key=f"plan:{rejected.id}:rejected",
+        kind="plan_rejected",
+        title="Engineering plan rejected",
+        message=f"Plan for issue #{issue.number} was rejected.",
+        resource_url=f"/issues/{repository_id}/{issue.number}/engineering-plan",
+    )
     await db.commit()
 
     return EngineeringPlanResponse.model_validate(rejected)

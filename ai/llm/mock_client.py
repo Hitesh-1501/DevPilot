@@ -120,26 +120,43 @@ def _mock_payload_for(response_model: type[ResponseModel]) -> dict:
     if fields == {"files"}:
         return {"files": []}
 
-    if {"task_id", "summary", "files"}.issubset(fields):
+    if {"task_id", "summary", "files", "risk_notes"}.issubset(fields):
         return {
-            "task_id": "task-1",
-            "summary": "[mock] Implemented required changes for assigned task.",
-            "files": [
-                {
-                    "path": "src/example.py",
-                    "action": "modify",
-                    "explanation": "[mock] Applied bug fix according to task requirements.",
-                    "new_content": "# [mock] Updated code\n",
-                    "patch": "--- a/src/example.py\n+++ b/src/example.py\n@@ -1 +1 @@\n-# original\n+# [mock] Updated code\n",
-                    "original_content": "# original\n",
-                }
-            ],
-            "risk_notes": "[mock] No major regression risks detected.",
+            "task_id": "T1",
+            "summary": "[mock] Proposed one bounded source change for review.",
+            "files": [{
+                "path": "src/example.py",
+                "action": "modify",
+                "explanation": "[mock] Demonstrate the structured coding contract.",
+                "new_content": "# proposed by deterministic mock\n",
+                "patch": None,
+                "original_content": None,
+            }],
+            "risk_notes": "[mock] No live model was called.",
             "dependencies_added": [],
+        }
+
+    if {"findings", "maintainability_score", "maintainability_rationale"}.issubset(fields):
+        return {
+            "summary": "[mock] The validated patch evidence was reviewed without a live AI provider.",
+            "findings": [],
+            "maintainability_score": 5,
+            "maintainability_rationale": "[mock] Neutral placeholder assessment; configure a live provider for an evidence-based review.",
+        }
+
+    if {"pr_title", "pr_description", "changelog"}.issubset(fields):
+        return {
+            "pr_title": "[mock] Review validated DevPilot changes",
+            "pr_description": (
+                "## Summary\n[mock] Validated change proposal.\n\n"
+                "## Implementation\nSee the persisted code-change evidence.\n\n"
+                "## Testing\nTests were not run by the mock provider.\n\n"
+                "## Risks\nRequires developer review before publication."
+            ),
+            "changelog": "[mock] Prepared a reviewable validated change proposal.",
         }
 
     raise NotImplementedError(
         f"MockLLMClient has no canned payload for {response_model!r}. "
         "Add one in ai/llm/mock_client.py, or use a real LLMClient."
     )
-

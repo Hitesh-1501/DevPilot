@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.dependencies import CurrentUser, get_db
+from app.core.exceptions import AppException
+from app.schemas.application import (
+    DashboardResponse,
+    NotificationListResponse,
+    NotificationResponse,
+    ReportListResponse,
+    SettingsResponse,
+)
+from app.schemas.auth import MessageResponse
+from app.services.application_service import ApplicationService
+from app.services.notification_service import NotificationService
+
+router = APIRouter(tags=["Application"])
+
+
+@router.get("/dashboard", response_model=DashboardResponse)
+async def get_dashboard(current_user: CurrentUser, db: AsyncSession = Depends(get_db)):
+    return await ApplicationService(db).dashboard(current_user.id)
+
+
+@router.get("/reports", response_model=ReportListResponse)
+async def list_reports(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    status: str | None = Query(default=None, pattern="^(pending|running|ready_for_execution|failed|completed|cancelled)$"),
+    repository_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=20, ge=1, le=100),
+):
+    if date_from and date_to and date_from > date_to:
+        raise AppException(
+            "date_from must be on or before date_to.", status_code=400, code="REPORT_DATE_RANGE_INVALID"
+        )
+    return await ApplicationService(db).reports(
+        current_user.id, status=status, repository_id=repository_id,
+        date_from=date_from, date_to=date_to, page=page, per_page=per_page,
+    )
+
+
+@router.get("/notifications", response_model=NotificationListResponse)
+async def list_notifications(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    unread_only: bool = False,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=20, ge=1, le=100),
+):
+    return await NotificationService(db).list(
+        current_user.id, unread_only=unread_only, page=page, per_page=per_page
+    )
+
+
+@router.post("/notifications/{notification_id}/read", response_model=NotificationResponse)
+async def mark_notification_read(
+    notification_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    item = await NotificationService(db).mark_read(current_user.id, notification_id)
+    await db.commit()
+    return item
+
+
+@router.post("/notifications/read-all", response_model=MessageResponse)
+async def mark_all_notifications_read(
+    current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+):
+    await NotificationService(db).mark_all_read(current_user.id)
+    await db.commit()
+    return MessageResponse(message="Notifications marked as read.")
+
+
+@router.get("/settings", response_model=SettingsResponse)
+async def get_settings(current_user: CurrentUser, db: AsyncSession = Depends(get_db)):
+    return await ApplicationService(db).settings(current_user.id)

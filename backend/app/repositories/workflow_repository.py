@@ -5,7 +5,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import flag_modified
@@ -14,6 +15,10 @@ from app.models.repository import Repository
 from app.models.workflow import WorkflowEvent, WorkflowRun
 
 OPEN_STATUSES = ("running", "ready_for_execution")
+
+
+class WorkflowClaimBusy(Exception):
+    pass
 
 
 class WorkflowRepository:
@@ -59,6 +64,23 @@ class WorkflowRepository:
             .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
+
+    async def get_by_id_for_update(self, run_id: uuid.UUID) -> WorkflowRun | None:
+        try:
+            async with self.db.begin_nested():
+                await self.db.execute(text("SET LOCAL lock_timeout = '5s'"))
+                result = await self.db.execute(
+                    select(WorkflowRun)
+                    .where(WorkflowRun.id == run_id)
+                    .with_for_update()
+                    .options(*self._with_relations())
+                    .execution_options(populate_existing=True)
+                )
+                return result.scalar_one_or_none()
+        except DBAPIError as error:
+            if getattr(error.orig, "sqlstate", None) == "55P03":
+                raise WorkflowClaimBusy("Another request is already executing this workflow task.") from error
+            raise
 
     async def get_open_run_for_plan(self, plan_id: uuid.UUID) -> WorkflowRun | None:
         result = await self.db.execute(
@@ -143,11 +165,7 @@ class WorkflowRepository:
         run.context = copy.deepcopy(context)
         run.errors = list(errors)
         run.completed_at = completed_at
-
-        flag_modified(run, "stage_status")
-        flag_modified(run, "tasks")
-        flag_modified(run, "context")
-        flag_modified(run, "errors")
-
+        for field in ("stage_status", "tasks", "context", "errors"):
+            flag_modified(run, field)
         await self.db.flush()
         return run

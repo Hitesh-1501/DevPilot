@@ -1,0 +1,164 @@
+from uuid import uuid4
+
+import pytest
+from httpx import AsyncClient
+
+from app.core.security import create_access_token
+from app.database.session import AsyncSessionLocal
+from app.models.engineering_plan import EngineeringPlan
+from app.models.github_account import GitHubAccount
+from app.models.issue import Issue
+from app.models.issue_analysis import IssueAnalysis
+from app.models.project_configuration import ProjectConfiguration
+from app.models.repository import Repository
+from app.models.user import User
+from app.models.workflow import WorkflowRun
+from app.services.notification_service import NotificationService
+
+
+async def _seed_application(*, suffix: str):
+    async with AsyncSessionLocal() as db:
+        user = User(email=f"day6-{suffix}@example.test", username=f"day6_{suffix}")
+        db.add(user)
+        await db.flush()
+        account = GitHubAccount(
+            user_id=user.id, github_id=uuid4().int % 2_000_000_000,
+            github_username=f"github_{suffix}", access_token=f"test-{suffix}",
+        )
+        db.add(account)
+        await db.flush()
+        repository = Repository(
+            github_account_id=account.id, github_id=uuid4().int % 2_000_000_000,
+            name="app", full_name=f"acme-{suffix}/app", owner=f"acme-{suffix}",
+            visibility="private", default_branch="main", html_url="https://example.test/repo",
+        )
+        db.add(repository)
+        await db.flush()
+        db.add(ProjectConfiguration(
+            repository_id=repository.id, configured_branch="main",
+            ai_analysis_enabled=True, automatic_issue_analysis_enabled=False,
+            draft_pull_requests_enabled=False,
+        ))
+        issue = Issue(
+            repository_id=repository.id, github_id=uuid4().int % 2_000_000_000,
+            number=6, title="Persisted Day 6 issue", state="open",
+            html_url="https://example.test/issue", labels=["bug"],
+        )
+        db.add(issue)
+        await db.flush()
+        analysis = IssueAnalysis(
+            issue_id=issue.id, status="completed", model_used="mock",
+            problem_summary="Summary", affected_areas=[], recommendations=[],
+        )
+        db.add(analysis)
+        await db.flush()
+        plan = EngineeringPlan(
+            issue_id=issue.id, analysis_id=analysis.id, status="completed",
+            approval_status="approved", model_used="mock", summary="Plan",
+            tasks=[], testing_strategy=[],
+        )
+        db.add(plan)
+        await db.flush()
+        run = WorkflowRun(
+            repository_id=repository.id, issue_id=issue.id, plan_id=plan.id,
+            status="completed", stage_status={"coding": "completed"},
+            tasks=[
+                {"id": "T1", "status": "completed", "branch": "devpilot/legacy", "code_change": {"files": []}},
+                {"id": "T2", "status": "failed"},
+            ], context={}, errors=[],
+        )
+        db.add(run)
+        await db.flush()
+        service = NotificationService(db)
+        await service.emit(
+            user.id, event_key=f"workflow:{run.id}:completed", kind="workflow_completed",
+            title="Workflow completed", message="Stored result", resource_url=f"/issues/{repository.id}/6/workflow",
+        )
+        await service.emit(
+            user.id, event_key=f"workflow:{run.id}:completed", kind="workflow_completed",
+            title="Workflow completed", message="Stored result", resource_url=f"/issues/{repository.id}/6/workflow",
+        )
+        await db.commit()
+        return {
+            "user_id": user.id, "repository_id": repository.id, "run_id": run.id,
+            "token": create_access_token(str(user.id)),
+        }
+
+
+def _auth(seed):
+    return {"Authorization": f"Bearer {seed['token']}"}
+
+
+@pytest.mark.asyncio
+async def test_dashboard_reports_settings_and_profile_use_owned_persisted_data(client: AsyncClient):
+    owner = await _seed_application(suffix=uuid4().hex[:8])
+    await _seed_application(suffix=uuid4().hex[:8])
+
+    dashboard = await client.get("/api/v1/dashboard", headers=_auth(owner))
+    assert dashboard.status_code == 200
+    assert dashboard.json()["repository_count"] == 1
+    assert dashboard.json()["open_issue_count"] == 1
+    assert dashboard.json()["workflow_count"] == 1
+    assert dashboard.json()["recent_workflows"][0]["code_changes"] == 1
+
+    reports = await client.get("/api/v1/reports", params={"status": "completed"}, headers=_auth(owner))
+    assert reports.status_code == 200
+    assert reports.json()["pagination"]["total_count"] == 1
+    assert reports.json()["runs"][0]["failed_tasks"] == 1
+    assert reports.json()["runs"][0]["repository_id"] == str(owner["repository_id"])
+    assert reports.json()["successful_run_count"] == 0
+    assert reports.json()["terminal_run_count"] == 1
+    assert reports.json()["success_rate_percent"] == 0
+    assert reports.json()["runs"][0]["validation_status"] is None
+
+    empty = await client.get("/api/v1/reports", params={"status": "failed"}, headers=_auth(owner))
+    assert empty.status_code == 200 and empty.json()["runs"] == []
+
+    invalid_dates = await client.get(
+        "/api/v1/reports",
+        params={"date_from": "2026-10-10", "date_to": "2026-10-01"},
+        headers=_auth(owner),
+    )
+    assert invalid_dates.status_code == 400
+
+    settings = await client.get("/api/v1/settings", headers=_auth(owner))
+    assert settings.status_code == 200
+    assert settings.json()["repositories"][0]["configured_branch"] == "main"
+    assert settings.json()["repositories"][0]["automatic_issue_analysis_enabled"] is False
+
+    profile = await client.get("/api/v1/auth/me", headers=_auth(owner))
+    assert profile.status_code == 200
+    assert profile.json()["onboarding_completed"] is True
+
+
+@pytest.mark.asyncio
+async def test_notifications_are_deduplicated_persisted_and_owner_scoped(client: AsyncClient):
+    owner = await _seed_application(suffix=uuid4().hex[:8])
+    stranger = await _seed_application(suffix=uuid4().hex[:8])
+
+    listed = await client.get("/api/v1/notifications", headers=_auth(owner))
+    assert listed.status_code == 200
+    assert listed.json()["pagination"]["total_count"] == 1
+    assert listed.json()["unread_count"] == 1
+    notification_id = listed.json()["notifications"][0]["id"]
+
+    forbidden = await client.post(
+        f"/api/v1/notifications/{notification_id}/read", headers=_auth(stranger)
+    )
+    assert forbidden.status_code == 404
+
+    marked = await client.post(
+        f"/api/v1/notifications/{notification_id}/read", headers=_auth(owner)
+    )
+    assert marked.status_code == 200 and marked.json()["is_read"] is True
+
+    refreshed = await client.get("/api/v1/notifications", headers=_auth(owner))
+    assert refreshed.json()["unread_count"] == 0
+    assert refreshed.json()["notifications"][0]["read_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_application_endpoints_require_authentication(client: AsyncClient):
+    for path in ("/api/v1/dashboard", "/api/v1/reports", "/api/v1/notifications", "/api/v1/settings"):
+        response = await client.get(path)
+        assert response.status_code == 401

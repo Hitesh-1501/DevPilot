@@ -117,6 +117,8 @@ async def test_agent_passes_repository_issue_and_analysis_into_the_prompt():
     assert "App crashes on save" in fake_client.received_user_prompt
     assert "Buffer overflow." in fake_client.received_user_prompt
     assert "Engineering Planner agent" in fake_client.received_system_prompt
+    assert "Do not add tasks to" in fake_client.received_system_prompt
+    assert "pull requests" in fake_client.received_system_prompt
 
 
 @pytest.mark.asyncio

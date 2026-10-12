@@ -1,18 +1,23 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, XCircle } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
 
 import { Badge } from "../../issues/components/Badge";
 import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
 import { RepositoryUnderstandingCard } from "../components/RepositoryUnderstandingCard";
 import { WorkflowTasks } from "../components/WorkflowTasks";
 import { WorkflowTimeline } from "../components/WorkflowTimeline";
+import { PostChangePanel } from "../components/PostChangePanel";
+import { PublicationPanel } from "../components/PublicationPanel";
 import {
   useCancelWorkflow,
   useExecuteWorkflowTask,
   useIssueWorkflows,
   useLatestPlan,
+  usePostChangeAgents,
+  usePublicationLifecycle,
   useStartWorkflow,
+  useWorkflowById,
 } from "../hooks/useWorkflows";
 
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
@@ -25,29 +30,51 @@ const formatDateTime = (value: string) => new Date(value).toLocaleString();
 export default function WorkflowPage() {
   const { repositoryId = "", issueNumber = "" } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const issueNo = Number(issueNumber);
+  const selectedRunId = searchParams.get("runId");
 
   const runsQuery = useIssueWorkflows(repositoryId, issueNo);
   const planQuery = useLatestPlan(repositoryId, issueNo);
+  const selectedRunQuery = useWorkflowById(selectedRunId);
   const start = useStartWorkflow(repositoryId, issueNo);
   const cancel = useCancelWorkflow(repositoryId, issueNo);
   const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
+  const postChange = usePostChangeAgents(repositoryId, issueNo);
+  const candidateRun = selectedRunId ? selectedRunQuery.data : runsQuery.data?.[0];
+  const publicationQuery = usePublicationLifecycle(
+    candidateRun?.id ?? null,
+    candidateRun?.post_change?.status === "completed",
+  );
   const [executingTaskId, setExecutingTaskId] = useState<string | null>(null);
+  const [executeIsolatedTests, setExecuteIsolatedTests] = useState(false);
 
-  if (runsQuery.isPending || planQuery.isPending) {
+  if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) {
     return <LoadingState label="Loading AI workflow…" />;
   }
 
-  if (runsQuery.isError) {
+  if (runsQuery.isError || (selectedRunId && selectedRunQuery.isError)) {
     return (
       <ErrorState
         message="Couldn't load the AI workflow. Try again in a moment."
-        onRetry={() => void runsQuery.refetch()}
+        onRetry={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())}
       />
     );
   }
 
-  const run = runsQuery.data[0] ?? null;
+  const run = selectedRunId ? selectedRunQuery.data ?? null : runsQuery.data[0] ?? null;
+  if (
+    selectedRunId &&
+    run &&
+    (run.repository_id !== repositoryId || run.issue_number !== issueNo)
+  ) {
+    return (
+      <ErrorState
+        message="This workflow run does not belong to the repository and issue in the current route."
+        onRetry={() => setSearchParams({})}
+      />
+    );
+  }
   const plan = planQuery.data ?? null;
   const planApproved = plan?.status === "completed" && plan.approval_status === "approved";
   const canCancel = run?.status === "running" || run?.status === "ready_for_execution";
@@ -60,6 +87,8 @@ export default function WorkflowPage() {
       ? "Couldn't cancel this workflow."
       : executeTask.isError
         ? "Task execution failed. Please check the execution history below."
+      : postChange.isError
+        ? "Post-change validation failed. The persisted workflow is unchanged; retry when the provider is available."
         : null;
 
   const handleStart = () => start.mutate(plan?.id);
@@ -97,6 +126,7 @@ export default function WorkflowPage() {
         </div>
 
         <div className="ai-analysis-header__actions">
+          {run && runsQuery.data.length > 1 && <select aria-label="Workflow run" value={run.id} onChange={(event) => setSearchParams({ runId: event.target.value })}>{runsQuery.data.map((item) => <option key={item.id} value={item.id}>{new Date(item.created_at).toLocaleString()} · {RUN_LABEL[item.status]}</option>)}</select>}
           {run && <Badge tone={RUN_TONE[run.status]}>{RUN_LABEL[run.status]}</Badge>}
           <button
             type="button"
@@ -126,6 +156,20 @@ export default function WorkflowPage() {
               <XCircle size={15} aria-hidden="true" />
               Cancel
             </button>
+          )}
+          {run?.status === "completed" && run.post_change?.status !== "completed" && (
+            <><label className="workflow-test-authorization">
+              <input type="checkbox" checked={executeIsolatedTests} onChange={(event) => setExecuteIsolatedTests(event.target.checked)} />
+              Execute allowlisted tests in the isolated Docker runner
+            </label><button
+              type="button"
+              className="issue-detail-action"
+              onClick={() => postChange.mutate({ runId: run.id, executeTests: executeIsolatedTests })}
+              disabled={postChange.isPending}
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              {postChange.isPending ? "Running validation…" : run.post_change?.status === "failed" ? "Retry validation agents" : "Run validation agents"}
+            </button></>
           )}
         </div>
       </div>
@@ -195,6 +239,18 @@ export default function WorkflowPage() {
                 executingTaskId={executingTaskId}
               />
             </section>
+
+            {run.post_change && <PostChangePanel result={run.post_change} />}
+
+            {run.post_change?.status === "completed" && publicationQuery.data && (
+              <PublicationPanel runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} />
+            )}
+            {run.post_change?.status === "completed" && publicationQuery.isError && (
+              <div className="ai-analysis-alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                Publication readiness could not be loaded. Check the database migration and retry.
+              </div>
+            )}
 
 
             <section className="workflow-card">

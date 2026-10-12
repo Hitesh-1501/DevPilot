@@ -102,8 +102,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | F25 Architecture Summary | Partial | AI/heuristic summary and UI exist; pure analyzer tests pass; live path unverified. | Medium | Critical | 1-2 h | D5 | Summary cites observed structure and labels fallback instead of inventing components. |
 | F26 Folder Structure | Partial | Bounded tree/source paths exist; UI emphasizes files rather than navigable structure. | Low | High | 0.5-1 h | D5 | Relevant folders displayed accurately with truncation/limit cues. |
 | F27 Related Modules | Partial | Import-verified relationships exist; JS/TS parser is deliberately limited. | Medium | Critical | 1-2 h | D5 | Show verified relationships and unsupported/unknown cases honestly. |
-| F28 Important Files | Partial | Candidate and result paths validated against read files; live content integration unverified. | High | Critical | 1-2 h | D5 | Every verified file was read at the pinned ref; missing/binary/oversized files labeled. |
-| F29 Bounded Repository Inspection | Partial | All six limits are implemented and exercised by pure tests; integration still needs pinned-ref verification. | High | Critical | 0.5-1 h | D5 | Limits hold through GitHub reader and coding context, including oversized/failure cases. |
+| F28 Important Files | Partial | Workflow startup records only files read at the pinned SHA; executable tasks retain only repository-verified paths and coding refetches them at that SHA. Missing/binary/oversized labeling is still limited. | Medium | Critical | 0.5-1 h | D5-D6 | Every verified file was read at the pinned ref; missing/binary/oversized files labeled. |
+| F29 Bounded Repository Inspection | Complete | Tree, candidate, file-size, per-excerpt, file-count and total coding-context limits are enforced in the analyzer, reader and executor with deterministic tests. | Medium | Critical | — | D5 | Limits hold through GitHub reader and coding context, including oversized/failure cases. |
 
 ## 10. AI Task Breakdown
 
@@ -116,81 +116,81 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F30 Task Decomposition | Partial | Plan tasks converted to ExecutableTask; pure breakdown tests pass. | Medium | Critical | 0.5-1 h | D5 | Multiple actionable tasks with scope/outcomes persist correctly and reach executor. |
-| F31 Task Dependencies | Partial | Planner/topological handling exists; coding service branch does not enforce prerequisites at execution. | High | Critical | 1-2 h | D5 | Unknown/cyclic dependencies rejected; API refuses task until prerequisites complete. |
-| F32 Task Execution Order | Partial | Deterministic preparation order exists; later task execution is absent in checkout. | High | Critical | 1-2 h | D5-D6 | Execution follows dependency order and uses prior validated changes as next baseline. |
+| F31 Task Dependencies | Complete | Planner validation rejects invalid graphs and the execution API returns conflict until every prerequisite is completed. | Medium | Critical | — | D5 | Unknown/cyclic dependencies rejected; API refuses task until prerequisites complete. |
+| F32 Task Execution Order | Complete | Tasks remain deterministically ordered; the backend atomically claims eligible tasks and overlays earlier validated proposals onto later task baselines. | Medium | Critical | — | D5 | Execution follows dependency order and uses prior validated changes as next baseline. |
 
 ## 11. Coding Agent
 
-**Source:** Active extension points: backend/app/services/workflow_service.py; ai/graph/devpilot_graph.py. Candidate ONLY at feature/coding: ai/agents/coding_agent/main.py; ai/agents/coding_agent/schemas.py; ai/agents/coding_agent/validator.py; github/branches/fetcher.py; frontend/src/features/workflow/components/CodeChangeViewer.tsx
+**Source:** backend/app/services/workflow_service.py; backend/app/api/v1/workflows.py; ai/agents/coding_agent/main.py; ai/agents/coding_agent/schemas.py; ai/agents/coding_agent/validator.py; github/branches/fetcher.py; frontend/src/features/workflow/components/CodeChangeViewer.tsx
 
-**API / contract:** No active coding endpoint. Candidate contract G
+**API / contract:** POST /api/v1/workflows/{run_id}/tasks/{task_id}/execute; WorkflowRunResponse embeds per-task branch and code_change records.
 
-**Existing tests / verification:** Candidate-only backend/app/tests/ai/workflow/test_coding_agent_contracts.py; test_coding_context_and_prompts.py; test_coding_workflow_integration.py; test_git_branch_isolation.py; test_patch_validator.py (not run; not in checkout)
+**Existing tests / verification:** backend/app/tests/ai/workflow/test_coding_agent_contracts.py; test_coding_context_and_prompts.py; test_git_branch_isolation.py; test_patch_validator.py; backend/app/tests/api/test_workflows_api.py (all pass in the isolated backend suite).
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F33 Code Patch | Missing | No active CodingAgent; feature/coding contains incomplete context/task execution integration. | High | Critical | 4-8 h | D5 | Approved eligible task receives verified bounded source context and returns persisted scoped change. |
-| F34 Git Diff | Missing | No active diff generator/viewer; candidate branch accepts untrusted original/patch data. | High | Critical | 2-4 h | D5 | Diff reconstructed from trusted baseline and proposed content; actions/content/headers agree. |
-| F35 Code Explanation | Missing | Candidate CodingAgent summary/file explanations exist only on feature/coding. | Medium | High | 1-2 h | D5 | Viewer explains verified changes and risks for each changed file. |
-| F36 Safe Patch Validation | Missing | Candidate validator exists with scope/protected-path/patch consistency gaps (R7). | High | Critical | 4-6 h | D5 | Hostile paths, nested secrets, unapproved creates and malformed/inconsistent patches fail closed. |
-| F37 Isolated Branch | Missing | BranchManager only on feature/coding; remote warnings/protection not fully enforced or displayed. | High | Critical | 2-4 h | D5-D6 | Actual branch SHA/status/permissions persisted; protected target denied; preview distinguished. |
+| F33 Code Patch | Complete | The configured LLMClient generates one structured proposal for an approved, eligible task using bounded verified source context; successful results persist in the run. | Medium | Critical | — | D5 | Approved eligible task receives verified bounded source context and returns persisted scoped change. |
+| F34 Git Diff | Complete | Unified diffs are reconstructed server-side from trusted originals and validated proposed content, then displayed without claiming a commit. | Medium | Critical | — | D5 | Diff reconstructed from trusted baseline and proposed content; actions/content/headers agree. |
+| F35 Code Explanation | Complete | Persisted summaries, per-file explanations and risk notes appear in the expandable code-change viewer. | Low | High | — | D5 | Viewer explains verified changes and risks for each changed file. |
+| F36 Safe Patch Validation | Complete | Fail-closed validation covers normalized scope, protected paths, create/modify/delete rules, duplicates, trusted originals, derived diffs and supported syntax. | Medium | Critical | — | D5 | Hostile paths, nested secrets, unapproved creates and malformed/inconsistent patches fail closed. |
+| F37 Isolated Branch | Complete | Execution creates or verifies a namespaced remote branch at the pinned SHA after checking current default branch, permissions and protection; truthful status is persisted/displayed. | Medium | Critical | — | D5 | Actual branch SHA/status/permissions persisted; protected target denied; preview distinguished. |
 
 ## 12. Impact Analysis
 
 **Source:** ai/graph/state.py and ai/agents/repository_analyzer/schemas.py provide pre-change context only; candidate CodingAgent schema has files/risk_notes/dependencies_added. No impact module.
 
-**API / contract:** No impact API; proposed result should extend workflow contract after review.
+**API / contract:** Day 7 adds persisted `post_change.impact` data to the workflow contract and a post-change execution endpoint.
 
-**Existing tests / verification:** Repository understanding tests pass; no post-change impact tests.
+**Existing tests / verification:** Day 7 unit/API tests cover validated paths, verified relationships, manifest comparison, persistence, authorization and retry behavior.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F38 Modified Modules | Missing | No generated change impact pipeline in checkout; repository understanding is pre-change context. | Medium | High | 1-2 h | D7 | Modified modules derived from validated changed paths, linked to run/task. |
-| F39 Affected Components | Partial | Verified repository relationships available, but no post-patch impact result/API/UI. | Medium | High | 2-3 h | D7 | Affected components tied to observed relationships and patch; uncertainty explicit. |
-| F40 Dependency Changes | Missing | Candidate branch declares dependencies_added, without authoritative manifest comparison. | High | High | 2-3 h | D7 | Manifest additions/removals/versions derived from diff and require developer review. |
+| F38 Modified Modules | Complete | Day 8 retains validated-path derivation and adds persisted risk, compatibility, regression and provenance fields. | Medium | High | 1-2 h | D7 | Modified modules derived from validated changed paths, linked to run/task. |
+| F39 Affected Components | Complete | Day 8 records relationship evidence provenance and continues to report uncertainty when repository evidence is absent. | Medium | High | 2-3 h | D7 | Affected components tied to observed relationships and patch; uncertainty explicit. |
+| F40 Dependency Changes | Partial | Trusted `package.json` and `requirements*.txt` diffs are supported; Day 8 explicitly lists unsupported manifest formats, so full ecosystem coverage remains incomplete. | High | High | 2-3 h | D7 | Manifest additions/removals/versions derived from diff and require developer review. |
 
 ## 13. Testing Agent
 
-**Source:** ai/graph/state.py declares TESTING stage, no execution implementation; backend/app/models/workflow.py is the existing persistence extension point.
+**Source:** Day 7 adds `ai/agents/testing_agent/main.py` and persists its result in the existing workflow context JSON.
 
-**API / contract:** No testing/results/coverage API or schema.
+**API / contract:** The workflow post-change contract includes structured test status, commands, coverage, regression status, environment and limitations.
 
-**Existing tests / verification:** No product Testing Agent tests; development pytest is not this feature.
+**Existing tests / verification:** Unit/API/browser fixtures verify fail-closed `not_run` behavior and that coverage is never fabricated. No controlled disposable executor exists yet.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F41 Testing Agent | Missing | No Testing Agent or controlled execution environment. | High | Critical | 12-20 package h | D7+ conditional | Approved tests execute in bounded isolated environment; structured provenance/results persisted. |
-| F42 Test Summary | Missing | No persisted executed-test results; testing_strategy is only a plan. | Medium | High | 1-2 within package h | D7+ conditional | Summary reports actual executed cases, exit status, failures and not-run cases. |
-| F43 Coverage | Missing | No generated-change coverage ingestion; local .coverage artifact is not product coverage. | Medium | High | 1-2 within package h | D7+ conditional | Only measured coverage shown with tool/run provenance; unavailable remains unavailable. |
-| F44 Regression Check | Missing | No product regression runner/results. | High | Critical | 2-4 within package h | D7+ conditional | Existing approved regression suite checked against controlled patch; failures block success. |
+| F41 Testing Agent | Partial | Day 9.1 adds explicit opt-in execution of server-allowlisted Python syntax/tests in disposable Docker containers with non-root execution, no network/socket/secrets, read-only inputs/root, bounded tmpfs/CPU/memory/PIDs/time/output, cleanup, persisted command evidence, and UI rendering. Unsupported file types and syntax-only checks remain truthfully `not_run`; broader repository test discovery is not implemented. | High | Critical | 4-8 package h | D7+ conditional | Approved tests execute in bounded isolated environment; structured provenance/results persisted. |
+| F42 Test Summary | Partial | Structured persisted summaries distinguish recommended commands from commands actually executed and expose explicit not-run reasons. | Medium | High | 1-2 within package h | D7+ conditional | Summary reports actual executed cases, exit status, failures and not-run cases. |
+| F43 Coverage | Partial | Contract and UI expose measured coverage only; Day 7 correctly reports unavailable because no test command ran. | Medium | High | 1-2 within package h | D7+ conditional | Only measured coverage shown with tool/run provenance; unavailable remains unavailable. |
+| F44 Regression Check | Partial | Contract and UI expose regression status and recommendations; controlled execution remains unavailable, so status is `not_run`. | High | Critical | 2-4 within package h | D7+ conditional | Existing approved regression suite checked against controlled patch; failures block success. |
 
 ## 14. Review Agent
 
-**Source:** ai/graph/state.py declares REVIEW stage; no Review Agent source.
+**Source:** Day 7 adds `ai/agents/review_agent/main.py` and persists its structured result in workflow context.
 
-**API / contract:** No review API/schema.
+**API / contract:** The workflow post-change contract includes review mode/model, evidence-linked findings, security/performance/maintainability summaries, score and limitations.
 
-**Existing tests / verification:** No Review Agent tests.
+**Existing tests / verification:** Deterministic provider unit/API/browser fixtures verify schema validation, changed-path restrictions, persistence and provider-failure retry. Live-provider behavior is unverified.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F45 Security Review | Missing | No Review Agent; candidate patch validation is not a security review. | High | Critical | 3-5 within review h | D7+ conditional | Actionable evidence-linked findings, explicit limitations and approval gate. |
-| F46 Performance Review | Missing | No performance review output or integration. | Medium | High | 1-2 within review h | D7+ conditional | Potential regression findings tied to changed code; no fabricated benchmarks. |
-| F47 Maintainability Score | Missing | No maintainability assessment. | Low | Medium | 1-2 within review h | D7+ conditional | Documented rubric; result clearly AI assessment, not measured quality guarantee. |
+| F45 Security Review | Partial | Provider-backed structured assessment is restricted to changed-path evidence and explicitly labeled as AI review, not a security scanner. | High | Critical | 3-5 within review h | D7+ conditional | Actionable evidence-linked findings, explicit limitations and approval gate. |
+| F46 Performance Review | Partial | Provider-backed assessment can report evidence-linked risks; it explicitly does not claim measured benchmarks. | Medium | High | 1-2 within review h | D7+ conditional | Potential regression findings tied to changed code; no fabricated benchmarks. |
+| F47 Maintainability Score | Partial | Day 7 exposes a bounded AI assessment with rationale, model and limitations; it is not presented as measured quality. | Low | Medium | 1-2 within review h | D7+ conditional | Documented rubric; result clearly AI assessment, not measured quality guarantee. |
 
 ## 15. Documentation Agent
 
-**Source:** ai/documentation/main.py is a stub; no documentation result model/UI.
+**Source:** Day 7 implements `ai/documentation/main.py` and an editable preview in `PostChangePanel.tsx`.
 
-**API / contract:** No documentation API/schema.
+**API / contract:** The post-change contract persists generated PR title, description and changelog preview from verified workflow evidence.
 
-**Existing tests / verification:** No Documentation Agent tests.
+**Existing tests / verification:** Deterministic provider unit/API/browser fixtures verify generated preview content and persistence. Local UI edits are intentionally not persisted yet.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F48 PR Title | Missing | ai/documentation/main.py is a stub; no generated title contract. | Medium | High | 1 within docs h | D7 conditional | Title reflects validated work and is editable before publication. |
-| F49 PR Description | Missing | No documentation agent/result API/UI. | Medium | High | 2-3 within docs h | D7 conditional | Preview includes verified summary, implementation, actual tests and risks. |
-| F50 Changelog | Missing | No changelog output. | Low | Medium | 1 within docs h | D7 conditional | Concise change record linked to completed work; no invented outcomes. |
+| F48 PR Title | Complete | Day 8 saves bounded editable titles in a versioned workflow/repository/issue/plan/proposal-bound draft. | Medium | High | 1 within docs h | D7 conditional | Title reflects validated work and is editable before publication. |
+| F49 PR Description | Complete | Day 8 persists editable descriptions plus testing/review/limitations summaries and binds the saved version to publication approval. | Medium | High | 2-3 within docs h | D7 conditional | Preview includes verified summary, implementation, actual tests and risks. |
+| F50 Changelog | Complete | Day 8 persists bounded editable changelog content with optimistic version checking and refresh-safe retrieval. | Low | Medium | 1 within docs h | D7 conditional | Concise change record linked to completed work; no invented outcomes. |
 
 ## 16. Pull Request
 
@@ -202,8 +202,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F51 Developer Review Before PR | Missing | Plan approval exists but no separate final publication approval. | High | Critical | 2-3 within PR h | D7+ conditional | Review exact patch/tests/docs/base SHA; changed result invalidates approval. |
-| F52 GitHub Pull Request Creation | Missing | No commit/push/PR service; candidate branch creation does not publish file changes. | High | Critical | 12-20 package h | D7+ conditional | Approved validated changes committed to isolated branch; idempotent PR URL persisted; never merged automatically. |
+| F51 Developer Review Before PR | Complete | Day 8 adds persisted human review, exact proposal/document/base binding, explicit tests-not-run acknowledgment, expiring final approval and stale-input invalidation. | High | Critical | 2-3 within PR h | D7+ conditional | Review exact patch/tests/docs/base SHA; changed result invalidates approval. |
+| F52 GitHub Pull Request Creation | Partial | Day 9 adds owner-scoped read-only recovery for interrupted publication. It verifies the exact parent, commit message, changed-file set, file contents/deletions, branch head and PR head/base before persisting recovery; duplicate mutation and stale approval paths pass deterministic tests. Live GitHub mutation remains intentionally unverified. | High | Critical | 12-20 package h | D7+ conditional | Approved validated changes committed to isolated branch; idempotent PR URL persisted; never merged automatically. |
 
 ## 17. Reports
 
@@ -216,10 +216,10 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F53 Engineering Timeline | Partial | WorkflowEvent timeline exists; all events currently persist after graph returns. | Medium | High | 2-3 h | D6-D7 | Durable chronological stages/progress/failures survive reload and interruption. |
-| F54 Engineering Statistics | Missing | Dashboard is hard-coded; reports placeholder; no real aggregate contract. | Medium | Medium | 2-3 h | D7 | Counts/durations calculated from stored runs with scope/time-window definitions. |
+| F54 Engineering Statistics | Partial | Day 7 adds owner-scoped validation/test/review outcomes and a strict delivered-change success ratio. Duration and provider telemetry are not recorded, so they remain unavailable. | Medium | Medium | 2-3 h | D7 | Counts/durations calculated from stored runs with scope/time-window definitions. |
 | F55 AI Performance | Missing | No measured provider timing/token/cost telemetry; model_used alone is insufficient. | Medium | Medium | 2-4 h | D7+ conditional | Only recorded AI timings/usage displayed; estimates labeled; no data means unavailable. |
-| F56 Success Rate | Missing | No real success-rate calculation; ready_for_execution must not count as delivered change. | Medium | Medium | 1-2 h | D7 | Explicit success definition/denominator from stored results, including zero-run behavior. |
-| F57 Workflow History | Partial | Run list/detail and UI exist; last-50 limit and latest-run screen constrain history. | Medium | High | 2-3 h | D6-D7 | Select older runs by ID, correct repo filtering/pagination, persisted events/tasks readable. |
+| F56 Success Rate | Complete | Day 7 defines success as a terminal completed run with non-empty tasks, every task completed and one persisted code change per task; denominator is terminal completed/failed/cancelled runs under active filters. | Medium | Medium | 1-2 h | D7 | Explicit success definition/denominator from stored results, including zero-run behavior. |
+| F57 Workflow History | Complete | Day 6 adds owner-scoped paginated report history with repository/status/date filters and exact run-ID navigation; persisted task outcomes and code-change counts are shown. | Medium | High | 2-3 h | D6-D7 | Select older runs by ID, correct repo filtering/pagination, persisted events/tasks readable. |
 
 ## 18. Knowledge Base
 
@@ -247,7 +247,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F63 Engineering Dashboard | Broken | Dashboard renders hard-coded counts/repositories and contradictory empty states. | Medium | High | 2-4 h | D3,D7 | Real repository/issue/workflow data; one consistent loading/empty/error/success state. |
+| F63 Engineering Dashboard | Complete | Day 6 dashboard API and UI use owner-scoped persisted counts plus recent repository, issue, and workflow records with loading, error/retry, and empty states. | Medium | High | 2-4 h | D3,D7 | Real repository/issue/workflow data; one consistent loading/empty/error/success state. |
 
 ## 20. Notifications
 
@@ -259,7 +259,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F64 Workflow Notifications | Missing | Notifications route is a heading; no persisted read/unread notification contract. | Low | Medium | 2-4 h | D8 conditional | Meaningful events only, accurate read/unread persistence and clear empty state. |
+| F64 Workflow Notifications | Complete | Day 6 persists deduplicated plan-decision, workflow, and coding-task outcome notifications per user; list, unread count, mark-read/all-read, navigation, and empty state are implemented and tested. | Low | Medium | 2-4 h | D8 conditional | Meaningful events only, accurate read/unread persistence and clear empty state. |
 
 ## 21. Settings
 
@@ -271,7 +271,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F65 Application Settings | Partial | Onboarding configuration/theme persist; /settings page is a placeholder and flags are not fully honored. | Medium | Medium | 2-4 h | D3,D8 | Supported settings validated/saved and enforced; unsupported toggles not advertised. |
+| F65 Application Settings | Partial | Day 6 replaces the placeholder with authenticated account/GitHub status, persisted repository configuration summaries, validated configuration links, and logout. No unsupported global preference toggles are advertised; some stored project flags still need full runtime enforcement. | Medium | Medium | 2-4 h | D3,D8 | Supported settings validated/saved and enforced; unsupported toggles not advertised. |
 
 ## 22. User Profile
 
@@ -283,7 +283,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F66 User / Developer Profile | Partial | GET /auth/me and header/profile store exist; no profile editor/save endpoint. | Low | Medium | 1-3 h | D8 conditional | Real user details with loading/error; only approved editable fields persist. |
+| F66 User / Developer Profile | Complete | Day 6 adds a refresh-safe profile route using `/auth/me`, real avatar/username/email/account timestamps, loading/error retry, and read-only labeling for GitHub-managed identity. No unsupported editor is shown. | Low | Medium | 1-3 h | D8 conditional | Real user details with loading/error; only approved editable fields persist. |
 
 ## 23. UI / UX
 
@@ -298,7 +298,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | F67 Global UI Redesign | Partial | Shared shell/theme exist; older screens and placeholder/data inconsistencies remain. | Medium | Critical | 4-8 shared h | D2-D8 | Coherent minimal theme across shipped routes, without changing working API behavior. |
 | F68 Loading / Skeleton States | Partial | Loaders and disabled actions exist; no systematic skeleton coverage or duplicate-request tests. | Medium | Critical | 1-3 shared h | D2-D8 | Relevant operations preserve layout and disable duplicate mutations while loading. |
 | F69 Empty States | Partial | Shared issue empty state exists; dashboard contradicts populated state; latest-plan swallows errors. | Medium | High | 1-2 shared h | D2-D8 | Empty only after successful empty response; useful next action and no contradictions. |
-| F70 Error States | Partial | Local generic error/retry components exist; dependency-specific failures often collapsed. | High | Critical | 2-4 shared h | D2-D8 | Safe actionable errors and retry with correct unauthorized/forbidden precedence. |
+| F70 Error States | Partial | Publication UI surfaces safe backend permission, rate-limit, timeout, stale-approval and reconciliation messages. Day 9.1 browser checks verified missing-branch, mismatched-file and timeout failures plus retry and duplicate-action prevention. Other screens still contain generic dependency failures. | High | Critical | 2-4 shared h | D2-D8 | Safe actionable errors and retry with correct unauthorized/forbidden precedence. |
 | F71 Offline / Network States | Partial | GitHub client has timeouts/errors and Query retries once; Axios timeout/offline UX absent. | High | Critical | 3-5 shared h | D2-D8 | Offline, timeout, backend/GitHub/AI failure, 401/403/rate limit differentiated and bounded. |
 
 ## 24. Animations
@@ -347,7 +347,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F75 Provider Abstraction | Partial | LLMClient and Gemini/mock implementations tested; live provider configuration not verified. | Medium | Critical | 0.5-1 h | D4 | All agents use existing abstraction; deterministic tests and a separately recorded live smoke. |
+| F75 Provider Abstraction | Complete | LLMClient and deterministic providers remain tested. Day 9.1 made Gemini's strict Pydantic schemas compatible with google-genai 1.20, added a bounded SDK timeout, retained Pydantic response revalidation, and completed a non-sensitive live structured Gemini smoke with the configured model. | Medium | Critical | — | D4 | All agents use existing abstraction; deterministic tests and a separately recorded live smoke. |
 | F76 Structured AI Output | Partial | Pydantic and semantic plan validation tested; candidate coding identity/content checks incomplete. | High | Critical | 2-4 shared h | D4-D5 | Malformed/schema-valid-but-unsafe outputs rejected without corrupting persistent state. |
 
 ## 28. Security
@@ -361,8 +361,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F77 Secret Protection | Partial | Env files ignored/untracked currently; raw credential storage/log risks and tracked venv config remain. | High | Critical | 2-4 h | D2,D9 | No secrets in output/index; safe logging/storage decisions documented and tested. |
-| F78 Protected Branches | Missing | No active coding targets; candidate only guards fixed/default names and needs actual protection checks. | High | Critical | 1-2 shared h | D5 | All unsafe default/protected targets denied before mutation; existing feature branch verified. |
-| F79 AI Patch Safety | Missing | No active patch gate; same candidate defects as Safe Patch Validation. | High | Critical | 4-6 shared h | D5 | Fail-closed task/path/content validation; no arbitrary generated execution. |
+| F78 Protected Branches | Complete | Active branch creation rejects default/development/production targets and protected existing/created branches, and verifies the exact source SHA. | Medium | Critical | — | D5 | All unsafe default/protected targets denied before mutation; existing feature branch verified. |
+| F79 AI Patch Safety | Complete | The active coding endpoint enforces ownership, current approval, atomic eligibility, verified scope and fail-closed structured patch validation; generated code is never executed. | Medium | Critical | — | D5 | Fail-closed task/path/content validation; no arbitrary generated execution. |
 
 ## 29. Testing & Quality
 
@@ -374,8 +374,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F80 End-to-End Testing | Missing | Backend tests exist, root integration file is a stub; no browser end-to-end suite. | High | Critical | 4-8 h | D3-D9 | Core happy path plus approval denial, invalid patch, network and permission failures verified. |
-| F81 Regression Testing | Partial | 315 test functions found statically; 115 isolated tests passed; API/DB/live paths not executed. | High | Critical | 3-6 shared h | D2-D10 | Relevant isolated unit/API/DB/frontend checks pass and Week 1-5 flow remains intact. |
+| F80 End-to-End Testing | Partial | API/database journeys cover the persisted lifecycle. Day 9.1 adds an isolated browser fixture verifying reconciliation loading, deterministic remote failures, retry, verified recovery, refresh persistence, duplicate prevention and navigation. Live GitHub publication remains awaiting a designated repository and explicit write authorization. | High | Critical | 2-4 h | D3-D9 | Core happy path plus approval denial, invalid patch, network and permission failures verified. |
+| F81 Regression Testing | Partial | Day 9.1 complete safe backend suite passes: 405 passed and 13 opt-in tests skipped. Real Docker runner cases, frontend production build, ESLint, Alembic head and isolated browser reconciliation checks pass. Live GitHub mutation remains unverified. | High | Critical | 1-2 shared h | D2-D10 | Relevant isolated unit/API/DB/frontend checks pass and Week 1-5 flow remains intact. |
 
 ## 30. Deployment
 
@@ -387,7 +387,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F82 Demo/Deployment Readiness | Partial | Build/import/services/head pass locally; clean install/startup, migrations and live demo unverified. | High | High | 3-5 h | D9-D10 | Known demo repo/issue; documented env/commands; clean DB migration and full journey pass. |
+| F82 Demo/Deployment Readiness | Partial | Day 9 verifies the complete Alembic chain on a fresh isolated PostgreSQL database at single head `f7a8b9c0d1e2` and makes the pytest database migration-aware. Docker startup, clean install and live demo remain unverified. | High | High | 3-5 h | D9-D10 | Known demo repo/issue; documented env/commands; clean DB migration and full journey pass. |
 
 ## Cross-cutting final acceptance (requirements sections 31-34)
 

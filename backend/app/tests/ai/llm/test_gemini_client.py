@@ -5,8 +5,9 @@ import pytest
 from google.genai import errors as genai_errors
 
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult, IssueSeverity
+from ai.agents.engineering_planner.schemas import EngineeringPlanResult
 from ai.llm.base import LLMGenerationError
-from ai.llm.gemini_client import GeminiClient
+from ai.llm.gemini_client import GeminiClient, _gemini_schema
 
 
 def _valid_result() -> IssueAnalysisResult:
@@ -26,15 +27,27 @@ def test_requires_an_api_key():
 
 
 def test_model_name_reflects_configured_model():
-    with patch("ai.llm.gemini_client.genai.Client"):
+    with patch("ai.llm.gemini_client.genai.Client") as client_class:
         client = GeminiClient(api_key="fake-key", model="gemini-2.5-pro")
         assert client.model_name == "gemini-2.5-pro"
+        assert client_class.call_args.kwargs["http_options"].timeout == 45_000
 
 
 def test_defaults_to_the_cheap_flash_model():
     with patch("ai.llm.gemini_client.genai.Client"):
         client = GeminiClient(api_key="fake-key")
         assert client.model_name == "gemini-3.6-flash"
+
+
+def test_engineering_plan_schema_converts_single_literal_const_to_enum():
+    schema = _gemini_schema(EngineeringPlanResult.model_json_schema())
+
+    serialized = str(schema)
+    assert "additionalProperties" not in serialized
+    assert "'const'" not in serialized
+    assert schema["$defs"]["RequiredFile"]["properties"]["provenance"][
+        "enum"
+    ] == ["ai_suggestion"]
 
 
 @pytest.mark.asyncio
@@ -61,7 +74,8 @@ async def test_generate_structured_returns_the_parsed_result():
         assert kwargs["model"] == "gemini-3.6-flash"
         assert kwargs["contents"] == "user"
         assert kwargs["config"].system_instruction == "system"
-        assert kwargs["config"].response_schema is IssueAnalysisResult
+        assert kwargs["config"].response_schema["title"] == "IssueAnalysisResult"
+        assert "additionalProperties" not in str(kwargs["config"].response_schema)
 
 
 @pytest.mark.asyncio
@@ -109,6 +123,42 @@ async def test_generate_structured_wraps_api_errors():
                 user_prompt="user",
                 response_model=IssueAnalysisResult,
             )
+
+
+@pytest.mark.asyncio
+async def test_schema_rejection_retries_json_mode_and_revalidates():
+    with patch("ai.llm.gemini_client.genai.Client") as mock_client_cls:
+        mock_sdk_client = mock_client_cls.return_value
+        schema_error = genai_errors.ClientError(
+            code=400,
+            response_json={"error": {"message": "invalid schema", "status": "INVALID_ARGUMENT"}},
+        )
+        mock_sdk_client.aio.models.generate_content = AsyncMock(
+            side_effect=[
+                schema_error,
+                SimpleNamespace(
+                    parsed=None,
+                    text=(
+                        '{"problem_summary":"Summary","possible_cause":"Cause",'
+                        '"severity":"low","affected_areas":[],"recommendations":[],'
+                        '"confidence":0.4}'
+                    ),
+                ),
+            ]
+        )
+
+        result = await GeminiClient(api_key="fake-key").generate_structured(
+            system_prompt="system", user_prompt="user", response_model=IssueAnalysisResult
+        )
+
+        assert result.problem_summary == "Summary"
+        assert result.severity == IssueSeverity.LOW
+        assert mock_sdk_client.aio.models.generate_content.await_count == 2
+        fallback_config = mock_sdk_client.aio.models.generate_content.await_args_list[1].kwargs["config"]
+        assert fallback_config.response_schema is None
+        fallback_contents = mock_sdk_client.aio.models.generate_content.await_args_list[1].kwargs["contents"]
+        assert "validates against this schema" in fallback_contents
+        assert "IssueAnalysisResult" in fallback_contents
 
 
 @pytest.mark.asyncio

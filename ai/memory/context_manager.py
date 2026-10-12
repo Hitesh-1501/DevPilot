@@ -157,6 +157,12 @@ class ContextManager:
                 "possible_cause": analysis.possible_cause if analysis else None,
                 "repository_summary": understanding.summary if understanding else None,
                 "frameworks": understanding.frameworks if understanding else [],
+                "source_revision": state.get("source_revision"),
+                "coding_constraints": [
+                    "Only the current task and listed verified files are authorized.",
+                    "Do not modify configuration, dependency, credential, or Git metadata files.",
+                    "Return a proposal for developer review; do not claim it was committed or deployed.",
+                ],
             }
         )
 
@@ -174,6 +180,17 @@ class ContextManager:
                 for f in understanding.relevant_files
                 if f.path in wanted
             ]
+            context["files"].extend(
+                {
+                    "path": path,
+                    "role": "human-approved new file",
+                    "reason": "Approved engineering-plan scope; this path does not exist at the pinned revision.",
+                    "content": None,
+                    "authorized_create": True,
+                }
+                for path in task.authorized_create_files
+                if path in wanted
+            )
             context["relationships"] = [
                 r.model_dump(mode="json")
                 for r in understanding.relationships
@@ -194,4 +211,5 @@ class ContextManager:
                 else None
             ),
             "handoff": state.get("handoff", {}),
+            "source_revision": state.get("source_revision"),
         }

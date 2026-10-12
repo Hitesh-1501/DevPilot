@@ -3,11 +3,19 @@ import { getLatestEngineeringPlan } from "../../issues/api/engineeringPlanApi";
 import {
   cancelWorkflow,
   executeWorkflowTask,
+  executePublication,
+  reconcilePublication,
+  getPublicationLifecycle,
+  getWorkflow,
   listWorkflows,
+  preparePublication,
+  approvePublication,
+  runPostChangeAgents,
+  savePublicationDocumentation,
+  savePublicationReview,
   startWorkflow,
   type WorkflowRun,
 } from "../api/workflowApi";
-
 
 const POLL_MS = 2000;
 
@@ -18,23 +26,46 @@ export const workflowKeys = {
   plan: (repositoryId: string, issueNumber: number) =>
     ["workflows", "plan", repositoryId, issueNumber] as const,
   mine: ["workflows", "mine"] as const,
+  detail: (runId: string) => ["workflows", "detail", runId] as const,
+  publication: (runId: string) => ["workflows", "publication", runId] as const,
 };
 
-/** Runs for one issue, newest first. Polls while a run or task is executing. */
+/** Runs for one issue, newest first. Polls while a run is executing. */
 export function useIssueWorkflows(repositoryId: string, issueNumber: number) {
   return useQuery({
     queryKey: workflowKeys.issue(repositoryId, issueNumber),
     queryFn: () => listWorkflows(repositoryId, issueNumber),
     refetchInterval: (query) => {
       const latest = query.state.data?.[0];
-      if (!latest) return false;
-      const isRunning =
-        latest.status === "running" ||
-        latest.stages.some((s) => s.status === "running") ||
-        latest.tasks.some((t) => t.status === "in_progress");
-      return isRunning ? POLL_MS : false;
+      return latest?.status === "running" ||
+        latest?.stages.some((stage) => stage.status === "running") ||
+        latest?.tasks.some((task) => task.status === "in_progress")
+        ? POLL_MS
+        : false;
     },
   });
+}
+
+export function usePublicationLifecycle(runId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: workflowKeys.publication(runId ?? "none"),
+    queryFn: () => getPublicationLifecycle(runId as string),
+    enabled: Boolean(runId) && enabled,
+  });
+}
+
+export function usePublicationActions(runId: string) {
+  const queryClient = useQueryClient();
+  const update = (data: Awaited<ReturnType<typeof getPublicationLifecycle>>) =>
+    queryClient.setQueryData(workflowKeys.publication(runId), data);
+  return {
+    review: useMutation({ mutationFn: (input: Parameters<typeof savePublicationReview>[1]) => savePublicationReview(runId, input), onSuccess: update }),
+    documentation: useMutation({ mutationFn: (input: Parameters<typeof savePublicationDocumentation>[1]) => savePublicationDocumentation(runId, input), onSuccess: update }),
+    prepare: useMutation({ mutationFn: (message: string) => preparePublication(runId, message), onSuccess: update }),
+    approve: useMutation({ mutationFn: (input: { digest: string; acknowledge: boolean }) => approvePublication(runId, input.digest, input.acknowledge), onSuccess: update }),
+    publish: useMutation({ mutationFn: (digest: string) => executePublication(runId, digest), onSuccess: update }),
+    reconcile: useMutation({ mutationFn: (digest: string) => reconcilePublication(runId, digest), onSuccess: update }),
+  };
 }
 
 /** The issue's latest engineering plan, or null if none exists yet. */
@@ -50,6 +81,14 @@ export function useMyWorkflows() {
   return useQuery({
     queryKey: workflowKeys.mine,
     queryFn: () => listWorkflows(),
+  });
+}
+
+export function useWorkflowById(runId: string | null) {
+  return useQuery({
+    queryKey: workflowKeys.detail(runId ?? "none"),
+    queryFn: () => getWorkflow(runId as string),
+    enabled: Boolean(runId),
   });
 }
 
@@ -86,14 +125,13 @@ export function useCancelWorkflow(repositoryId: string, issueNumber: number) {
 
 export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number) {
   const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ runId, taskId }: { runId: string; taskId: string }) =>
       executeWorkflowTask(runId, taskId),
-    onSuccess: (run: WorkflowRun) => {
+    onSuccess: (run) => {
       queryClient.setQueryData<WorkflowRun[]>(
         workflowKeys.issue(repositoryId, issueNumber),
-        (runs = []) => runs.map((existing) => (existing.id === run.id ? run : existing)),
+        (runs = []) => runs.map((item) => (item.id === run.id ? run : item)),
       );
       void queryClient.invalidateQueries({
         queryKey: workflowKeys.issue(repositoryId, issueNumber),
@@ -103,3 +141,17 @@ export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number
   });
 }
 
+export function usePostChangeAgents(repositoryId: string, issueNumber: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, executeTests }: { runId: string; executeTests: boolean }) => runPostChangeAgents(runId, executeTests),
+    onSuccess: (run) => {
+      queryClient.setQueryData<WorkflowRun[]>(
+        workflowKeys.issue(repositoryId, issueNumber),
+        (runs = []) => runs.map((item) => (item.id === run.id ? run : item)),
+      );
+      queryClient.setQueryData(workflowKeys.detail(run.id), run);
+      void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+    },
+  });
+}
