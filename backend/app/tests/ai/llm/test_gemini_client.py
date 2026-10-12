@@ -26,9 +26,10 @@ def test_requires_an_api_key():
 
 
 def test_model_name_reflects_configured_model():
-    with patch("ai.llm.gemini_client.genai.Client"):
+    with patch("ai.llm.gemini_client.genai.Client") as client_class:
         client = GeminiClient(api_key="fake-key", model="gemini-2.5-pro")
         assert client.model_name == "gemini-2.5-pro"
+        assert client_class.call_args.kwargs["http_options"].timeout == 45_000
 
 
 def test_defaults_to_the_cheap_flash_model():
@@ -61,7 +62,8 @@ async def test_generate_structured_returns_the_parsed_result():
         assert kwargs["model"] == "gemini-3.6-flash"
         assert kwargs["contents"] == "user"
         assert kwargs["config"].system_instruction == "system"
-        assert kwargs["config"].response_schema is IssueAnalysisResult
+        assert kwargs["config"].response_schema["title"] == "IssueAnalysisResult"
+        assert "additionalProperties" not in str(kwargs["config"].response_schema)
 
 
 @pytest.mark.asyncio

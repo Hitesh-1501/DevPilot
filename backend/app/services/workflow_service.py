@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+import asyncio
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,7 @@ from ai.context.issue_context import RepositoryContext
 from ai.documentation.main import DocumentationAgent
 from ai.llm.base import LLMClient, LLMGenerationError
 from ai.llm.mock_client import MockLLMClient
+from ai.execution import DockerTestRunner
 from ai.graph.devpilot_graph import (
     GraphDependencies,
     build_devpilot_graph,
@@ -29,6 +31,7 @@ from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.repository import Repository
 from app.models.workflow import WorkflowRun
+from app.core.config import settings
 from app.repositories.workflow_repository import WorkflowClaimBusy, WorkflowRepository
 from app.repositories.issue_analysis_repository import IssueAnalysisRepository
 from app.services.github_account_client_service import GitHubAccountClientService
@@ -418,7 +421,7 @@ class WorkflowService:
         )
         return await self._reload(run.id)
 
-    async def run_post_change_agents(self, run_id: uuid.UUID) -> WorkflowRun:
+    async def run_post_change_agents(self, run_id: uuid.UUID, *, execute_tests: bool = False) -> WorkflowRun:
         """Persist impact, test status, review, and documentation for a completed patch."""
 
         try:
@@ -455,10 +458,25 @@ class WorkflowService:
         impact = ImpactAnalyzerAgent().analyze(
             changes, context.get("repository_understanding")
         )
-        testing = TestingAgent().analyze(changes)
+        testing_agent = TestingAgent()
+        if execute_tests and settings.TEST_RUNNER_ENABLED:
+            testing = await asyncio.to_thread(
+                testing_agent.execute, changes, DockerTestRunner(settings.TEST_RUNNER_IMAGE)
+            )
+        else:
+            testing = testing_agent.analyze(changes)
+            if execute_tests:
+                testing = testing.model_copy(update={
+                    "summary": "Isolated execution was requested but this deployment has TEST_RUNNER_ENABLED=false.",
+                    "execution_environment": "No code executed; build and configure the approved Docker runner first.",
+                })
         stage_status = dict(run.stage_status or {})
         stage_status[WorkflowStage.IMPACT_ANALYSIS.value] = StageStatus.COMPLETED.value
-        stage_status[WorkflowStage.TESTING.value] = StageStatus.SKIPPED.value
+        stage_status[WorkflowStage.TESTING.value] = (
+            StageStatus.FAILED.value if testing.status == "failed"
+            else StageStatus.COMPLETED.value if testing.commands
+            else StageStatus.SKIPPED.value
+        )
         events = [
             ExecutionEvent(
                 stage=WorkflowStage.IMPACT_ANALYSIS.value,
@@ -470,7 +488,7 @@ class WorkflowService:
             ExecutionEvent(
                 stage=WorkflowStage.TESTING.value,
                 agent="Testing Agent",
-                status="skipped",
+                status=("failed" if testing.status == "failed" else "completed" if testing.commands else "skipped"),
                 message=testing.summary,
                 data={"execution_status": testing.status},
             ),

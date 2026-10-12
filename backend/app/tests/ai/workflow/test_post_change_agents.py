@@ -1,7 +1,11 @@
 import pytest
 
 from ai.agents.impact_analyzer import ImpactAnalyzerAgent
-from ai.agents.post_change_schemas import DocumentationAgentOutput, ReviewAgentOutput
+from ai.agents.post_change_schemas import (
+    DocumentationAgentOutput,
+    ReviewAgentOutput,
+    TestCommandResult as CommandResult,
+)
 from ai.agents.review_agent import ReviewAgent
 from ai.agents.testing_agent import TestingAgent
 from ai.documentation.main import DocumentationAgent
@@ -69,6 +73,36 @@ def test_testing_agent_never_fabricates_execution_or_coverage():
     assert result.commands == []
     assert result.coverage_percent is None
     assert result.regression_status == "not_run"
+
+
+class FakeRunner:
+    def run(self, artifacts, commands):
+        assert artifacts["test_auth.py"].startswith("def test_login")
+        assert commands[-1][-1] == "test_auth.py"
+        return [
+            CommandResult(
+                command=" ".join(command), status="passed", exit_code=0,
+                duration_ms=5, output="ok",
+            )
+            for command in commands
+        ]
+
+
+def test_testing_agent_records_measured_isolated_execution():
+    changes = [{
+        "files": [{
+            "path": "test_auth.py", "action": "modify",
+            "new_content": "def test_login():\n    assert True\n",
+        }],
+    }]
+
+    result = TestingAgent().execute(changes, FakeRunner())
+
+    assert result.status == "passed"
+    assert result.regression_status == "passed"
+    assert len(result.commands) == 2
+    assert all(command.status == "passed" for command in result.commands)
+    assert result.coverage_percent is None
 
 
 @pytest.mark.asyncio
