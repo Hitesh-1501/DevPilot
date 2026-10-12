@@ -17,7 +17,12 @@ from app.models.user import User
 from app.models.workflow import WorkflowRun
 from app.tests.plan_fixtures import REVIEW_DETAILS
 from ai.agents.coding_agent.schemas import CodeChangeResult
-from ai.agents.post_change_schemas import DocumentationAgentOutput, ReviewAgentOutput
+from ai.agents.post_change_schemas import (
+    DocumentationAgentOutput,
+    ReviewAgentOutput,
+    TestCommandResult as CommandResult,
+    TestingResult as AgentTestingResult,
+)
 from ai.llm.base import LLMClient, LLMGenerationError
 from github.repositories.contents import FetchedFile
 from app.tests.ai.workflow.helpers import (
@@ -574,6 +579,50 @@ async def test_post_change_agents_require_completed_owned_run_and_persist_result
     )
     assert again.status_code == 200
     assert again.json()["post_change"] == result
+
+
+@pytest.mark.asyncio
+async def test_post_change_explicit_isolated_execution_persists_evidence(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        completed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert completed.status_code == 200
+
+    measured = AgentTestingResult(
+        status="not_run",
+        summary="Python syntax validation passed; no staged regression test was available.",
+        recommended_tests=["Run repository regression tests."],
+        commands=[CommandResult(
+            command="python -m compileall -q .", status="passed", exit_code=0,
+            duration_ms=14, output="",
+        )],
+        coverage_percent=None,
+        coverage_tool=None,
+        regression_status="not_run",
+        execution_environment="Disposable Docker container.",
+    )
+    with (
+        patch("app.services.workflow_service.settings.TEST_RUNNER_ENABLED", True),
+        patch("app.services.workflow_service.TestingAgent.execute", return_value=measured) as execute,
+        patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()),
+    ):
+        response = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change",
+            json={"execute_tests": True},
+            headers=_auth(seed),
+        )
+
+    assert response.status_code == 200
+    testing = response.json()["post_change"]["testing"]
+    assert testing["commands"][0]["command"] == "python -m compileall -q ."
+    assert testing["commands"][0]["status"] == "passed"
+    assert testing["commands"][0]["duration_ms"] == 14
+    assert testing["regression_status"] == "not_run"
+    execute.assert_called_once()
 
 
 @pytest.mark.asyncio

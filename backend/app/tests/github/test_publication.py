@@ -6,7 +6,7 @@ import pytest
 
 from github.branches import GitHubBranchProtectionError
 from github.publication import GitHubPublisher, PublicationUncertainError, PublishFile
-from github.utils.exceptions import GitHubConnectionError
+from github.utils.exceptions import GitHubConnectionError, GitHubValidationError
 
 
 @pytest.mark.asyncio
@@ -52,4 +52,22 @@ async def test_ambiguous_pr_creation_reconciles_existing_remote_pr():
     )
     assert result == {"pr_number": 9, "pr_url": expected["html_url"]}
     assert client.post.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_rejects_remote_commit_with_unapproved_file_scope():
+    client = AsyncMock()
+    client.get.side_effect = [
+        {"default_branch": "main", "permissions": {"push": True}},
+        {"protected": False, "commit": {"sha": "c" * 40}},
+        {"message": "safe", "parents": [{"sha": "a" * 40}]},
+        {"files": [{"filename": "app.py"}, {"filename": ".github/workflows/unsafe.yml"}]},
+    ]
+    with pytest.raises(GitHubValidationError, match="file scope"):
+        await GitHubPublisher(client).reconcile_publication(
+            "acme", "shop", base_branch="main", base_sha="a" * 40,
+            head_branch="devpilot/issue-5-publication", message="safe",
+            files=[PublishFile("app.py", "pass\n")],
+        )
+    client.post.assert_not_awaited()
 
