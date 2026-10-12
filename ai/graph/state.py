@@ -94,6 +94,7 @@ class ExecutableTask(BaseModel):
     estimated_complexity: str
     related_files: list[str] = Field(default_factory=list)
     related_files_verified: bool = False  # files were read by the AI
+    authorized_create_files: list[str] = Field(default_factory=list)
     expected_outcome: str
     status: TaskStatus = TaskStatus.PENDING
     order: int = 0

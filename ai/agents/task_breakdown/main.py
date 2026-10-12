@@ -44,10 +44,33 @@ class TaskBreakdownAgent:
         areas = analysis.affected_areas if analysis else []
 
         tasks: list[ExecutableTask] = []
+        required_paths = (
+            [item.path for item in plan.review_details.required_files]
+            if plan.review_details else []
+        )
+        source_paths = set(understanding.source_paths if understanding else [])
 
         for position, task in enumerate(order, start=1):
             task_type = task.type.value
             related, verified = self._related(task, areas, understanding)
+            task_text = f"{task.title}\n{task.description}".casefold()
+            scoped_required = [
+                path for path in required_paths
+                if path.casefold() in task_text
+            ]
+            authorized_creates = [path for path in scoped_required if path not in source_paths]
+            if scoped_required:
+                # Human-approved plan scope outranks model-ranked repository
+                # context. Existing candidates must also have been read before
+                # they become executable; absent candidates are explicit creates.
+                relevant_paths = {
+                    item.path for item in (understanding.relevant_files if understanding else [])
+                }
+                existing_required = set(scoped_required) - set(authorized_creates)
+                related = scoped_required[:MAX_RELATED_FILES]
+                verified = bool(existing_required) and existing_required <= relevant_paths
+            else:
+                related = related[:MAX_RELATED_FILES]
             tasks.append(
                 ExecutableTask(
                     id=task.id,
@@ -59,6 +82,7 @@ class TaskBreakdownAgent:
                     estimated_complexity=task.estimated_complexity.value,
                     related_files=related,
                     related_files_verified=verified,
+                    authorized_create_files=authorized_creates,
                     expected_outcome=OUTCOME_BY_TYPE.get(task_type, OUTCOME_BY_TYPE["other"]),
                     status=TaskStatus.READY if not task.dependencies else TaskStatus.PENDING,
                     order=position,

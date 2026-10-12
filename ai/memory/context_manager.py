@@ -180,6 +180,17 @@ class ContextManager:
                 for f in understanding.relevant_files
                 if f.path in wanted
             ]
+            context["files"].extend(
+                {
+                    "path": path,
+                    "role": "human-approved new file",
+                    "reason": "Approved engineering-plan scope; this path does not exist at the pinned revision.",
+                    "content": None,
+                    "authorized_create": True,
+                }
+                for path in task.authorized_create_files
+                if path in wanted
+            )
             context["relationships"] = [
                 r.model_dump(mode="json")
                 for r in understanding.relationships
