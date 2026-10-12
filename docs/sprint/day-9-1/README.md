@@ -205,3 +205,83 @@ Additional verification after the integration fixes:
 No real GitHub blob, tree, commit, branch or pull request exists. Publication approval and execution remain pending the user's separate authorization. Because tests are `not_run`, that approval must explicitly acknowledge the lack of an applicable executable test.
 
 The final local UI URL redirected to `/login` in a fresh isolated browser profile, so the persisted Workflow and Publication Preview screens were not rechecked visually in that profile. The same records and states were verified through DevPilot's authenticated application APIs; the earlier authenticated browser session verified Issue #1 and the updated scope. No authentication controls were bypassed for this final check.
+
+## 12. Authorized live publication attempt
+
+Classification: **Blocked safely by the stored GitHub OAuth token's repository-write scope**.
+
+The user explicitly authorized approval digest `f776ceb0b18201df8c2af20c3603094160aa0ec1fe990c9b932b9f67f45a36a5`, including acknowledgement that executable tests were `not_run`. Immediately before execution, DevPilot and GitHub revalidated:
+
+- repository identity, Issue #1's exact approved body, `master`, repository role and the absence of the proposed branch;
+- live `master` SHA `a3ef3ac02ee60e2b7e661ed6ef7698852dc15799`;
+- the exact one-file proposal and approved content;
+- proposal digest, approval digest, documentation version 1, approved review and `not_run` testing state.
+
+DevPilot persisted the final application approval and acknowledgement, then attempted publication once. GitHub rejected the first mutation, `POST /git/blobs`, with `404 Not Found`. DevPilot recorded `status=failed`, `error_code=GITHUB_PUBLICATION_FAILED`, and did not continue to tree, commit, branch or pull-request creation. The outcome was definite, so reconciliation and blind retry were correctly skipped.
+
+Independent read-back confirmed:
+
+- `master` remains at the pinned SHA;
+- `devpilot/issue-1-publication` does not exist;
+- no matching pull request exists;
+- the persisted failed state is stable across refresh;
+- `tests_not_run_acknowledged=true` and the final approval timestamp were preserved.
+
+At the time of that attempt, the configured OAuth scopes were `read:user,user:email`, which cannot write repository Git objects. Completing the live publication required configuring an appropriate repository-write OAuth scope, restarting the backend, and reconnecting GitHub so DevPilot could receive a newly authorized token. The failed approval was not eligible for reuse.
+
+## 13. Fresh OAuth and replacement publication preview
+
+Classification: **Fresh workflow verified and awaiting a new final publication authorization; no GitHub writes performed**.
+
+DevPilot was confirmed to use a classic GitHub OAuth App. The local configuration now requests the minimum repository-write scope suitable for this public disposable repository: `public_repo`, in addition to the existing identity scopes. After stopping the stale backend process, restarting the selector-loop development server, and completing a fresh GitHub authorization, the authenticated `/user` response reported the effective scopes `public_repo, read:user, user:email`. No credential or token value was printed.
+
+The post-reconnect read-only preflight confirmed:
+
+- repository `Hitesh-1501/CalculateAgeInMinutes`, default branch `master`;
+- effective repository permissions include `pull`, `triage`, `push`, `maintain`, and `admin`;
+- Issue #1 remains open with title `DevPilot publication smoke test`;
+- live `master` remains `a3ef3ac02ee60e2b7e661ed6ef7698852dc15799`;
+- `devpilot/issue-1-publication` remains absent.
+
+A new approval chain was created through DevPilot's application APIs. The failed publication and its approval digest were not reused:
+
+- analysis `fa66170e-9cb1-4c32-aea6-1ef95e5554ee`, model `gemini-3.6-flash`;
+- engineering plan `53bee45a-f416-4340-aa11-e1c908cda2db`, containing exactly one approved task and one required file;
+- workflow `d341ded5-f15b-42d6-a1fc-1a00f4df8978`, completed with the isolated branch still represented truthfully as `proposed`, `created=false`;
+- Coding Agent proposal creates only `devpilot-publication-smoke.md` with the exact persisted three-line Markdown content;
+- Testing Agent status `not_run`, with no commands executed because `TEST_RUNNER_ENABLED=false`;
+- Review decision `approved` and documentation draft version 1;
+- proposal digest `388b4fee84a452ba95dfd2b089baacd4686b29278e0a46890172c908c13f84d4`;
+- new approval digest `5fb85f1115f3cb6238bd036604216b74852ecb3a8806f59c0ec2133aed114d46`;
+- publication status `awaiting_approval`, source branch `devpilot/issue-1-publication`, target `master`, commit message `Add DevPilot publication smoke marker`.
+
+The authenticated Workflow screen rendered the persisted task, exact one-file readiness state, `not run` testing result, approved human review, documentation version, source and target branches, pinned SHA, and disabled final approval control. The acknowledgement checkbox and `PUBLISH` confirmation were intentionally left untouched. A final read-only GitHub check again confirmed that `master` was unchanged and the source branch remained absent.
+
+Verification for this checkpoint:
+
+- OAuth and publication API/GitHub tests: **23 passed**;
+- workflow API regression: **22 passed**;
+- isolated AI regression: **165 passed, 4 skipped**;
+- frontend TypeScript/Vite build: **passed**, 2,042 modules transformed;
+- frontend ESLint: **passed**.
+
+One attempted combined pytest command selected zero tests because its supplied AI path was invalid; it was superseded by the successful direct workflow API run and the documented isolated AI suite above.
+
+No blob, tree, commit, branch, pull request, direct `master` update, merge, or deployment was performed. The new digest requires separate explicit user authorization that also acknowledges the truthful `not_run` test state before DevPilot's final approval and publication endpoints may be called.
+
+## 14. Successful live GitHub publication
+
+Classification: **Published successfully through DevPilot's guarded publication service**.
+
+After separate explicit authorization of workflow `d341ded5-f15b-42d6-a1fc-1a00f4df8978` and approval digest `5fb85f1115f3cb6238bd036604216b74852ecb3a8806f59c0ec2133aed114d46`, DevPilot revalidated the OAuth scope, repository identity, Issue #1 scope, exact persisted proposal, documentation version, review decision, target branch and pinned `master` SHA. The user explicitly acknowledged the truthful `not_run` Testing Agent status.
+
+DevPilot then created the authorized Git objects and pull request in the disposable demonstration repository:
+
+- repository: `Hitesh-1501/CalculateAgeInMinutes`;
+- source branch: `devpilot/issue-1-publication`;
+- target branch: `master`;
+- commit: `95927ce947112eab1a88028c9abcd344032b15bb`;
+- pull request: `https://github.com/Hitesh-1501/CalculateAgeInMinutes/pull/2`;
+- persisted publication status: `pr_created`.
+
+Independent GitHub read-back verified that the remote branch points to the saved commit, the commit parent is the approved pinned SHA, the commit message and exact one-file content match the persisted proposal, the pull request is open with the expected source and target branches, and `master` remains unchanged. The pull request was not merged or closed.
