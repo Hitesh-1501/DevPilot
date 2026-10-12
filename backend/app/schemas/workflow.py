@@ -38,6 +38,7 @@ class WorkflowTaskResponse(BaseModel):
     estimated_complexity: str
     related_files: list[str]
     related_files_verified: bool = False
+    authorized_create_files: list[str] = Field(default_factory=list)
     expected_outcome: str
     status: str
     order: int

@@ -78,12 +78,14 @@ def build_coding_prompt(context: dict[str, Any]) -> str:
             lines.append(f"\n### File: {path} (Role: {role})")
             if f.get("reason"):
                 lines.append(f"*Context Note: {f['reason']}*")
+            if f.get("authorized_create"):
+                lines.append("*Authorization: This exact path may be created. It has no existing content.*")
             if content:
                 lines.append("```")
                 lines.append(content.rstrip())
                 lines.append("```")
             else:
-                lines.append("*(Existing file content reference)*")
+                lines.append("*(No existing content.)*" if f.get("authorized_create") else "*(Existing file content reference)*")
 
     # 5. Verified File Relationships
     relationships = context.get("relationships", [])
