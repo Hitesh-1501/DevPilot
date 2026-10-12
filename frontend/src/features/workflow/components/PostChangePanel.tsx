@@ -62,6 +62,7 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
           <p><strong>Coverage:</strong> {testing.coverage_percent === null ? "Unavailable" : `${testing.coverage_percent}% (${testing.coverage_tool})`}</p>
           <p><strong>Regression check:</strong> {testing.regression_status.replace("_", " ")}</p>
           <p className="post-change__caution">{testing.execution_environment}</p>
+          {testing.commands.length > 0 && <div><strong>Executed commands</strong><ul>{testing.commands.map((command, index) => <li key={`${command.command}:${index}`}><code>{command.command}</code> — {command.status}, exit {command.exit_code ?? "none"}, {command.duration_ms} ms{command.output ? <pre>{command.output}</pre> : null}</li>)}</ul></div>}
           {testing.recommended_tests.length > 0 && <ul>{testing.recommended_tests.map((test) => <li key={test}>{test}</li>)}</ul>}
         </div>
       )}

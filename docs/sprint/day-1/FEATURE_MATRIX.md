@@ -159,7 +159,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F41 Testing Agent | Partial | Day 7 integrates the agent, persistence and UI, but it safely returns `not_run` until a bounded disposable execution environment is implemented. | High | Critical | 12-20 package h | D7+ conditional | Approved tests execute in bounded isolated environment; structured provenance/results persisted. |
+| F41 Testing Agent | Partial | Day 9.1 adds explicit opt-in execution of server-allowlisted Python syntax/tests in disposable Docker containers with non-root execution, no network/socket/secrets, read-only inputs/root, bounded tmpfs/CPU/memory/PIDs/time/output, cleanup, persisted command evidence, and UI rendering. Unsupported file types and syntax-only checks remain truthfully `not_run`; broader repository test discovery is not implemented. | High | Critical | 4-8 package h | D7+ conditional | Approved tests execute in bounded isolated environment; structured provenance/results persisted. |
 | F42 Test Summary | Partial | Structured persisted summaries distinguish recommended commands from commands actually executed and expose explicit not-run reasons. | Medium | High | 1-2 within package h | D7+ conditional | Summary reports actual executed cases, exit status, failures and not-run cases. |
 | F43 Coverage | Partial | Contract and UI expose measured coverage only; Day 7 correctly reports unavailable because no test command ran. | Medium | High | 1-2 within package h | D7+ conditional | Only measured coverage shown with tool/run provenance; unavailable remains unavailable. |
 | F44 Regression Check | Partial | Contract and UI expose regression status and recommendations; controlled execution remains unavailable, so status is `not_run`. | High | Critical | 2-4 within package h | D7+ conditional | Existing approved regression suite checked against controlled patch; failures block success. |
@@ -203,7 +203,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
 | F51 Developer Review Before PR | Complete | Day 8 adds persisted human review, exact proposal/document/base binding, explicit tests-not-run acknowledgment, expiring final approval and stale-input invalidation. | High | Critical | 2-3 within PR h | D7+ conditional | Review exact patch/tests/docs/base SHA; changed result invalidates approval. |
-| F52 GitHub Pull Request Creation | Partial | Commit/tree/isolated-branch/PR publication and reconciliation are implemented and verified with deterministic GitHub substitutes; live GitHub mutation remains intentionally unverified. | High | Critical | 12-20 package h | D7+ conditional | Approved validated changes committed to isolated branch; idempotent PR URL persisted; never merged automatically. |
+| F52 GitHub Pull Request Creation | Partial | Day 9 adds owner-scoped read-only recovery for interrupted publication. It verifies the exact parent, commit message, changed-file set, file contents/deletions, branch head and PR head/base before persisting recovery; duplicate mutation and stale approval paths pass deterministic tests. Live GitHub mutation remains intentionally unverified. | High | Critical | 12-20 package h | D7+ conditional | Approved validated changes committed to isolated branch; idempotent PR URL persisted; never merged automatically. |
 
 ## 17. Reports
 
@@ -298,7 +298,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 | F67 Global UI Redesign | Partial | Shared shell/theme exist; older screens and placeholder/data inconsistencies remain. | Medium | Critical | 4-8 shared h | D2-D8 | Coherent minimal theme across shipped routes, without changing working API behavior. |
 | F68 Loading / Skeleton States | Partial | Loaders and disabled actions exist; no systematic skeleton coverage or duplicate-request tests. | Medium | Critical | 1-3 shared h | D2-D8 | Relevant operations preserve layout and disable duplicate mutations while loading. |
 | F69 Empty States | Partial | Shared issue empty state exists; dashboard contradicts populated state; latest-plan swallows errors. | Medium | High | 1-2 shared h | D2-D8 | Empty only after successful empty response; useful next action and no contradictions. |
-| F70 Error States | Partial | Local generic error/retry components exist; dependency-specific failures often collapsed. | High | Critical | 2-4 shared h | D2-D8 | Safe actionable errors and retry with correct unauthorized/forbidden precedence. |
+| F70 Error States | Partial | Publication UI surfaces safe backend permission, rate-limit, timeout, stale-approval and reconciliation messages. Day 9.1 browser checks verified missing-branch, mismatched-file and timeout failures plus retry and duplicate-action prevention. Other screens still contain generic dependency failures. | High | Critical | 2-4 shared h | D2-D8 | Safe actionable errors and retry with correct unauthorized/forbidden precedence. |
 | F71 Offline / Network States | Partial | GitHub client has timeouts/errors and Query retries once; Axios timeout/offline UX absent. | High | Critical | 3-5 shared h | D2-D8 | Offline, timeout, backend/GitHub/AI failure, 401/403/rate limit differentiated and bounded. |
 
 ## 24. Animations
@@ -347,7 +347,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F75 Provider Abstraction | Partial | LLMClient and Gemini/mock implementations tested; live provider configuration not verified. | Medium | Critical | 0.5-1 h | D4 | All agents use existing abstraction; deterministic tests and a separately recorded live smoke. |
+| F75 Provider Abstraction | Complete | LLMClient and deterministic providers remain tested. Day 9.1 made Gemini's strict Pydantic schemas compatible with google-genai 1.20, added a bounded SDK timeout, retained Pydantic response revalidation, and completed a non-sensitive live structured Gemini smoke with the configured model. | Medium | Critical | — | D4 | All agents use existing abstraction; deterministic tests and a separately recorded live smoke. |
 | F76 Structured AI Output | Partial | Pydantic and semantic plan validation tested; candidate coding identity/content checks incomplete. | High | Critical | 2-4 shared h | D4-D5 | Malformed/schema-valid-but-unsafe outputs rejected without corrupting persistent state. |
 
 ## 28. Security
@@ -374,8 +374,8 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F80 End-to-End Testing | Missing | Backend tests exist, root integration file is a stub; no browser end-to-end suite. | High | Critical | 4-8 h | D3-D9 | Core happy path plus approval denial, invalid patch, network and permission failures verified. |
-| F81 Regression Testing | Partial | 315 test functions found statically; 115 isolated tests passed; API/DB/live paths not executed. | High | Critical | 3-6 shared h | D2-D10 | Relevant isolated unit/API/DB/frontend checks pass and Week 1-5 flow remains intact. |
+| F80 End-to-End Testing | Partial | API/database journeys cover the persisted lifecycle. Day 9.1 adds an isolated browser fixture verifying reconciliation loading, deterministic remote failures, retry, verified recovery, refresh persistence, duplicate prevention and navigation. Live GitHub publication remains awaiting a designated repository and explicit write authorization. | High | Critical | 2-4 h | D3-D9 | Core happy path plus approval denial, invalid patch, network and permission failures verified. |
+| F81 Regression Testing | Partial | Day 9.1 complete safe backend suite passes: 405 passed and 13 opt-in tests skipped. Real Docker runner cases, frontend production build, ESLint, Alembic head and isolated browser reconciliation checks pass. Live GitHub mutation remains unverified. | High | Critical | 1-2 shared h | D2-D10 | Relevant isolated unit/API/DB/frontend checks pass and Week 1-5 flow remains intact. |
 
 ## 30. Deployment
 
@@ -387,7 +387,7 @@ Risk is implementation/security risk. Requirement priority is retained verbatim.
 
 | ID / feature | Status | Missing functionality / evidence | Risk | Requirement priority | Effort | Target day | Acceptance criteria |
 |---|---|---|---|---|---|---|---|
-| F82 Demo/Deployment Readiness | Partial | Build/import/services/head pass locally; clean install/startup, migrations and live demo unverified. | High | High | 3-5 h | D9-D10 | Known demo repo/issue; documented env/commands; clean DB migration and full journey pass. |
+| F82 Demo/Deployment Readiness | Partial | Day 9 verifies the complete Alembic chain on a fresh isolated PostgreSQL database at single head `f7a8b9c0d1e2` and makes the pytest database migration-aware. Docker startup, clean install and live demo remain unverified. | High | High | 3-5 h | D9-D10 | Known demo repo/issue; documented env/commands; clean DB migration and full journey pass. |
 
 ## Cross-cutting final acceptance (requirements sections 31-34)
 

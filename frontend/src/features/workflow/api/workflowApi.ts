@@ -297,10 +297,10 @@ export const executeWorkflowTask = async (runId: string, taskId: string): Promis
   return data;
 };
 
-export const runPostChangeAgents = async (runId: string): Promise<WorkflowRun> => {
+export const runPostChangeAgents = async (runId: string, executeTests: boolean): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>(
     `/workflows/${runId}/post-change`,
-    undefined,
+    { execute_tests: executeTests },
     { timeout: 100_000 },
   );
   return data;
@@ -352,3 +352,11 @@ export const executePublication = async (
   (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/execute`, {
     approval_digest: approvalDigest,
   }, { timeout: 100_000 })).data;
+
+export const reconcilePublication = async (
+  runId: string,
+  approvalDigest: string,
+): Promise<PublicationLifecycle> =>
+  (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/reconcile`, {
+    approval_digest: approvalDigest,
+  }, { timeout: 30_000 })).data;
