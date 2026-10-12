@@ -5,6 +5,7 @@ import pytest
 from httpx import AsyncClient
 
 from ai.llm.base import LLMClient
+from app.tests.plan_fixtures import REVIEW_DETAILS
 from app.core.security import create_access_token
 from app.database.session import AsyncSessionLocal
 from app.models.github_account import GitHubAccount
@@ -22,6 +23,7 @@ class _FakeLLMClient(LLMClient):
     async def generate_structured(self, *, system_prompt, user_prompt, response_model):
         return response_model.model_validate(
             {
+                "review_details": REVIEW_DETAILS,
                 "summary": "Fix it.",
                 "approach": "Stream instead of buffering.",
                 "tasks": [

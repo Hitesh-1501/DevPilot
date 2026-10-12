@@ -117,7 +117,7 @@ async def test_agent_wraps_unexpected_errors_as_llm_generation_error():
     fake_client = _FakeLLMClient(error=RuntimeError("provider is down"))
     agent = IssueAnalyzerAgent(llm_client=fake_client)
 
-    with pytest.raises(LLMGenerationError, match="provider is down"):
+    with pytest.raises(LLMGenerationError, match="AI provider unavailable"):
         await agent.analyze(_make_context())
 
 

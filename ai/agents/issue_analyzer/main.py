@@ -4,6 +4,7 @@ from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
 from ai.context.issue_context import IssueAnalysisContext
 from ai.llm.base import LLMClient, LLMGenerationError
 from ai.llm.mock_client import MockLLMClient
+from ai.llm.structured import generate_validated
 from ai.prompts.issue_analysis import (
     ISSUE_ANALYSIS_SYSTEM_PROMPT,
     build_issue_analysis_prompt,
@@ -46,7 +47,7 @@ class IssueAnalyzerAgent:
         user_prompt = build_issue_analysis_prompt(context)
 
         try:
-            return await self._llm_client.generate_structured(
+            return await generate_validated(self._llm_client,
                 system_prompt=ISSUE_ANALYSIS_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
                 response_model=IssueAnalysisResult,
@@ -57,5 +58,5 @@ class IssueAnalyzerAgent:
             # Never let a provider-specific exception leak past the
             # abstraction layer's own error type.
             raise LLMGenerationError(
-                f"Issue analysis failed: {error}"
+                "Issue analysis failed. Please retry."
             ) from error

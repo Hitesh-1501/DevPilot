@@ -34,6 +34,14 @@ export interface EngineeringPlan {
   approach: string | null;
   tasks: EngineeringTask[];
   testing_strategy: string[];
+  review_details: {
+    business_impact: string;
+    implementation_risk: "low" | "medium" | "high" | "unknown";
+    risk_rationale: string;
+    rollback_plan: string;
+    required_files: { path: string; provenance: "ai_suggestion"; rationale: string }[];
+    estimated_effort: string;
+  } | null;
   error_message: string | null;
   created_at: string;
 }
@@ -50,7 +58,7 @@ export const generateEngineeringPlan = async (
   const { data } = await authenticatedClient.post<EngineeringPlan>(
     `/github/repositories/${repositoryId}/issues/${issueNumber}/engineering-plan`,
     null,
-    { params: analysisId ? { analysis_id: analysisId } : undefined },
+    { params: analysisId ? { analysis_id: analysisId } : undefined, timeout: 60000 },
   );
   return data;
 };
@@ -65,7 +73,7 @@ export const getLatestEngineeringPlan = async (
     );
     return data;
   } catch (error: any) {
-    if (error?.response?.status === 404) return null;
+    if (error?.response?.status === 404 && error?.response?.data?.error?.code === "ENGINEERING_PLAN_NOT_FOUND") return null;
     throw error;
   }
 };

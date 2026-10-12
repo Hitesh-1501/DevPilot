@@ -12,6 +12,7 @@ from app.models.issue_analysis import AnalysisStatus, IssueAnalysis
 from app.models.repository import Repository
 from app.repositories.issue_analysis_repository import IssueAnalysisRepository
 from app.services.llm_client_factory import get_llm_client
+from app.repositories.issue_generation_lock import lock_issue
 
 
 class IssueAnalysisService:
@@ -72,10 +73,13 @@ class IssueAnalysisService:
         recordable outcome, not an exception for the caller to handle.
         """
 
+        if issue.repository_id != repository.id:
+            raise ValueError("Issue does not belong to this repository.")
+        await lock_issue(self._repository.db, issue.id)
         analysis = await self._repository.create(
             issue_id=issue.id,
             status=AnalysisStatus.IN_PROGRESS,
-            model_used=self._get_agent().model_name,
+            model_used="unavailable",
         )
 
         context = build_issue_analysis_context(
@@ -95,12 +99,15 @@ class IssueAnalysisService:
         )
 
         try:
+            analysis.model_used = self._get_agent().model_name
             result = await self._get_agent().analyze(context)
         except LLMGenerationError as error:
             return await self._repository.mark_failed(
                 analysis,
                 error_message=str(error),
             )
+        except Exception:
+            return await self._repository.mark_failed(analysis, error_message="AI provider unavailable. Please retry.")
 
         return await self._repository.mark_completed(
             analysis,

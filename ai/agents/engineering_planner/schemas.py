@@ -1,8 +1,47 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class RequiredFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=240)
+    provenance: Literal["ai_suggestion"] = "ai_suggestion"
+    rationale: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+
+    @field_validator("path")
+    @classmethod
+    def safe_path(cls, value: str) -> str:
+        # These are candidates, never authority to read or modify a file.
+        parts = value.split("/")
+        protected = {".git", ".ssh", ".aws", ".github"}
+        manifests = {"package.json", "package-lock.json", "pyproject.toml", "requirements.txt",
+                     "dockerfile", "docker-compose.yml", "compose.yml", "alembic.ini",
+                     "cargo.toml", "go.mod", "go.sum", "gemfile", "makefile", ".gitmodules", ".npmrc"}
+        devices = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+        if (value != value.strip() or "\\" in value or ":" in value
+                or any(ord(c) < 32 or c in "%*?<>|" for c in value)
+                or any(p in {"", ".", ".."} or p.endswith((" ", ".")) for p in parts)
+                or any(p.lower() in protected or p.lower().startswith(".env") for p in parts)
+                or any(p.split(".")[0].upper() in devices for p in parts)
+                or parts[-1].lower().endswith((".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".config"))
+                or parts[-1].lower() in manifests):
+            raise ValueError("File candidate must be a safe, unprotected repository-relative path.")
+        return value
+
+
+class PlanReviewDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    business_impact: str = Field(min_length=1, max_length=4000)
+    implementation_risk: Literal["low", "medium", "high", "unknown"]
+    risk_rationale: str = Field(min_length=1, max_length=4000)
+    rollback_plan: str = Field(min_length=1, max_length=4000)
+    required_files: list[RequiredFile] = Field(max_length=30)
+    estimated_effort: str = Field(min_length=1, max_length=2000,
+                                 description="Unmeasured AI guidance with assumptions and uncertainty, not measured hours.")
 
 
 class TaskType(str, Enum):
@@ -39,7 +78,9 @@ class TaskComplexity(str, Enum):
 class EngineeringTask(BaseModel):
     """One task within an engineering plan."""
 
-    id: str = Field(
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$",
         description=(
             "A short, unique identifier for this task within the "
             "plan, e.g. 'T1', 'T2'. Referenced by other tasks' "
@@ -47,9 +88,9 @@ class EngineeringTask(BaseModel):
         )
     )
 
-    title: str = Field(description="A short, specific task title.")
+    title: str = Field(min_length=1, max_length=300, description="A short, specific task title.")
 
-    description: str = Field(
+    description: str = Field(min_length=1, max_length=6000,
         description=(
             "What needs to be done and why, specific enough for a "
             "developer to start work without needing to ask "
@@ -82,18 +123,23 @@ class EngineeringPlanResult(BaseModel):
     structured-output contract handed directly to the LLM client.
     """
 
-    summary: str = Field(
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, revalidate_instances="always")
+
+    # Nullable for historical plans. New generations and approvals require it.
+    review_details: PlanReviewDetails | None = None
+
+    summary: str = Field(min_length=1, max_length=6000,
         description="A short summary of what this plan accomplishes."
     )
 
-    approach: str = Field(
+    approach: str = Field(min_length=1, max_length=12000,
         description=(
             "The overall implementation approach/strategy, in plain "
             "language — not code, not a file-by-file diff."
         )
     )
 
-    tasks: list[EngineeringTask] = Field(
+    tasks: list[EngineeringTask] = Field(max_length=100,
         description="The ordered breakdown of work, at least one task."
     )
 

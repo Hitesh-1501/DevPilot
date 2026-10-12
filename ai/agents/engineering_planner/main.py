@@ -5,6 +5,7 @@ from ai.agents.engineering_planner.validation import validate_engineering_plan
 from ai.context.engineering_plan_context import EngineeringPlanContext
 from ai.llm.base import LLMClient, LLMGenerationError
 from ai.llm.mock_client import MockLLMClient
+from ai.llm.structured import generate_validated
 from ai.prompts.engineering_plan import (
     ENGINEERING_PLAN_SYSTEM_PROMPT,
     build_engineering_plan_prompt,
@@ -49,7 +50,7 @@ class EngineeringPlannerAgent:
         user_prompt = build_engineering_plan_prompt(context)
 
         try:
-            result = await self._llm_client.generate_structured(
+            result = await generate_validated(self._llm_client,
                 system_prompt=ENGINEERING_PLAN_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
                 response_model=EngineeringPlanResult,
@@ -60,9 +61,9 @@ class EngineeringPlannerAgent:
             # Never let a provider-specific exception leak past the
             # abstraction layer's own error type.
             raise LLMGenerationError(
-                f"Engineering plan generation failed: {error}"
+                "Engineering plan generation failed. Please retry."
             ) from error
 
-        validate_engineering_plan(result)
+        validate_engineering_plan(result, require_review=True)
 
         return result

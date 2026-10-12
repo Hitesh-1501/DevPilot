@@ -17,7 +17,7 @@ class EngineeringPlanValidationError(Exception):
     """
 
 
-def validate_engineering_plan(plan: EngineeringPlanResult) -> None:
+def validate_engineering_plan(plan: EngineeringPlanResult, *, require_review: bool = False) -> None:
     """Validate an ``EngineeringPlanResult`` beyond its Pydantic schema.
 
     Collects every problem found rather than raising on the first one,
@@ -29,6 +29,15 @@ def validate_engineering_plan(plan: EngineeringPlanResult) -> None:
 
     errors: list[str] = []
 
+    if require_review and plan.review_details is None:
+        errors.append("Plan review details are missing. Regenerate the plan before approval.")
+    if require_review and (not plan.testing_strategy or any(not item.strip() for item in plan.testing_strategy)):
+        errors.append("A concrete testing strategy is required.")
+    if plan.review_details:
+        paths = [item.path.casefold() for item in plan.review_details.required_files]
+        if len(paths) != len(set(paths)):
+            errors.append("Duplicate required file candidates.")
+
     if not plan.tasks:
         # Nothing else to check without any tasks — report and stop.
         raise EngineeringPlanValidationError(
@@ -38,6 +47,10 @@ def validate_engineering_plan(plan: EngineeringPlanResult) -> None:
     errors.extend(_find_duplicate_id_errors(plan.tasks))
     errors.extend(_find_invalid_dependency_errors(plan.tasks))
     errors.extend(_find_cycle_errors(plan.tasks))
+    if require_review:
+        positions = {task.id: index for index, task in enumerate(plan.tasks)}
+        if any(positions.get(dep, -1) >= positions[task.id] for task in plan.tasks for dep in task.dependencies):
+            errors.append("Tasks must be ordered after their dependencies.")
 
     if errors:
         raise EngineeringPlanValidationError(" ".join(errors))
@@ -68,6 +81,8 @@ def _find_invalid_dependency_errors(
     errors: list[str] = []
 
     for task in tasks:
+        if len(task.dependencies) != len(set(task.dependencies)):
+            errors.append(f"Task '{task.id}' has duplicate dependencies.")
         for dependency_id in task.dependencies:
             if dependency_id == task.id:
                 errors.append(

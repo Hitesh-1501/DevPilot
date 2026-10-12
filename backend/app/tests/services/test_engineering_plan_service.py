@@ -3,6 +3,7 @@ from uuid import uuid4
 from unittest.mock import patch
 
 from ai.llm.base import LLMClient, LLMGenerationError
+from app.tests.plan_fixtures import REVIEW_DETAILS
 from app.database.session import AsyncSessionLocal
 from app.models.github_account import GitHubAccount
 from app.models.issue import Issue
@@ -32,6 +33,7 @@ class _FakeLLMClient(LLMClient):
 
 
 _VALID_PLAN_PAYLOAD = {
+    "review_details": REVIEW_DETAILS,
     "summary": "Fix it.",
     "approach": "Stream instead of buffering.",
     "tasks": [

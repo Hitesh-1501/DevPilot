@@ -28,6 +28,8 @@ export const analyzeIssue = async (
 ): Promise<IssueAnalysis> => {
   const { data } = await authenticatedClient.post<IssueAnalysis>(
     `/github/repositories/${repositoryId}/issues/${issueNumber}/analyze`,
+    null,
+    { timeout: 70000 },
   );
   return data;
 };
@@ -42,7 +44,7 @@ export const getLatestAnalysis = async (
     );
     return data;
   } catch (error: any) {
-    if (error?.response?.status === 404) return null;
+    if (error?.response?.status === 404 && error?.response?.data?.error?.code === "ISSUE_ANALYSIS_NOT_FOUND") return null;
     throw error;
   }
 };

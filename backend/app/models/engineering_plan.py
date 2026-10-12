@@ -126,6 +126,8 @@ class EngineeringPlan(Base):
         default=list,
     )
 
+    review_details: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
     # Populated only when status == FAILED — either an LLMGenerationError
     # (the model call itself failed) or an EngineeringPlanValidationError
     # (the model returned a plan that doesn't hold together: duplicate
