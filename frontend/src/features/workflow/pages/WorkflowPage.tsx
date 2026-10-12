@@ -47,6 +47,7 @@ export default function WorkflowPage() {
     candidateRun?.post_change?.status === "completed",
   );
   const [executingTaskId, setExecutingTaskId] = useState<string | null>(null);
+  const [executeIsolatedTests, setExecuteIsolatedTests] = useState(false);
 
   if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) {
     return <LoadingState label="Loading AI workflow…" />;
@@ -157,15 +158,18 @@ export default function WorkflowPage() {
             </button>
           )}
           {run?.status === "completed" && run.post_change?.status !== "completed" && (
-            <button
+            <><label className="workflow-test-authorization">
+              <input type="checkbox" checked={executeIsolatedTests} onChange={(event) => setExecuteIsolatedTests(event.target.checked)} />
+              Execute allowlisted tests in the isolated Docker runner
+            </label><button
               type="button"
               className="issue-detail-action"
-              onClick={() => postChange.mutate(run.id)}
+              onClick={() => postChange.mutate({ runId: run.id, executeTests: executeIsolatedTests })}
               disabled={postChange.isPending}
             >
               <ShieldCheck size={15} aria-hidden="true" />
               {postChange.isPending ? "Running validation…" : run.post_change?.status === "failed" ? "Retry validation agents" : "Run validation agents"}
-            </button>
+            </button></>
           )}
         </div>
       </div>

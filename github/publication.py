@@ -7,7 +7,12 @@ from urllib.parse import quote
 
 from github.branches import BranchManager
 from github.utils.client import GitHubClient
-from github.utils.exceptions import GitHubConnectionError, GitHubPermissionError, GitHubValidationError
+from github.utils.exceptions import (
+    GitHubConnectionError,
+    GitHubNotFoundError,
+    GitHubPermissionError,
+    GitHubValidationError,
+)
 
 
 class PublicationUncertainError(Exception):
@@ -176,4 +181,99 @@ class GitHubPublisher:
         if not isinstance(number, int) or not isinstance(url, str) or not url.startswith("https://github.com/"):
             raise GitHubValidationError("GitHub did not return a verifiable pull request.")
         return {"pr_number": number, "pr_url": url}
+
+    async def reconcile_publication(
+        self,
+        owner: str,
+        repo: str,
+        *,
+        base_branch: str,
+        base_sha: str,
+        head_branch: str,
+        message: str,
+        files: list[PublishFile],
+    ) -> dict[str, Any]:
+        """Read remote state and accept it only when it exactly matches the approved intent."""
+        BranchManager.validate_target_branch(head_branch, base_branch)
+        repo_path = self._repo_path(owner, repo)
+        metadata = await self.client.get(repo_path)
+        if not isinstance(metadata, dict) or metadata.get("default_branch") != base_branch:
+            raise GitHubValidationError("Repository default branch changed; reconciliation is unsafe.")
+        permissions = metadata.get("permissions") or {}
+        if not any(permissions.get(key) is True for key in ("push", "maintain", "admin")):
+            raise GitHubPermissionError("GitHub contents write permission is required for reconciliation.")
+
+        branch = await self.branches.get_branch(owner, repo, head_branch)
+        if branch is None:
+            return {"status": "unresolved", "reason": "The approved remote branch does not exist."}
+        if not isinstance(branch, dict):
+            raise GitHubValidationError("GitHub returned invalid publication branch metadata.")
+        if branch.get("protected") is True:
+            raise GitHubValidationError("The publication branch is protected.")
+        commit_sha = (branch.get("commit") or {}).get("sha")
+        if not isinstance(commit_sha, str) or not commit_sha:
+            raise GitHubValidationError("GitHub did not return the publication branch head.")
+
+        commit = await self.client.get(f"{repo_path}/git/commits/{quote(commit_sha, safe='')}")
+        parents = [item.get("sha") for item in (commit.get("parents") or [])] if isinstance(commit, dict) else []
+        commit_message = commit.get("message") if isinstance(commit, dict) else None
+        if parents != [base_sha] or commit_message != message:
+            raise GitHubValidationError("Remote commit parent or message does not match the approved publication.")
+
+        comparison = await self.client.get(
+            f"{repo_path}/compare/{quote(base_sha, safe='')}...{quote(commit_sha, safe='')}"
+        )
+        changed = comparison.get("files") if isinstance(comparison, dict) else None
+        expected_paths = {item.path for item in files}
+        remote_paths = {
+            item.get("filename") for item in changed or [] if isinstance(item, dict) and isinstance(item.get("filename"), str)
+        }
+        if not isinstance(changed, list) or remote_paths != expected_paths:
+            raise GitHubValidationError("Remote commit file scope does not match the approved publication.")
+
+        for item in files:
+            endpoint = f"{repo_path}/contents/{quote(item.path, safe='/')}"
+            if item.content is None:
+                try:
+                    await self.client.get(endpoint, params={"ref": commit_sha})
+                except GitHubNotFoundError:
+                    continue
+                raise GitHubValidationError(f"Remote commit did not delete approved path '{item.path}'.")
+            remote = await self.client.get(endpoint, params={"ref": commit_sha})
+            encoded = remote.get("content") if isinstance(remote, dict) else None
+            encoding = remote.get("encoding") if isinstance(remote, dict) else None
+            if encoding != "base64" or not isinstance(encoded, str):
+                raise GitHubValidationError(f"GitHub did not return verifiable content for '{item.path}'.")
+            try:
+                content = base64.b64decode("".join(encoded.split()), validate=True).decode("utf-8")
+            except (ValueError, UnicodeDecodeError) as error:
+                raise GitHubValidationError(f"GitHub returned invalid content for '{item.path}'.") from error
+            if content != item.content:
+                raise GitHubValidationError(f"Remote content for '{item.path}' does not match the approved proposal.")
+
+        pulls = await self.client.get(
+            f"{repo_path}/pulls",
+            params={"state": "open", "head": f"{owner}:{head_branch}", "base": base_branch, "per_page": 10},
+        )
+        pull = pulls[0] if isinstance(pulls, list) and pulls else None
+        if pull is None:
+            return {"status": "changes_committed", "commit_sha": commit_sha, "branch_sha": commit_sha}
+        if not isinstance(pull, dict):
+            raise GitHubValidationError("GitHub returned invalid pull request metadata.")
+        pr_number = pull.get("number")
+        pr_url = pull.get("html_url")
+        pr_head = (pull.get("head") or {}).get("sha")
+        pr_base = (pull.get("base") or {}).get("ref")
+        if (
+            not isinstance(pr_number, int)
+            or not isinstance(pr_url, str)
+            or not pr_url.startswith("https://github.com/")
+            or pr_head != commit_sha
+            or pr_base != base_branch
+        ):
+            raise GitHubValidationError("Remote pull request does not match the verified publication branch.")
+        return {
+            "status": "pr_created", "commit_sha": commit_sha, "branch_sha": commit_sha,
+            "pr_number": pr_number, "pr_url": pr_url,
+        }
 

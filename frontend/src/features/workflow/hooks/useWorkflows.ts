@@ -4,6 +4,7 @@ import {
   cancelWorkflow,
   executeWorkflowTask,
   executePublication,
+  reconcilePublication,
   getPublicationLifecycle,
   getWorkflow,
   listWorkflows,
@@ -61,6 +62,7 @@ export function usePublicationActions(runId: string) {
     prepare: useMutation({ mutationFn: (message: string) => preparePublication(runId, message), onSuccess: update }),
     approve: useMutation({ mutationFn: (input: { digest: string; acknowledge: boolean }) => approvePublication(runId, input.digest, input.acknowledge), onSuccess: update }),
     publish: useMutation({ mutationFn: (digest: string) => executePublication(runId, digest), onSuccess: update }),
+    reconcile: useMutation({ mutationFn: (digest: string) => reconcilePublication(runId, digest), onSuccess: update }),
   };
 }
 
@@ -137,7 +139,7 @@ export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number
 export function usePostChangeAgents(repositoryId: string, issueNumber: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (runId: string) => runPostChangeAgents(runId),
+    mutationFn: ({ runId, executeTests }: { runId: string; executeTests: boolean }) => runPostChangeAgents(runId, executeTests),
     onSuccess: (run) => {
       queryClient.setQueryData<WorkflowRun[]>(
         workflowKeys.issue(repositoryId, issueNumber),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, GitPullRequest, Save, Send } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, GitPullRequest, RefreshCw, Save, Send } from "lucide-react";
 
+import { getApiErrorMessage } from "../../../api/errorMessage";
 import type { PostChangeResult, PublicationLifecycle } from "../api/workflowApi";
 import { usePublicationActions } from "../hooks/useWorkflows";
 
@@ -10,9 +11,13 @@ interface Props {
   lifecycle: PublicationLifecycle;
 }
 
-const mutationError = (actions: ReturnType<typeof usePublicationActions>) =>
-  [actions.review, actions.documentation, actions.prepare, actions.approve, actions.publish]
-    .find((action) => action.isError)?.error;
+const mutationError = (actions: ReturnType<typeof usePublicationActions>) => {
+  const failed = [actions.review, actions.documentation, actions.prepare, actions.approve, actions.publish, actions.reconcile]
+    .find((action) => action.isError);
+  return failed
+    ? getApiErrorMessage(failed.error, "The request failed. Refresh the workflow and review the prerequisites before retrying.")
+    : null;
+};
 
 export function PublicationPanel({ runId, generated, lifecycle }: Props) {
   const actions = usePublicationActions(runId);
@@ -42,10 +47,12 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
   }, [draft]);
 
   const busy = actions.review.isPending || actions.documentation.isPending || actions.prepare.isPending ||
-    actions.approve.isPending || actions.publish.isPending;
+    actions.approve.isPending || actions.publish.isPending || actions.reconcile.isPending;
   const error = mutationError(actions);
-  const statusAllowsApproval = publication?.status === "awaiting_approval" || publication?.status === "approval_expired";
-  const statusAllowsPublish = publication?.status === "approved" || publication?.status === "changes_committed";
+  const needsRenewedApproval = publication?.error_code === "PUBLICATION_REAPPROVAL_REQUIRED";
+  const statusAllowsApproval = publication?.status === "awaiting_approval" || publication?.status === "approval_expired" || needsRenewedApproval;
+  const statusAllowsPublish = publication?.status === "approved" || (publication?.status === "changes_committed" && !needsRenewedApproval);
+  const statusAllowsReconciliation = publication?.status === "publishing" || publication?.status === "needs_reconciliation";
 
   return (
     <section className="workflow-card publication" aria-labelledby="publication-heading">
@@ -56,7 +63,7 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
         </span>
       </div>
 
-      {error && <div className="workflow-note"><AlertTriangle size={16} />The request failed. Refresh the workflow and review the prerequisites before retrying.</div>}
+      {error && <div className="workflow-note"><AlertTriangle size={16} />{error}</div>}
 
       <div className="post-change__section">
         <h3>Human quality decision</h3>
@@ -141,6 +148,12 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
             <button type="button" className="issue-detail-action publication__write" disabled={busy || confirmation !== "PUBLISH"}
               onClick={() => actions.publish.mutate(publication.approval_digest)}>
               <Send size={15} /> {actions.publish.isPending ? "Publishing…" : "Publish commit and create PR"}
+            </button>
+          )}
+          {statusAllowsReconciliation && (
+            <button type="button" className="issue-detail-action" disabled={busy}
+              onClick={() => actions.reconcile.mutate(publication.approval_digest)}>
+              <RefreshCw size={15} /> {actions.reconcile.isPending ? "Checking remote state…" : "Reconcile remote state"}
             </button>
           )}
           {publication.error_message && <div className="workflow-note"><AlertTriangle size={16} />{publication.error_message}</div>}
