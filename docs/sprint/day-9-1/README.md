@@ -34,17 +34,11 @@ Remaining limitation: the allowlist currently covers Python syntax and staged py
 
 ## 3. Real GitHub publication
 
-Classification: **Implemented and deterministically verified; awaiting authorized live verification**.
+Classification: **Implemented, deterministically verified, and live publication-preparation verified; remote publication awaits separate approval**.
 
 The Day 8/9 path still enforces owner scoping, exact proposal binding, final approval, pinned base SHA, isolated branch validation, contents-write permission, protected-branch checks, exact remote commit/file/content reconciliation and verified PR URL persistence. Day 9.1 preserved these controls and browser-tested their recovery UI.
 
-No designated demo repository was found and the user has not separately authorized a live branch, commit or PR operation against a named repository. Consequently:
-
-- no live GitHub read was inferred to be authorized from persisted records;
-- no branch, blob, tree, commit or PR was created;
-- deterministic GitHub substitutes are not reported as live verification.
-
-The remaining prerequisite is a repository named by the user together with explicit authorization for one isolated branch, one deterministic non-sensitive commit and one pull request. Merge and default-branch modification remain outside scope.
+The user designated `Hitesh-1501/CalculateAgeInMinutes` as a disposable demo repository and authorized Issue #1 plus preparation through the final publication gate. The application completed live read-only GitHub checks and the real AI/database workflow. No branch, blob, tree, commit or PR was created. The remaining prerequisite is separate approval of the exact prepared digest before calling the publication execution endpoint. Merge and default-branch modification remain outside scope.
 
 ## 4. Live Gemini integration
 
@@ -52,7 +46,7 @@ Classification: **Fixed and live-verified with non-sensitive input**.
 
 The configured provider initialized successfully as `GeminiClient` with model `gemini-3.6-flash`. A live bounded structured-analysis request initially exposed a real compatibility defect: google-genai 1.20 rejected Pydantic's `additionalProperties` JSON Schema keyword before sending the request.
 
-The provider adapter now recursively removes only that unsupported schema keyword from the schema sent to Gemini. The returned object is still validated by the original strict Pydantic model. The SDK client also has a 45-second request timeout; existing safe provider/rate-limit error wrapping is preserved.
+The provider adapter removes unsupported schema keywords and converts single-value `const` constraints to equivalent enums. Gemini 1.20 also rejected the valid, deeply nested engineering-plan schema with HTTP 400. For that specific provider response, the adapter retries once in JSON mode with the exact schema appended to the bounded prompt, then validates the result against the original strict Pydantic model. Rate limits and other provider errors do not trigger this fallback. The SDK client retains its 45-second request timeout.
 
 A second live request using a small synthetic calculator issue succeeded with a structured response, valid severity and valid confidence. It sent no repository content, credential or user data. Unit tests verify timeout configuration, compatible schema generation, structured parsing, strict revalidation and safe provider failures.
 
@@ -166,3 +160,48 @@ The working tree also contains the preserved, uncommitted Day 9 publication-reco
 - The deterministic browser fixture is a manual smoke harness rather than a checked-in Playwright CI suite.
 
 Day 9.1 is ready for review. Day 10 should not begin until this working tree and the explicitly deferred live GitHub verification are reviewed.
+
+## 10. Live publication verification checkpoint
+
+Classification: **Repository and authentication preflight verified; workflow blocked at issue-scope approval**.
+
+- Demo repository: `Hitesh-1501/CalculateAgeInMinutes` (`master`).
+- DevPilot repository ID: `18553c55-9f24-4b86-a06c-1e778d29a070`.
+- The validated configuration uses `master`, enables AI analysis and draft pull requests, and leaves automatic issue analysis disabled. Live validation confirmed repository-code, issue, pull-request and branch read access plus draft-PR creation permission.
+- GitHub Issue #1 was synchronized through DevPilot and rendered in the authenticated Issue Detail screen with its live title, body, labels and open state.
+- The last read-only recheck pinned `master` at `a3ef3ac02ee60e2b7e661ed6ef7698852dc15799`. This SHA must be re-read again immediately before any authorized publication operation.
+- No remote branch, blob, tree, commit or pull request was created. `master` was not modified.
+
+The first browser OAuth callback failed before database access because standard Uvicorn startup selected Windows' Proactor event loop, which async Psycopg does not support. Retrying the resulting one-time handoff code then correctly returned 401 because the code was expired or already invalid. State validation and the single-use handoff were not weakened. A completely fresh OAuth attempt using a selector-loop backend succeeded through GitHub callback, handoff exchange, `/auth/me`, dashboard rendering, repository settings and Issue Detail.
+
+`python -m app.dev_server` is now the documented local backend command. It selects `WindowsSelectorEventLoopPolicy` only on Windows before Uvicorn creates the server loop and keeps the platform default elsewhere. Focused launcher and OAuth regression tests passed: **10 passed**, with 7 dependency deprecation warnings. The development database remains at Alembic head `f7a8b9c0d1e2`.
+
+This checkpoint was superseded by the separately approved Issue #1 scope update and the verified workflow below.
+
+## 11. Live Issue #1 workflow and publication preview
+
+Classification: **Completed through read-only publication preparation; remote writes intentionally stopped**.
+
+- GitHub Issue #1 was updated to the exact approved smoke-test title, description and acceptance criteria, read back through GitHub, and resynchronized through DevPilot.
+- Live Issue Analysis completed as `1600f496-fc50-4923-b37f-2250fbdeb474` with model `gemini-3.6-flash`.
+- Failed plan attempts remain persisted. The latest valid plan is `e85ef3c7-5fce-49f9-8521-2182e6813eb1`; it contains one task and one required file, `devpilot-publication-smoke.md`. It was human-approved through the application API.
+- Workflow `40572879-1bab-4d93-b577-f88f3344c6b0` pinned `master` at `a3ef3ac02ee60e2b7e661ed6ef7698852dc15799` and completed Coding Agent execution using repository evidence and the explicit create-file authorization.
+- Coding preparation now verifies the future isolated branch without creating it. The persisted branch metadata is truthful: `status=proposed`, `created=false`, branch `devpilot/issue-1-publication`, and no head SHA.
+- The validated proposal creates only `devpilot-publication-smoke.md`. Patch validation rejects other new files and publication revalidation now uses the persisted human-approved create scope.
+- Impact Analysis and the Review Agent completed. The Testing Agent ran in explicitly enabled isolated mode but truthfully recorded `not_run`: Markdown has no allowlisted executable test command. No test result was fabricated.
+- Documentation draft version 1 and an exact human review were saved. Publication preparation re-read `master`, found no blockers and produced approval digest `f776ceb0b18201df8c2af20c3603094160aa0ec1fe990c9b932b9f67f45a36a5` for commit message `Add DevPilot publication smoke marker`.
+- A final read-only GitHub check confirmed the same `master` SHA and confirmed that `devpilot/issue-1-publication` does not exist remotely.
+
+Additional verification after the integration fixes:
+
+- focused Gemini/planner/branch/coding/scope tests: **56 passed**;
+- workflow/publication API, GitHub publication and development-launcher tests: **39 passed**;
+- complete backend regression: **412 passed, 13 skipped**, 17 existing dependency/mock warnings;
+- frontend TypeScript/Vite build: **passed**, 2,042 modules transformed;
+- frontend ESLint: **passed**;
+- development database and migration graph: **`f7a8b9c0d1e2 (head)`**;
+- `git diff --check`: **passed** with Windows line-ending notices only.
+
+No real GitHub blob, tree, commit, branch or pull request exists. Publication approval and execution remain pending the user's separate authorization. Because tests are `not_run`, that approval must explicitly acknowledge the lack of an applicable executable test.
+
+The final local UI URL redirected to `/login` in a fresh isolated browser profile, so the persisted Workflow and Publication Preview screens were not rechecked visually in that profile. The same records and states were verified through DevPilot's authenticated application APIs; the earlier authenticated browser session verified Issue #1 and the updated scope. No authentication controls were bypassed for this final check.

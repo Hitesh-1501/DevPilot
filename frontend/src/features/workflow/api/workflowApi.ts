@@ -28,6 +28,7 @@ export interface WorkflowTask {
   estimated_complexity: string;
   related_files: string[];
   related_files_verified: boolean;
+  authorized_create_files: string[];
   expected_outcome: string;
   status: "pending" | "ready" | "in_progress" | "completed" | "failed";
   order: number;

@@ -44,7 +44,7 @@ cp .env.example .env
 #### Backend
 ```bash
 cd backend
-python -m uvicorn app.main:app --reload
+python -m app.dev_server
 ```
 
 #### Frontend

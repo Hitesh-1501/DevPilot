@@ -215,9 +215,9 @@ def _execution_patches(coding_llm):
     return (
         patch("app.services.workflow_service.GitHubAccountClientService.create_client", return_value=github_client),
         patch("app.services.workflow_service.get_llm_client", return_value=coding_llm),
-        patch("app.services.workflow_service.BranchManager.ensure_isolated_branch", new_callable=AsyncMock,
-              return_value={"name": "devpilot/issue-5-run-demo", "status": "created_remote", "created": True,
-                            "base_branch": "main", "base_sha": "a" * 40, "head_sha": "a" * 40}),
+        patch("app.services.workflow_service.BranchManager.prepare_isolated_branch", new_callable=AsyncMock,
+              return_value={"name": "devpilot/issue-5-publication", "status": "proposed", "created": False,
+                            "base_branch": "main", "base_sha": "a" * 40, "head_sha": None}),
         patch("app.services.workflow_service.RepositoryContentFetcher.get_file", new=fetch),
     )
 
@@ -419,7 +419,7 @@ async def test_missing_workflow_returns_404(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_execute_coding_task_persists_trusted_diff_and_remote_branch(client: AsyncClient):
+async def test_execute_coding_task_persists_trusted_diff_and_proposed_branch(client: AsyncClient):
     seed = await _seed()
     run = await _start_verified(client, seed)
     llm = CodingLLM()
@@ -430,7 +430,7 @@ async def test_execute_coding_task_persists_trusted_diff_and_remote_branch(clien
     assert response.status_code == 200
     task = response.json()["tasks"][0]
     assert task["status"] == "completed"
-    assert task["branch"]["status"] == "created_remote"
+    assert task["branch"]["status"] == "proposed"
     assert task["code_change"]["files"][0]["original_content"] == FILES[AUTH_FORM]
     assert "--- a/src/components/AuthForm.tsx" in task["code_change"]["files"][0]["patch"]
     assert FILES[AUTH_FORM] in llm.prompts[0]
@@ -550,6 +550,7 @@ async def test_post_change_agents_require_completed_owned_run_and_persist_result
             f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
         )
     assert completed.status_code == 200
+    assert completed.json()["tasks"][0]["status"] == "completed", completed.json()["errors"]
 
     stranger = await _seed()
     forbidden = await client.post(
