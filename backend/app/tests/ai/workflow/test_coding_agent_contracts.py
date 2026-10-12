@@ -64,3 +64,25 @@ async def test_agent_rejects_inconsistent_model_patch_and_missing_original():
 def test_structured_contract_rejects_extra_fields():
     with pytest.raises(Exception):
         CodeChangeResult.model_validate({**payload(), "unexpected": True})
+
+
+@pytest.mark.asyncio
+async def test_agent_can_create_an_explicit_context_file():
+    create = payload()
+    create["files"] = [{
+        "path": "devpilot-publication-smoke.md", "action": "create",
+        "explanation": "Add the approved smoke marker.",
+        "new_content": "# DevPilot publication smoke test\n",
+        "patch": None, "original_content": None,
+    }]
+    create_context = context()
+    create_context["task"]["related_files"] = ["devpilot-publication-smoke.md"]
+    create_context["files"] = [{
+        "path": "devpilot-publication-smoke.md", "role": "human-approved new file",
+        "reason": "Approved plan scope", "content": None, "authorized_create": True,
+    }]
+
+    result = await CodingAgent(CodingLLM(create)).generate_code_change(create_context)
+
+    assert result.files[0].original_content is None
+    assert result.files[0].patch.startswith("--- a/devpilot-publication-smoke.md")

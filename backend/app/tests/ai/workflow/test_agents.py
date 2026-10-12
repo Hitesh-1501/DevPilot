@@ -2,6 +2,7 @@ import pytest
 
 from ai.agents.coordinator.main import CoordinatorAgent
 from ai.agents.engineering_planner.validation import EngineeringPlanValidationError
+from ai.agents.engineering_planner.schemas import PlanReviewDetails
 from ai.agents.repository_analyzer.main import RepositoryAnalyzerAgent
 from ai.agents.task_breakdown.main import TaskBreakdownAgent
 from ai.graph.state import RepositoryUnderstanding, WorkflowStage, WorkflowTransitionError
@@ -115,6 +116,27 @@ def test_related_files_use_path_heuristic_only_without_verified_files():
 
     no_understanding = TaskBreakdownAgent().break_down(make_plan())
     assert all(t.related_files == [] and not t.related_files_verified for t in no_understanding)
+
+
+def test_single_task_carries_human_approved_new_file_scope():
+    plan = make_plan([task("T1", title="Create devpilot-publication-smoke.md")])
+    plan.review_details = PlanReviewDetails.model_validate({
+        "business_impact": "Confirm the publication workflow.",
+        "implementation_risk": "low",
+        "risk_rationale": "One harmless Markdown file.",
+        "rollback_plan": "Discard the proposal.",
+        "required_files": [{
+            "path": "devpilot-publication-smoke.md",
+            "rationale": "Exact human-approved smoke marker.",
+        }],
+        "estimated_effort": "Small unmeasured change.",
+    })
+    understanding = _verified_understanding()
+
+    result = TaskBreakdownAgent().break_down(plan, make_analysis(), understanding)[0]
+
+    assert result.authorized_create_files == ["devpilot-publication-smoke.md"]
+    assert "devpilot-publication-smoke.md" in result.related_files
 
 
 def test_coordinator_blocks_unapproved_and_out_of_order():

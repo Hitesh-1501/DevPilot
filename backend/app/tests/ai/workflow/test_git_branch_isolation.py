@@ -29,6 +29,28 @@ async def test_creates_and_rechecks_remote_branch_at_exact_sha():
 
 
 @pytest.mark.asyncio
+async def test_prepares_publication_branch_without_remote_write():
+    client = MagicMock()
+    client.get = AsyncMock(side_effect=[
+        {"default_branch": "master", "permissions": {"push": True}},
+        {"object": {"sha": "a" * 40}},
+        GitHubNotFoundError("missing"),
+    ])
+    client.post = AsyncMock()
+
+    result = await BranchManager(client).prepare_isolated_branch(
+        "owner", "repo", 1, "publication",
+        expected_default_branch="master", source_sha="a" * 40,
+    )
+
+    assert result == {
+        "name": "devpilot/issue-1-publication", "status": "proposed", "created": False,
+        "base_branch": "master", "base_sha": "a" * 40, "head_sha": None,
+    }
+    client.post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_rejects_permission_revision_and_protected_existing_branch():
     client = MagicMock(); client.get = AsyncMock(return_value={"default_branch": "main", "permissions": {"push": False}})
     with pytest.raises(GitHubPermissionError):
