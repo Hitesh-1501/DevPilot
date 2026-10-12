@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import "../styles/dialog.css";
 
@@ -23,6 +23,18 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const cardRef = useRef<HTMLElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement;
+    cancelRef.current?.focus();
+    return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
@@ -32,12 +44,32 @@ export function ConfirmDialog({
       onClick={onCancel}
     >
       <section
+        ref={cardRef}
         className="devpilot-dialog-card"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="devpilot-dialog-title"
         aria-describedby="devpilot-dialog-message"
         onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          } else if (event.key === "Tab") {
+            const buttons = cardRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+            if (!buttons?.length) return;
+            const first = buttons[0];
+            const last = buttons[buttons.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        }}
       >
         <div
           className={`devpilot-dialog-icon ${
@@ -55,7 +87,7 @@ export function ConfirmDialog({
             type="button"
             className="devpilot-dialog-button devpilot-dialog-button--ghost"
             onClick={onCancel}
-            autoFocus
+            ref={cancelRef}
           >
             {cancelLabel}
           </button>

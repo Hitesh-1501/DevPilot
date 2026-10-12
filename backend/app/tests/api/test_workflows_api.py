@@ -12,6 +12,7 @@ from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.repository import Repository
 from app.models.user import User
+from app.tests.plan_fixtures import REVIEW_DETAILS
 from app.tests.ai.workflow.helpers import (
     AUTH_FORM,
     AUTH_SERVICE,
@@ -84,6 +85,7 @@ async def _seed(approval="approved", plan_status="completed"):
             issue_id=issue.id, analysis_id=analysis.id, status=plan_status,
             approval_status=approval, model_used="mock", summary="S",
             approach="A", tasks=TASKS, testing_strategy=["Check it."],
+            review_details=REVIEW_DETAILS,
         )
         db.add(plan)
         await db.commit()
