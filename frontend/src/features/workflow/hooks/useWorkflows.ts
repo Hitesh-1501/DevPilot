@@ -37,7 +37,9 @@ export function useIssueWorkflows(repositoryId: string, issueNumber: number) {
     queryFn: () => listWorkflows(repositoryId, issueNumber),
     refetchInterval: (query) => {
       const latest = query.state.data?.[0];
-      return latest?.status === "running" || latest?.tasks.some((task) => task.status === "in_progress")
+      return latest?.status === "running" ||
+        latest?.stages.some((stage) => stage.status === "running") ||
+        latest?.tasks.some((task) => task.status === "in_progress")
         ? POLL_MS
         : false;
     },
@@ -131,6 +133,9 @@ export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number
         workflowKeys.issue(repositoryId, issueNumber),
         (runs = []) => runs.map((item) => (item.id === run.id ? run : item)),
       );
+      void queryClient.invalidateQueries({
+        queryKey: workflowKeys.issue(repositoryId, issueNumber),
+      });
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
     },
   });

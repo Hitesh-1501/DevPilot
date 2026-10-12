@@ -16,6 +16,11 @@ export function RepositoryUnderstandingCard({
   understanding: RepositoryUnderstanding;
 }) {
   const isAi = understanding.analysis_mode === "ai";
+  const relevantFiles = understanding.relevant_files ?? [];
+  const relationships = understanding.relationships ?? [];
+  const affectedAreas = understanding.affected_areas ?? [];
+  const languages = understanding.languages ?? {};
+  const frameworks = understanding.frameworks ?? [];
 
   return (
     <section className="workflow-card">
@@ -49,11 +54,11 @@ export function RepositoryUnderstandingCard({
         </p>
       )}
 
-      {understanding.relevant_files.length > 0 && (
+      {relevantFiles.length > 0 && (
         <>
           <h3>Relevant files</h3>
           <ul className="workflow-files">
-            {understanding.relevant_files.map((file) => (
+            {relevantFiles.map((file) => (
               <li key={file.path}>
                 <div className="workflow-files__head">
                   <FileCode2 size={13} aria-hidden="true" />
@@ -71,11 +76,11 @@ export function RepositoryUnderstandingCard({
         </>
       )}
 
-      {understanding.relationships.length > 0 && (
+      {relationships.length > 0 && (
         <>
           <h3>Relationships</h3>
           <ul className="workflow-relations">
-            {understanding.relationships.map((relation) => (
+            {relationships.map((relation) => (
               <li key={`${relation.source}->${relation.target}`}>
                 <code>{relation.source}</code>
                 <ArrowRight size={13} aria-hidden="true" />
@@ -88,18 +93,18 @@ export function RepositoryUnderstandingCard({
       )}
 
       <div className="workflow-chips">
-        {understanding.affected_areas.map((area) => (
+        {affectedAreas.map((area) => (
           <span key={area} className="issue-label-chip">
             {area}
           </span>
         ))}
-        {Object.entries(understanding.languages).map(([language, count]) => (
+        {Object.entries(languages).map(([language, count]) => (
           <span key={language} className="issue-label-chip">
             {language}
             {count ? ` · ${count}` : ""}
           </span>
         ))}
-        {understanding.frameworks.map((framework) => (
+        {frameworks.map((framework) => (
           <span key={framework} className="issue-label-chip">
             {framework}
           </span>

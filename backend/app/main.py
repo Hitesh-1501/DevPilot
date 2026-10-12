@@ -2,6 +2,10 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+if sys.platform == "win32":
+    import asyncio
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 
 # Make repository-level packages available when started from backend/.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
