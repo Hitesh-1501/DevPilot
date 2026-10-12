@@ -4,6 +4,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from ai.agents.post_change_schemas import TestingResult
+from ai.execution import DockerExecutionError, DockerTestRunner
 
 
 class TestingAgent:
@@ -39,4 +40,51 @@ class TestingAgent:
             coverage_tool=None,
             regression_status="not_run",
             execution_environment="Unavailable; no repository code or generated patch was executed by the API process.",
+        )
+
+    def execute(self, changes: list[dict[str, Any]], runner: DockerTestRunner) -> TestingResult:
+        baseline = self.analyze(changes)
+        artifacts: dict[str, str] = {}
+        for change in changes:
+            for item in change.get("files") or []:
+                if item.get("action") == "delete":
+                    continue
+                path, content = item.get("path"), item.get("new_content")
+                if isinstance(path, str) and isinstance(content, str):
+                    artifacts[path] = content
+        python_paths = sorted(path for path in artifacts if path.endswith(".py"))
+        if not python_paths:
+            return baseline.model_copy(update={
+                "summary": "No allowlisted test command supports the validated file types; nothing was executed.",
+                "execution_environment": "Docker runner available, but this proposal has no supported Python artifacts.",
+            })
+        commands = [["python", "-m", "compileall", "-q", "."]]
+        test_paths = [path for path in python_paths if PurePosixPath(path).name.startswith("test_")]
+        if test_paths:
+            commands.append(["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", *test_paths])
+        try:
+            results = runner.run(artifacts, commands)
+        except DockerExecutionError as error:
+            return baseline.model_copy(update={
+                "summary": f"Isolated execution was rejected: {error}",
+                "execution_environment": "Docker isolation failed closed; no unrestricted host execution occurred.",
+            })
+        failed = next((item for item in results if item.status != "passed"), None)
+        regression_ran = bool(test_paths) and len(results) == 2
+        if failed:
+            return TestingResult(
+                status="failed", summary=f"Isolated validation failed during: {failed.command}",
+                recommended_tests=baseline.recommended_tests, commands=results,
+                coverage_percent=None, coverage_tool=None,
+                regression_status="failed" if regression_ran else "not_run",
+                execution_environment="Disposable Docker container; non-root, network disabled, read-only root, bounded CPU/memory/PIDs/disk/time/output.",
+            )
+        return TestingResult(
+            status="passed" if regression_ran else "not_run",
+            summary=("All staged Python tests passed in the isolated runner." if regression_ran
+                     else "Python syntax validation passed; no staged regression test file was available."),
+            recommended_tests=baseline.recommended_tests, commands=results,
+            coverage_percent=None, coverage_tool=None,
+            regression_status="passed" if regression_ran else "not_run",
+            execution_environment="Disposable Docker container; non-root, network disabled, read-only root, bounded CPU/memory/PIDs/disk/time/output.",
         )
