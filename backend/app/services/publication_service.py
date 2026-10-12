@@ -64,7 +64,7 @@ class PublicationService:
             except Exception as error:
                 raise PublicationLifecycleError("A persisted code proposal is malformed.") from error
             allowed = set(task.get("related_files") or [])
-            creates = {item.path for item in change.files if item.action.value == "create" and item.path in allowed}
+            creates = set(task.get("authorized_create_files") or [])
             config_scope = {path for path in allowed if PatchValidator.protected_reason(path, {path}) is None}
             validation = validator.validate_code_change(
                 change,

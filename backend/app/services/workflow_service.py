@@ -183,8 +183,10 @@ class WorkflowService:
 
         tasks = [task.model_dump(mode="json") for task in final.get("tasks", [])]
         for task in tasks:
-            task["related_files"] = [p for p in task.get("related_files", []) if p in verified_contents]
-            task["related_files_verified"] = bool(task["related_files"])
+            authorized_creates = set(task.get("authorized_create_files") or [])
+            verified = [p for p in task.get("related_files", []) if p in verified_contents]
+            task["related_files"] = list(dict.fromkeys([*verified, *authorized_creates]))
+            task["related_files_verified"] = bool(verified)
         context = ContextManager().snapshot(final)
         context["verified_file_contents"] = verified_contents
 
@@ -286,8 +288,13 @@ class WorkflowService:
         if target.get("status") not in (TaskStatus.READY.value, TaskStatus.FAILED.value):
             code = "TASK_ALREADY_COMPLETED" if target.get("status") == TaskStatus.COMPLETED.value else "TASK_NOT_READY"
             raise WorkflowTaskError("This task is not eligible for coding execution.", code=code, status_code=409)
-        if not target.get("related_files_verified") or not target.get("related_files"):
-            raise WorkflowTaskError("This task has no repository-verified file scope.", code="TASK_SCOPE_UNVERIFIED")
+        authorized_creates = set(target.get("authorized_create_files") or [])
+        existing_scope = set(target.get("related_files") or []) - authorized_creates
+        if not target.get("related_files") or (existing_scope and not target.get("related_files_verified")):
+            raise WorkflowTaskError(
+                "This task has no verified or human-approved file scope.",
+                code="TASK_SCOPE_UNVERIFIED",
+            )
 
         source_revision = (run.context or {}).get("source_revision")
         if not isinstance(source_revision, str) or len(source_revision) != 40:
@@ -316,16 +323,16 @@ class WorkflowService:
 
         branch: dict | None = None
         try:
-            branch = await BranchManager(client).ensure_isolated_branch(
+            branch = await BranchManager(client).prepare_isolated_branch(
                 run.repository.owner, run.repository.name, run.issue.number,
-                f"run-{str(run.id)[:8]}",
+                "publication",
                 expected_default_branch=run.repository.default_branch,
                 source_sha=source_revision,
             )
             originals: dict[str, str] = {}
             fetcher = RepositoryContentFetcher(client)
             total_chars = 0
-            for path in target["related_files"][:12]:
+            for path in [item for item in target["related_files"][:12] if item not in authorized_creates]:
                 fetched = await fetcher.get_file(
                     run.repository.owner, run.repository.name, path, source_revision,
                     max_bytes=40 * 1024,
@@ -363,7 +370,7 @@ class WorkflowService:
                 (run.context or {}).get("repository_understanding") or {}
             )
             coding_context = ContextManager().for_stage(WorkflowStage.CODING, state, task_id)
-            if {item.get("path") for item in coding_context.get("files", [])} != set(originals):
+            if {item.get("path") for item in coding_context.get("files", [])} != set(originals) | authorized_creates:
                 raise WorkflowTaskError("Coding context does not match the verified task file scope.")
 
             llm_client, unavailable = self._resolve_llm()
@@ -371,8 +378,12 @@ class WorkflowService:
                 raise WorkflowTaskError(f"AI provider unavailable: {unavailable}", code="AI_PROVIDER_UNAVAILABLE")
             change = await CodingAgent(llm_client).generate_code_change(coding_context)
             validation = PatchValidator().validate_code_change(
-                change, expected_task_id=task_id, allowed_files=originals.keys(),
-                trusted_originals=originals, authorized_create_files=(), config_authorized_files=(),
+                change,
+                expected_task_id=task_id,
+                allowed_files=set(originals) | authorized_creates,
+                trusted_originals=originals,
+                authorized_create_files=authorized_creates,
+                config_authorized_files=(),
             )
             if not validation.is_valid:
                 raise WorkflowTaskError(
