@@ -15,6 +15,10 @@ class WorkflowStartRequest(BaseModel):
     )
 
 
+class PostChangeRequest(BaseModel):
+    execute_tests: bool = False
+
+
 class WorkflowStageResponse(BaseModel):
     key: str
     label: str

@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-2.0-flash"
 
+    TEST_RUNNER_ENABLED: bool = False
+    TEST_RUNNER_IMAGE: str = "devpilot-test-runner:day9-1"
+
     GITHUB_TOKEN: str | None = None
 
     GITHUB_CLIENT_ID: str

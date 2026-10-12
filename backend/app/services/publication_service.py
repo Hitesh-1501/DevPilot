@@ -156,6 +156,12 @@ class PublicationService:
         if ((run.context or {}).get("post_change") or {}).get("status") != "completed":
             raise PublicationLifecycleError("Run post-change validation before human review.")
         row = await self.repository.get_review(run.id, for_update=True)
+        publication = await self.repository.get_publication(run.id, for_update=True)
+        if publication and publication.status in {"publishing", "changes_committed", "pr_created", "needs_reconciliation"}:
+            raise PublicationLifecycleError(
+                "Review is locked because this publication has remote state.",
+                code="PUBLICATION_REMOTE_STATE_LOCKED", status_code=409,
+            )
         if row is None:
             row = WorkflowReviewDecision(
                 workflow_id=run.id, reviewer_user_id=user.id, decision=decision,
@@ -167,8 +173,7 @@ class PublicationService:
             row.decision = decision
             row.rationale = rationale.strip()
             row.proposal_digest = digest
-        publication = await self.repository.get_publication(run.id, for_update=True)
-        if publication and publication.status not in {"changes_committed", "pr_created", "needs_reconciliation"}:
+        if publication:
             self._invalidate_approval(publication)
         await self.repository.flush()
         return row
@@ -179,6 +184,12 @@ class PublicationService:
         if not generated:
             raise PublicationLifecycleError("Generate post-change documentation before saving a draft.")
         row = await self.repository.get_draft(run.id, for_update=True)
+        publication = await self.repository.get_publication(run.id, for_update=True)
+        if publication and publication.status in {"publishing", "changes_committed", "pr_created", "needs_reconciliation"}:
+            raise PublicationLifecycleError(
+                "Documentation is locked because this publication has remote state.",
+                code="PUBLICATION_REMOTE_STATE_LOCKED", status_code=409,
+            )
         if row is None:
             if request.expected_version is not None:
                 raise PublicationLifecycleError("The documentation draft does not exist yet.", code="DRAFT_VERSION_CONFLICT", status_code=409)
@@ -199,8 +210,7 @@ class PublicationService:
         ):
             setattr(row, field, getattr(request, field).strip())
         row.proposal_digest = digest
-        publication = await self.repository.get_publication(run.id, for_update=True)
-        if publication and publication.status not in {"changes_committed", "pr_created", "needs_reconciliation"}:
+        if publication:
             self._invalidate_approval(publication)
         await self.repository.flush()
         return row
@@ -286,10 +296,12 @@ class PublicationService:
         return row
 
     async def approve(self, run: WorkflowRun, user: User, approval_digest: str, acknowledge: bool):
+        await self.repository.get_review(run.id, for_update=True)
+        await self.repository.get_draft(run.id, for_update=True)
+        row = await self.repository.get_publication(run.id, for_update=True)
         state = await self.lifecycle(run)
         if not state["ready"]:
             raise PublicationLifecycleError("Publication prerequisites changed; prepare it again.", code="PUBLICATION_STALE", status_code=409)
-        row = await self.repository.get_publication(run.id, for_update=True)
         if row is None or row.approval_digest != approval_digest:
             raise PublicationLifecycleError("Publication approval does not match the prepared proposal.", code="PUBLICATION_APPROVAL_MISMATCH", status_code=409)
         if row.proposal_digest != state["proposal_digest"] or row.documentation_version != state["documentation"].version:
@@ -303,12 +315,14 @@ class PublicationService:
             raise PublicationLifecycleError("The human review or testing evidence changed; prepare another approval.", code="PUBLICATION_STALE", status_code=409)
         if state["testing_status"] == "not_run" and not acknowledge:
             raise PublicationLifecycleError("Acknowledge that tests were not executed before approving publication.", code="TESTS_NOT_RUN_ACK_REQUIRED")
-        if row.status in {"publishing", "changes_committed", "pr_created", "needs_reconciliation"}:
+        if row.status in {"publishing", "pr_created", "needs_reconciliation"}:
             return row
-        row.status = "approved"
+        row.status = "changes_committed" if row.status == "changes_committed" else "approved"
         row.approved_by_user_id = user.id
         row.approved_at = datetime.now(timezone.utc)
         row.tests_not_run_acknowledged = bool(acknowledge)
+        row.error_code = None
+        row.error_message = None
         await self.repository.flush()
         return row
 
@@ -323,7 +337,11 @@ class PublicationService:
         if row.status not in {"approved", "changes_committed"}:
             raise PublicationLifecycleError("Explicit final publication approval is required.", code="PUBLICATION_NOT_APPROVED", status_code=409)
         if row.approved_at is None or datetime.now(timezone.utc) - row.approved_at > APPROVAL_TTL:
-            row.status = "approval_expired"
+            if row.status == "changes_committed":
+                row.error_code = "PUBLICATION_REAPPROVAL_REQUIRED"
+                row.error_message = "Final approval expired before pull request creation; approve the unchanged publication again."
+            else:
+                row.status = "approval_expired"
             await self.repository.flush()
             await self.db.commit()
             raise PublicationLifecycleError("Publication approval expired; review and approve again.", code="PUBLICATION_APPROVAL_EXPIRED", status_code=409)
@@ -333,6 +351,16 @@ class PublicationService:
             await self.repository.flush()
             await self.db.commit()
             raise PublicationLifecycleError("Publication inputs changed after approval.", code="PUBLICATION_STALE", status_code=409)
+        expected_digest = self._digest(self._approval_binding(
+            run, proposal_digest=state["proposal_digest"], draft=state["documentation"],
+            review=state["review"], head_branch=row.head_branch,
+            commit_message=row.commit_message, testing_status=state["testing_status"],
+        ))
+        if expected_digest != row.approval_digest:
+            raise PublicationLifecycleError(
+                "Publication approval no longer matches the review or testing evidence.",
+                code="PUBLICATION_STALE", status_code=409,
+            )
         digest, files, _ = self.proposal_snapshot(run)
         if digest != row.proposal_digest:
             raise PublicationLifecycleError("Publication proposal changed after approval.", code="PUBLICATION_STALE", status_code=409)
@@ -413,4 +441,79 @@ class PublicationService:
             return row
         finally:
             await client.close()
+
+    async def reconcile(self, run: WorkflowRun, account: GitHubAccount, approval_digest: str):
+        row = await self.repository.get_publication(run.id, for_update=True)
+        if row is None or row.approval_digest != approval_digest:
+            raise PublicationLifecycleError(
+                "Publication approval does not match this request.",
+                code="PUBLICATION_APPROVAL_MISMATCH", status_code=409,
+            )
+        if row.status == "pr_created":
+            return row
+        if row.status not in {"publishing", "needs_reconciliation", "changes_committed"}:
+            raise PublicationLifecycleError(
+                "This publication has no interrupted remote operation to reconcile.",
+                code="PUBLICATION_RECONCILIATION_NOT_REQUIRED", status_code=409,
+            )
+        state = await self.lifecycle(run)
+        if (
+            not state["ready"]
+            or row.proposal_digest != state["proposal_digest"]
+            or row.documentation_version != state["documentation"].version
+        ):
+            raise PublicationLifecycleError(
+                "Publication inputs changed; remote state requires manual review.",
+                code="PUBLICATION_RECONCILIATION_REQUIRED", status_code=409,
+            )
+        expected_digest = self._digest(self._approval_binding(
+            run, proposal_digest=state["proposal_digest"], draft=state["documentation"],
+            review=state["review"], head_branch=row.head_branch,
+            commit_message=row.commit_message, testing_status=state["testing_status"],
+        ))
+        if expected_digest != row.approval_digest:
+            raise PublicationLifecycleError(
+                "The approved publication binding changed; remote state requires manual review.",
+                code="PUBLICATION_RECONCILIATION_REQUIRED", status_code=409,
+            )
+        _, files, _ = self.proposal_snapshot(run)
+        client = GitHubAccountClientService.create_client(account)
+        try:
+            result = await GitHubPublisher(client).reconcile_publication(
+                run.repository.owner, run.repository.name,
+                base_branch=row.base_branch, base_sha=row.base_sha,
+                head_branch=row.head_branch, message=row.commit_message, files=files,
+            )
+        except GitHubError as error:
+            row.status = "needs_reconciliation"
+            row.error_code = "REMOTE_RECONCILIATION_FAILED"
+            row.error_message = str(error)
+            await self.repository.flush()
+            return row
+        finally:
+            await client.close()
+        if result["status"] == "unresolved":
+            row.status = "needs_reconciliation"
+            row.error_code = "MANUAL_RECONCILIATION_REQUIRED"
+            row.error_message = result["reason"]
+            await self.repository.flush()
+            return row
+        row.commit_sha = result["commit_sha"]
+        row.branch_sha = result["branch_sha"]
+        row.remote_state = {**(row.remote_state or {}), "commit_verified": True, "branch_verified": True}
+        if result["status"] == "pr_created":
+            row.status = "pr_created"
+            row.pr_number = result["pr_number"]
+            row.pr_url = result["pr_url"]
+            row.remote_state = {**row.remote_state, "pull_request_verified": True}
+        else:
+            row.status = "changes_committed"
+            if row.approved_at is None or datetime.now(timezone.utc) - row.approved_at > APPROVAL_TTL:
+                row.error_code = "PUBLICATION_REAPPROVAL_REQUIRED"
+                row.error_message = "The commit is verified; renew final approval before creating the pull request."
+            else:
+                row.error_code = None
+                row.error_message = None
+        await self.repository.flush()
+        return row
 

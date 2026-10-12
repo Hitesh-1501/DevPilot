@@ -14,6 +14,7 @@ from app.models.workflow import WorkflowRun
 from app.repositories.github_account_repository import GitHubAccountRepository
 from app.schemas.workflow import (
     WorkflowEventResponse,
+    PostChangeRequest,
     WorkflowRunListResponse,
     WorkflowRunResponse,
     WorkflowStageResponse,
@@ -344,11 +345,14 @@ async def execute_workflow_task(
 async def run_post_change_agents(
     run_id: uuid.UUID,
     current_user: CurrentUser,
+    request: PostChangeRequest | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
     try:
-        updated = await service.run_post_change_agents(run.id)
+        updated = await service.run_post_change_agents(
+            run.id, execute_tests=bool(request and request.execute_tests)
+        )
     except WorkflowPostChangeError as error:
         raise AppException(
             message=str(error), status_code=error.status_code, code=error.code
@@ -472,6 +476,33 @@ async def execute_publication(
             kind="workflow_published",
             title="Pull request created",
             message=f"DevPilot created pull request #{publication.pr_number} for issue #{run.issue.number}.",
+            resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
+        )
+    await db.commit()
+    return _publication_lifecycle_response(await service.lifecycle(run))
+
+
+@router.post("/{run_id}/publication/reconcile", response_model=PublicationLifecycleResponse)
+async def reconcile_publication(
+    run_id: uuid.UUID,
+    request: PublicationExecuteRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
+    service = PublicationService(db)
+    try:
+        publication = await service.reconcile(run, account, request.approval_digest)
+    except PublicationLifecycleError as error:
+        _raise_publication(error)
+    if publication.status == "pr_created":
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{run.id}:publication:{publication.pr_number}",
+            kind="workflow_published",
+            title="Pull request reconciled",
+            message=f"DevPilot verified pull request #{publication.pr_number} for issue #{run.issue.number}.",
             resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
         )
     await db.commit()
