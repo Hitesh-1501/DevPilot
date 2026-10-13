@@ -174,8 +174,9 @@ export default function AIAnalysisPage() {
 
       {analysis && hasCompletedAnalysis && !analyzing && (
         <div className="ai-analysis-grid">
-          <section className="ai-analysis-card">
-            <h2>Issue Context · reported evidence</h2>
+          <aside className="ai-analysis-card ai-analysis-context">
+            <span className="ai-analysis-kicker">Reported evidence</span>
+            <h2>Issue context</h2>
             <p>Current synchronized issue text. Reports are not verified repository evidence.</p>
             <div className="ai-analysis-context-heading">
               <span>#{issue.number}</span>
@@ -187,24 +188,21 @@ export default function AIAnalysisPage() {
             </div>
             <p>{issue.body?.trim() ? issue.body : "No description provided."}</p>
 
-            <h3>
-              <ClipboardCheck size={15} aria-hidden="true" />
-              Analysis Summary
-            </h3>
-            <p>{analysis.problem_summary}</p>
-            <h3>Confidence · AI self-assessment</h3>
-            <p>{analysis.confidence == null ? "Not recorded" : `${Math.round(analysis.confidence * 100)}%`} — not a measured probability or guarantee.</p>
-            <p>Source: {analysis.model_used === "mock" ? "Deterministic mock · no AI provider called" : analysis.model_used}</p>
+          </aside>
 
-            <h3>
-              <AlertCircle size={15} aria-hidden="true" />
-              Severity
-            </h3>
-            <SeverityBadge severity={analysis.severity} />
-          </section>
-
-          <section className="ai-analysis-card">
-            <h2>Possible Cause · AI inference</h2>
+          <section className="ai-analysis-card ai-analysis-findings">
+            <span className="ai-analysis-kicker">AI inference</span>
+            <h2>Analysis findings</h2>
+            <div className="ai-analysis-findings__summary">
+              <h3><ClipboardCheck size={15} aria-hidden="true" /> Summary</h3>
+              <p>{analysis.problem_summary}</p>
+            </div>
+            <div className="ai-analysis-findings__signals">
+              <div><span>Severity</span><SeverityBadge severity={analysis.severity} /></div>
+              <div><span>Confidence · AI self-assessment</span><strong>{analysis.confidence == null ? "Not recorded" : `${Math.round(analysis.confidence * 100)}%`}</strong></div>
+            </div>
+            <p className="ai-analysis-disclaimer">Confidence is not a measured probability or guarantee. Source: {analysis.model_used === "mock" ? "Deterministic mock · no AI provider called" : analysis.model_used}.</p>
+            <h3><AlertCircle size={15} aria-hidden="true" /> Possible cause</h3>
             <p>{analysis.possible_cause}</p>
 
             <h3>

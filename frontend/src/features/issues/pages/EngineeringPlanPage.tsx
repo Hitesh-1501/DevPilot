@@ -252,7 +252,14 @@ export default function EngineeringPlanPage() {
 
       {plan && hasCompletedPlan && !generating && (
         <>
-          <div className="engineering-plan-summary-row">
+          <nav className="engineering-plan-section-nav" aria-label="Plan sections">
+            <a href="#plan-overview">Overview</a>
+            {plan.review_details && <a href="#plan-review">Impact & files</a>}
+            <a href="#plan-tasks">Tasks</a>
+            {plan.testing_strategy.length > 0 && <a href="#plan-testing">Testing</a>}
+            <a href="#plan-decision">Human decision</a>
+          </nav>
+          <div className="engineering-plan-summary-row" id="plan-overview">
             <section className="engineering-plan-summary-card">
               <h2>Plan Summary</h2>
               <p>{plan.summary}</p>
@@ -282,7 +289,7 @@ export default function EngineeringPlanPage() {
             </div>
           </div>
 
-          {plan.review_details ? <div className="ai-analysis-grid">
+          {plan.review_details ? <div className="ai-analysis-grid" id="plan-review">
             <section className="ai-analysis-card">
               <h2>Business Impact</h2><p>{plan.review_details.business_impact}</p>
               <h3>Implementation Risk · {plan.review_details.implementation_risk}</h3>
@@ -298,7 +305,7 @@ export default function EngineeringPlanPage() {
             </section>
           </div> : <p className="ai-analysis-alert">Historical plan: review details were not recorded. Regenerate before approval or execution.</p>}
 
-          <section className="engineering-plan-tasks">
+          <section className="engineering-plan-tasks" id="plan-tasks">
             <h2>Implementation Tasks</h2>
             <ol>
               {plan.tasks.map((task, index) => (
@@ -324,7 +331,7 @@ export default function EngineeringPlanPage() {
           </section>
 
           {plan.testing_strategy.length > 0 && (
-            <section className="ai-analysis-card engineering-plan-testing">
+            <section className="ai-analysis-card engineering-plan-testing" id="plan-testing">
               <h2>Testing Strategy</h2>
               <ul>
                 {plan.testing_strategy.map((item, index) => (
@@ -336,7 +343,7 @@ export default function EngineeringPlanPage() {
 
           {/* Decision checkpoint: the AI recommends a plan, a human
               decides whether DevPilot should act on it. */}
-          <section className="engineering-plan-decision">
+          <section className="engineering-plan-decision" id="plan-decision">
             <div className="engineering-plan-decision__status">
               <span>Plan Status:</span>
               <strong
