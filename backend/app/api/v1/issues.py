@@ -775,6 +775,7 @@ async def approve_engineering_plan(
         title="Engineering plan approved",
         message=f"Plan for issue #{issue.number} was approved and is ready for workflow execution.",
         resource_url=f"/issues/{repository_id}/{issue.number}/engineering-plan",
+        repository_id=repository_id,
     )
     await db.commit()
 
@@ -821,6 +822,7 @@ async def reject_engineering_plan(
         title="Engineering plan rejected",
         message=f"Plan for issue #{issue.number} was rejected.",
         resource_url=f"/issues/{repository_id}/{issue.number}/engineering-plan",
+        repository_id=repository_id,
     )
     await db.commit()
 

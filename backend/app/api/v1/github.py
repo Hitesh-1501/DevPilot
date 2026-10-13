@@ -436,6 +436,9 @@ async def get_repository_configuration(
             configuration.automatic_issue_analysis_enabled
         ),
         draft_pull_requests_enabled=configuration.draft_pull_requests_enabled,
+        workflow_notifications_enabled=(
+            configuration.workflow_notifications_enabled
+        ),
     )
 
 
@@ -548,6 +551,9 @@ async def save_repository_configuration(
             request.automatic_issue_analysis_enabled
         ),
         draft_pull_requests_enabled=request.draft_pull_requests_enabled,
+        workflow_notifications_enabled=(
+            request.workflow_notifications_enabled
+        ),
     )
 
     return GitHubConfigurationResponse(
@@ -560,5 +566,8 @@ async def save_repository_configuration(
         ),
         draft_pull_requests_enabled=(
             configuration.draft_pull_requests_enabled
+        ),
+        workflow_notifications_enabled=(
+            configuration.workflow_notifications_enabled
         ),
     )

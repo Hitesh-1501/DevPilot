@@ -54,6 +54,13 @@ class ProjectConfiguration(Base):
         default=True,
     )
 
+    workflow_notifications_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

@@ -102,6 +102,7 @@ class SettingsRepository(BaseModel):
     ai_analysis_enabled: bool | None
     automatic_issue_analysis_enabled: bool | None
     draft_pull_requests_enabled: bool | None
+    workflow_notifications_enabled: bool | None
 
 
 class SettingsResponse(BaseModel):

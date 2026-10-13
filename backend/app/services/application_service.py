@@ -119,5 +119,9 @@ class ApplicationService:
                     configuration.automatic_issue_analysis_enabled if configuration else None
                 ),
                 draft_pull_requests_enabled=configuration.draft_pull_requests_enabled if configuration else None,
+                workflow_notifications_enabled=(
+                    configuration.workflow_notifications_enabled
+                    if configuration else None
+                ),
             ) for repository, configuration in rows],
         )

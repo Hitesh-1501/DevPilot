@@ -7,11 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
 from app.repositories.notification_repository import NotificationRepository
+from app.repositories.project_configuration_repository import ProjectConfigurationRepository
 from app.schemas.application import NotificationListResponse, NotificationResponse, Pagination
 
 
 class NotificationService:
     def __init__(self, db: AsyncSession) -> None:
+        self.db = db
         self.repository = NotificationRepository(db)
 
     async def emit(
@@ -23,7 +25,18 @@ class NotificationService:
         title: str,
         message: str,
         resource_url: str | None,
+        repository_id: uuid.UUID | None = None,
     ) -> None:
+        if repository_id is not None:
+            configuration = await ProjectConfigurationRepository(
+                self.db
+            ).get_by_repository_id(repository_id)
+            if (
+                configuration is not None
+                and not configuration.workflow_notifications_enabled
+            ):
+                return
+
         await self.repository.create_once(
             user_id=user_id, event_key=event_key, kind=kind, title=title,
             message=message, resource_url=resource_url,

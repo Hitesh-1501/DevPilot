@@ -220,6 +220,7 @@ async def start_workflow(
             title="AI workflow failed",
             message=f"Workflow for issue #{issue.number} failed before task execution.",
             resource_url=f"/issues/{repository.id}/{issue.number}/workflow?runId={run.id}",
+            repository_id=repository.id,
         )
     await db.commit()
 
@@ -323,6 +324,7 @@ async def execute_workflow_task(
             title=f"Coding task {outcome}",
             message=f"Task {task_id} for issue #{updated.issue.number} {outcome}.",
             resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+            repository_id=updated.repository_id,
         )
     if updated.status in {"completed", "failed"}:
         await NotificationService(db).emit(
@@ -332,6 +334,7 @@ async def execute_workflow_task(
             title=f"AI workflow {updated.status}",
             message=f"Workflow for issue #{updated.issue.number} {updated.status}.",
             resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+            repository_id=updated.repository_id,
         )
     await db.commit()
     return _to_response(updated)
@@ -368,6 +371,7 @@ async def run_post_change_agents(
             title=f"Workflow validation {outcome}",
             message=f"Post-change agents for issue #{updated.issue.number} {outcome}.",
             resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+            repository_id=updated.repository_id,
         )
     await db.commit()
     return _to_response(updated)
@@ -477,6 +481,7 @@ async def execute_publication(
             title="Pull request created",
             message=f"DevPilot created pull request #{publication.pr_number} for issue #{run.issue.number}.",
             resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
+            repository_id=run.repository_id,
         )
     await db.commit()
     return _publication_lifecycle_response(await service.lifecycle(run))
@@ -504,6 +509,7 @@ async def reconcile_publication(
             title="Pull request reconciled",
             message=f"DevPilot verified pull request #{publication.pr_number} for issue #{run.issue.number}.",
             resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
+            repository_id=run.repository_id,
         )
     await db.commit()
     return _publication_lifecycle_response(await service.lifecycle(run))

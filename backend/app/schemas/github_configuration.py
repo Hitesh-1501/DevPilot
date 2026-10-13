@@ -12,6 +12,7 @@ class GitHubConfigurationResponse(BaseModel):
     ai_analysis_enabled: bool
     automatic_issue_analysis_enabled: bool
     draft_pull_requests_enabled: bool
+    workflow_notifications_enabled: bool
 
 
 
@@ -40,3 +41,4 @@ class ConfigurationSaveRequest(BaseModel):
     ai_analysis_enabled: bool
     automatic_issue_analysis_enabled: bool
     draft_pull_requests_enabled: bool
+    workflow_notifications_enabled: bool = True
