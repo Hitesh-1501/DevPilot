@@ -52,7 +52,7 @@ export default function WorkflowsListPage() {
         <ul className="workflow-runs">
           {runs.map((run) => (
             <li key={run.id}>
-              <Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow`}>
+              <Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>
                 <div>
                   <strong>
                     #{run.issue_number} {run.issue_title}

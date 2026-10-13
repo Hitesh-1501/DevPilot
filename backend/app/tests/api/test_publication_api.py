@@ -1,0 +1,523 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+import pytest
+from httpx import AsyncClient
+
+from app.tests.api.test_workflows_api import (
+    CodingLLM,
+    PostChangeLLM,
+    TASKS,
+    _auth,
+    _execution_patches,
+    _seed,
+    _start_verified,
+)
+from app.tests.ai.workflow.helpers import AUTH_FORM, FILES
+from app.database.session import AsyncSessionLocal
+from app.models.publication import WorkflowPublication
+from github.utils.exceptions import GitHubConnectionError, GitHubNotFoundError, GitHubPermissionError
+
+
+async def _completed_post_change(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        completed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert completed.status_code == 200
+    with patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()):
+        validated = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert validated.status_code == 200
+    return seed, validated.json()
+
+
+def _draft(version=None):
+    return {
+        "expected_version": version,
+        "pr_title": "Guard authentication handling",
+        "pr_description": "## Summary\nGuard authentication without claiming tests passed.",
+        "changelog": "Guard authentication handling.",
+        "implementation_notes": "Validated proposal only.",
+        "testing_summary": "Recommended tests were not run.",
+        "review_summary": "AI review is advisory.",
+        "known_limitations": "No isolated test runner was available.",
+    }
+
+
+class DeterministicGitHub:
+    def __init__(self, wait_started=None, wait_release=None):
+        self.head = None
+        self.commit_sha = "c" * 40
+        self.pr = None
+        self.mutations = []
+        self.wait_started = wait_started
+        self.wait_release = wait_release
+
+    async def close(self):
+        return None
+
+    async def get(self, endpoint, *, params=None):
+        if endpoint == "/repos/acme/shop":
+            return {"default_branch": "main", "permissions": {"push": True}}
+        if endpoint.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": "a" * 40}}
+        if endpoint.endswith("/git/commits/" + "a" * 40):
+            return {"sha": "a" * 40, "tree": {"sha": "e" * 40}}
+        if endpoint.endswith("/git/commits/" + "c" * 40):
+            return {
+                "sha": "c" * 40, "message": "Guard authentication handling",
+                "tree": {"sha": "d" * 40}, "parents": [{"sha": "a" * 40}],
+            }
+        if "/branches/devpilot%2Fissue-5-publication" in endpoint:
+            if self.head is None:
+                raise GitHubNotFoundError("missing", status_code=404)
+            return {"protected": False, "commit": {"sha": self.head}}
+        if endpoint.endswith("/pulls"):
+            return [self.pr] if self.pr else []
+        if "/compare/" in endpoint:
+            return {"files": [{"filename": AUTH_FORM}]}
+        if "/contents/" in endpoint:
+            return {
+                "encoding": "base64",
+                "content": base64.b64encode(
+                    (FILES[AUTH_FORM] + "\n// validated proposal\n").encode()
+                ).decode(),
+            }
+        raise AssertionError((endpoint, params))
+
+    async def post(self, endpoint, *, json=None, params=None):
+        self.mutations.append(("POST", endpoint))
+        if endpoint.endswith("/git/blobs"):
+            if self.wait_started:
+                self.wait_started.set()
+            if self.wait_release:
+                await self.wait_release.wait()
+            return {"sha": "b" * 40}
+        if endpoint.endswith("/git/trees"):
+            return {"sha": "d" * 40}
+        if endpoint.endswith("/git/commits"):
+            return {"sha": self.commit_sha}
+        if endpoint.endswith("/git/refs"):
+            self.head = json["sha"]
+            return {"object": {"sha": self.head}}
+        if endpoint.endswith("/pulls"):
+            self.pr = {
+                "number": 42, "html_url": "https://github.com/acme/shop/pull/42",
+                "head": {"sha": self.head}, "base": {"ref": "main"},
+            }
+            return self.pr
+        raise AssertionError((endpoint, json, params))
+
+    async def patch(self, endpoint, *, json=None, params=None):
+        self.mutations.append(("PATCH", endpoint))
+        self.head = json["sha"]
+        return {"object": {"sha": self.head}}
+
+
+class UncertainGitHub(DeterministicGitHub):
+    async def post(self, endpoint, *, json=None, params=None):
+        if endpoint.endswith("/git/blobs"):
+            self.mutations.append(("POST", endpoint))
+            raise GitHubConnectionError("response lost")
+        return await super().post(endpoint, json=json, params=params)
+
+
+class PullRequestFailureGitHub(DeterministicGitHub):
+    async def post(self, endpoint, *, json=None, params=None):
+        if endpoint.endswith("/pulls"):
+            self.mutations.append(("POST", endpoint))
+            raise GitHubPermissionError("PR permission denied", status_code=403)
+        return await super().post(endpoint, json=json, params=params)
+
+
+@pytest.mark.asyncio
+async def test_review_and_documentation_are_owned_versioned_and_refresh_safe(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    initial = await client.get(url, headers=_auth(seed))
+    assert initial.status_code == 200
+    assert initial.json()["testing_status"] == "not_run"
+    assert initial.json()["ready"] is False
+
+    review = await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The bounded proposal matches the approved task."},
+        headers=_auth(seed),
+    )
+    assert review.status_code == 200
+    saved = await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    assert saved.status_code == 200
+    assert saved.json()["documentation"]["version"] == 1
+    assert saved.json()["ready"] is True
+
+    stale = await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    assert stale.status_code == 409
+    updated = await client.put(f"{url}/documentation", json=_draft(1), headers=_auth(seed))
+    assert updated.status_code == 200
+    assert updated.json()["documentation"]["version"] == 2
+
+    stranger = await _seed()
+    forbidden = await client.get(url, headers=_auth(stranger))
+    assert forbidden.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_publication_requires_bound_approval_and_not_run_acknowledgement(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = DeterministicGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+    assert prepared.status_code == 200
+    publication = prepared.json()["publication"]
+    assert publication["status"] == "awaiting_approval"
+    assert github.mutations == []
+
+    mismatch = await client.post(
+        f"{url}/approve", json={"approval_digest": "0" * 64, "acknowledge_tests_not_run": True}, headers=_auth(seed)
+    )
+    assert mismatch.status_code == 409
+    no_ack = await client.post(
+        f"{url}/approve",
+        json={"approval_digest": publication["approval_digest"], "acknowledge_tests_not_run": False},
+        headers=_auth(seed),
+    )
+    assert no_ack.status_code == 400
+    approved = await client.post(
+        f"{url}/approve",
+        json={"approval_digest": publication["approval_digest"], "acknowledge_tests_not_run": True},
+        headers=_auth(seed),
+    )
+    assert approved.status_code == 200
+    assert approved.json()["publication"]["status"] == "approved"
+
+
+@pytest.mark.asyncio
+async def test_changes_requested_blocks_publication_preparation(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    review = await client.put(
+        f"{url}/review",
+        json={"decision": "changes_requested", "rationale": "Add the missing regression evidence before publication."},
+        headers=_auth(seed),
+    )
+    assert review.status_code == 200
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    blocked = await client.post(
+        f"{url}/prepare", json={"commit_message": "Must not publish"}, headers=_auth(seed)
+    )
+    assert blocked.status_code == 400
+    assert "human reviewer" in blocked.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_review_change_invalidates_prepared_approval_binding(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The first exact review accepts this proposal."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = DeterministicGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+    digest = prepared.json()["publication"]["approval_digest"]
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "A revised human rationale requires a new bound approval."},
+        headers=_auth(seed),
+    )
+    stale = await client.post(
+        f"{url}/approve", json={"approval_digest": digest, "acknowledge_tests_not_run": True}, headers=_auth(seed)
+    )
+    assert stale.status_code == 409
+    assert "review" in stale.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_expired_approval_is_persisted_and_cannot_publish(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = DeterministicGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+        publication = prepared.json()["publication"]
+        await client.post(
+            f"{url}/approve",
+            json={"approval_digest": publication["approval_digest"], "acknowledge_tests_not_run": True},
+            headers=_auth(seed),
+        )
+        async with AsyncSessionLocal() as db:
+            stored = await db.get(WorkflowPublication, publication["id"])
+            stored.approved_at = datetime.now(timezone.utc) - timedelta(hours=1)
+            await db.commit()
+        expired = await client.post(
+            f"{url}/execute", json={"approval_digest": publication["approval_digest"]}, headers=_auth(seed)
+        )
+    assert expired.status_code == 409
+    refreshed = await client.get(url, headers=_auth(seed))
+    assert refreshed.json()["publication"]["status"] == "approval_expired"
+    assert github.mutations == []
+
+
+@pytest.mark.asyncio
+async def test_deterministic_publication_commits_branch_and_pr_idempotently(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = DeterministicGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+        digest = prepared.json()["publication"]["approval_digest"]
+        approved = await client.post(
+            f"{url}/approve", json={"approval_digest": digest, "acknowledge_tests_not_run": True}, headers=_auth(seed)
+        )
+        assert approved.status_code == 200
+        published = await client.post(
+            f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed)
+        )
+        repeated = await client.post(
+            f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed)
+        )
+    assert published.status_code == 200
+    result = published.json()["publication"]
+    assert result["status"] == "pr_created"
+    assert result["commit_sha"] == "c" * 40
+    assert result["pr_url"] == "https://github.com/acme/shop/pull/42"
+    assert repeated.status_code == 200
+    assert repeated.json()["publication"]["pr_number"] == 42
+    assert sum(1 for method, endpoint in github.mutations if method == "POST" and endpoint.endswith("/pulls")) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_publication_allows_only_one_remote_writer(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    started, release = asyncio.Event(), asyncio.Event()
+    github = DeterministicGitHub(started, release)
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+        digest = prepared.json()["publication"]["approval_digest"]
+        await client.post(
+            f"{url}/approve", json={"approval_digest": digest, "acknowledge_tests_not_run": True}, headers=_auth(seed)
+        )
+        first = asyncio.create_task(client.post(
+            f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed)
+        ))
+        await asyncio.wait_for(started.wait(), timeout=5)
+        second = await client.post(
+            f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed)
+        )
+        release.set()
+        first_result = await asyncio.wait_for(first, timeout=10)
+    assert first_result.status_code == 200
+    assert second.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_uncertain_remote_mutation_is_persisted_and_not_blindly_retried(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = UncertainGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+        digest = prepared.json()["publication"]["approval_digest"]
+        await client.post(
+            f"{url}/approve", json={"approval_digest": digest, "acknowledge_tests_not_run": True}, headers=_auth(seed)
+        )
+        uncertain = await client.post(
+            f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed)
+        )
+        retry = await client.post(
+            f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed)
+        )
+    assert uncertain.status_code == 200
+    assert uncertain.json()["publication"]["status"] == "needs_reconciliation"
+    assert retry.status_code == 409
+    assert len(github.mutations) == 1
+
+
+@pytest.mark.asyncio
+async def test_pr_failure_preserves_verified_commit_for_pr_only_retry(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = PullRequestFailureGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+        digest = prepared.json()["publication"]["approval_digest"]
+        await client.post(
+            f"{url}/approve", json={"approval_digest": digest, "acknowledge_tests_not_run": True}, headers=_auth(seed)
+        )
+        first = await client.post(f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed))
+        second = await client.post(f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed))
+    assert first.status_code == 200
+    assert first.json()["publication"]["status"] == "changes_committed"
+    assert first.json()["publication"]["commit_sha"] == "c" * 40
+    assert second.status_code == 200
+    assert sum(1 for _, endpoint in github.mutations if endpoint.endswith("/git/commits")) == 1
+    assert sum(1 for _, endpoint in github.mutations if endpoint.endswith("/pulls")) == 2
+    locked_review = await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "This must not replace the review bound to remote state."},
+        headers=_auth(seed),
+    )
+    locked_draft = await client.put(
+        f"{url}/documentation", json=_draft(1), headers=_auth(seed)
+    )
+    assert locked_review.status_code == 409
+    assert locked_draft.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_interrupted_publication_reconciles_verified_commit_without_remote_writes(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = DeterministicGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+        publication = prepared.json()["publication"]
+        digest = publication["approval_digest"]
+        await client.post(
+            f"{url}/approve", json={"approval_digest": digest, "acknowledge_tests_not_run": True},
+            headers=_auth(seed),
+        )
+        async with AsyncSessionLocal() as db:
+            stored = await db.get(WorkflowPublication, publication["id"])
+            stored.status = "publishing"
+            await db.commit()
+        github.head = "c" * 40
+        reconciled = await client.post(
+            f"{url}/reconcile", json={"approval_digest": digest}, headers=_auth(seed)
+        )
+    assert reconciled.status_code == 200
+    assert reconciled.json()["publication"]["status"] == "changes_committed"
+    assert reconciled.json()["publication"]["commit_sha"] == "c" * 40
+    assert github.mutations == []
+
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowPublication, publication["id"])
+        stored.approved_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        await db.commit()
+    expired = await client.post(
+        f"{url}/execute", json={"approval_digest": digest}, headers=_auth(seed)
+    )
+    assert expired.status_code == 409
+    persisted = await client.get(url, headers=_auth(seed))
+    assert persisted.json()["publication"]["status"] == "changes_committed"
+    assert persisted.json()["publication"]["error_code"] == "PUBLICATION_REAPPROVAL_REQUIRED"
+    renewed = await client.post(
+        f"{url}/approve",
+        json={"approval_digest": digest, "acknowledge_tests_not_run": True}, headers=_auth(seed),
+    )
+    assert renewed.status_code == 200
+    assert renewed.json()["publication"]["status"] == "changes_committed"
+    assert renewed.json()["publication"]["error_code"] is None
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_records_exact_existing_pr_and_rejects_wrong_owner(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    github = DeterministicGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        prepared = await client.post(
+            f"{url}/prepare", json={"commit_message": "Guard authentication handling"}, headers=_auth(seed)
+        )
+        publication = prepared.json()["publication"]
+        digest = publication["approval_digest"]
+        async with AsyncSessionLocal() as db:
+            stored = await db.get(WorkflowPublication, publication["id"])
+            stored.status = "needs_reconciliation"
+            await db.commit()
+        github.head = "c" * 40
+        github.pr = {
+            "number": 42, "html_url": "https://github.com/acme/shop/pull/42",
+            "head": {"sha": github.head}, "base": {"ref": "main"},
+        }
+        stranger = await _seed()
+        forbidden = await client.post(
+            f"{url}/reconcile", json={"approval_digest": digest}, headers=_auth(stranger)
+        )
+        reconciled = await client.post(
+            f"{url}/reconcile", json={"approval_digest": digest}, headers=_auth(seed)
+        )
+    assert forbidden.status_code == 403
+    assert reconciled.status_code == 200
+    assert reconciled.json()["publication"]["status"] == "pr_created"
+    assert reconciled.json()["publication"]["pr_number"] == 42
+    assert github.mutations == []
+

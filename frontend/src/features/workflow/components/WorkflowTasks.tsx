@@ -50,7 +50,11 @@ export function WorkflowTasks({
       {tasks.map((task) => {
         const hasChanges = Boolean(task.code_change);
         const isExpanded = Boolean(expandedTasks[task.id]);
-        const canExecute = (task.status === "ready" || task.id === currentTaskId) && task.status !== "completed";
+        const canExecute =
+          (task.status === "ready" || task.status === "failed") &&
+          task.agent === "coding_agent" &&
+          task.related_files_verified &&
+          task.related_files.length > 0;
         const isCurrentExecuting = isExecuting && executingTaskId === task.id;
 
         return (
@@ -104,6 +108,7 @@ export function WorkflowTasks({
                   className="btn-task-action btn-task-action--primary"
                   onClick={() => onExecuteTask(task.id)}
                   disabled={isExecuting}
+                  title={task.status === "failed" ? "Retry this failed coding proposal" : "Generate a reviewable proposal"}
                 >
                   <Play size={13} aria-hidden="true" />
                   {isCurrentExecuting ? "Generating Code…" : "Run Coding Agent"}
@@ -127,7 +132,7 @@ export function WorkflowTasks({
             {hasChanges && isExpanded && task.code_change && (
               <CodeChangeViewer
                 change={task.code_change}
-                branchName={task.branch}
+                branch={task.branch}
               />
             )}
           </li>

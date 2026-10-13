@@ -1,80 +1,73 @@
 from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 
 from github.branches import BranchManager, GitHubBranchProtectionError
-from github.utils.exceptions import GitHubNotFoundError, GitHubPermissionError
+from github.utils.exceptions import GitHubNotFoundError, GitHubPermissionError, GitHubValidationError
 
 
-def test_sanitize_branch_component():
-    assert BranchManager.sanitize_branch_component("task-123") == "task-123"
-    assert BranchManager.sanitize_branch_component("feat/weird*name!") == "feat-weird-name"
-    assert BranchManager.sanitize_branch_component("...dots...") == "dots"
-
-
-def test_build_isolated_branch_name():
-    assert BranchManager.build_isolated_branch_name(42) == "devpilot/issue-42"
-    assert BranchManager.build_isolated_branch_name(42, "T1.2") == "devpilot/issue-42-T1-2"
-    assert BranchManager.build_isolated_branch_name(105, "add-auth-helper") == "devpilot/issue-105-add-auth-helper"
-
-
-def test_validate_target_branch_rejects_protected():
-    for protected in ["main", "master", "develop", "dev", "production", "prod"]:
-        with pytest.raises(GitHubBranchProtectionError, match="protected branch"):
-            BranchManager.validate_target_branch(protected)
-
-    # Rejection of repository default branch
-    with pytest.raises(GitHubBranchProtectionError, match="matches the repository default branch"):
-        BranchManager.validate_target_branch("feature-staging", default_branch="feature-staging")
-
-
-def test_validate_target_branch_accepts_valid():
-    # Should not raise
-    BranchManager.validate_target_branch("devpilot/issue-42-task-1", default_branch="main")
+def test_branch_names_and_protected_targets():
+    assert BranchManager.build_isolated_branch_name(42, "run-a1") == "devpilot/issue-42-run-a1"
+    for name in ("main", "master", "develop", "dev", "production", "prod"):
+        with pytest.raises(GitHubBranchProtectionError):
+            BranchManager.validate_target_branch(name, "main")
 
 
 @pytest.mark.asyncio
-async def test_ensure_isolated_branch_existing():
+async def test_creates_and_rechecks_remote_branch_at_exact_sha():
     client = MagicMock()
-    # get_branch returns existing branch
-    client.get = AsyncMock(return_value={"name": "devpilot/issue-42-t1", "commit": {"sha": "abc123"}})
-    manager = BranchManager(client)
-
-    result = await manager.ensure_isolated_branch(
-        "octocat", "Hello-World", 42, "t1", base_branch="main"
-    )
-
-    assert result["name"] == "devpilot/issue-42-t1"
-    assert result["sha"] == "abc123"
-    assert result["created"] is False
+    client.get = AsyncMock(side_effect=[
+        {"default_branch": "main", "permissions": {"push": True}},
+        {"object": {"sha": "a" * 40}},
+        GitHubNotFoundError("missing"),
+        {"protected": False, "commit": {"sha": "a" * 40}},
+    ])
+    client.post = AsyncMock(return_value={"object": {"sha": "a" * 40}})
+    result = await BranchManager(client).ensure_isolated_branch(
+        "acme", "app", 7, "run-1", expected_default_branch="main", source_sha="a" * 40)
+    assert result["status"] == "created_remote" and result["head_sha"] == "a" * 40
 
 
 @pytest.mark.asyncio
-async def test_ensure_isolated_branch_creates_new():
+async def test_prepares_publication_branch_without_remote_write():
     client = MagicMock()
-    # 1st get (get_branch) raises GitHubNotFoundError
-    # 2nd get (get_ref_sha) returns base branch SHA
-    client.get = AsyncMock(
-        side_effect=[
-            GitHubNotFoundError("Not Found"),
-            {"object": {"sha": "base-sha-999"}},
-        ]
-    )
-    # post (create ref) succeeds
-    client.post = AsyncMock(
-        return_value={"ref": "refs/heads/devpilot/issue-42-t1", "object": {"sha": "base-sha-999"}}
-    )
-    manager = BranchManager(client)
+    client.get = AsyncMock(side_effect=[
+        {"default_branch": "master", "permissions": {"push": True}},
+        {"object": {"sha": "a" * 40}},
+        GitHubNotFoundError("missing"),
+    ])
+    client.post = AsyncMock()
 
-    result = await manager.ensure_isolated_branch(
-        "octocat", "Hello-World", 42, "t1", base_branch="main"
+    result = await BranchManager(client).prepare_isolated_branch(
+        "owner", "repo", 1, "publication",
+        expected_default_branch="master", source_sha="a" * 40,
     )
 
-    assert result["name"] == "devpilot/issue-42-t1"
-    assert result["sha"] == "base-sha-999"
-    assert result["created"] is True
+    assert result == {
+        "name": "devpilot/issue-1-publication", "status": "proposed", "created": False,
+        "base_branch": "master", "base_sha": "a" * 40, "head_sha": None,
+    }
+    client.post.assert_not_awaited()
 
-    # Check that post was called with correct ref and sha
-    client.post.assert_awaited_once_with(
-        "/repos/octocat/Hello-World/git/refs",
-        json={"ref": "refs/heads/devpilot/issue-42-t1", "sha": "base-sha-999"},
-    )
+
+@pytest.mark.asyncio
+async def test_rejects_permission_revision_and_protected_existing_branch():
+    client = MagicMock(); client.get = AsyncMock(return_value={"default_branch": "main", "permissions": {"push": False}})
+    with pytest.raises(GitHubPermissionError):
+        await BranchManager(client).ensure_isolated_branch(
+            "acme", "app", 1, "run-1", expected_default_branch="main", source_sha="a" * 40)
+
+    client.get = AsyncMock(side_effect=[
+        {"default_branch": "main", "permissions": {"push": True}}, {"object": {"sha": "b" * 40}},
+    ])
+    with pytest.raises(GitHubValidationError, match="revision changed"):
+        await BranchManager(client).ensure_isolated_branch(
+            "acme", "app", 1, "run-1", expected_default_branch="main", source_sha="a" * 40)
+
+    client.get = AsyncMock(side_effect=[
+        {"default_branch": "main", "permissions": {"push": True}}, {"object": {"sha": "a" * 40}},
+        {"protected": True, "commit": {"sha": "a" * 40}},
+    ])
+    with pytest.raises(GitHubBranchProtectionError):
+        await BranchManager(client).ensure_isolated_branch(
+            "acme", "app", 1, "run-1", expected_default_branch="main", source_sha="a" * 40)

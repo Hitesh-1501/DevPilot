@@ -1,0 +1,120 @@
+"""Validated contracts for the post-patch workflow agents."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class DependencyChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    manifest: str = Field(min_length=1, max_length=240)
+    dependency: str = Field(min_length=1, max_length=240)
+    action: Literal["added", "removed", "changed"]
+    before: str | None = Field(default=None, max_length=240)
+    after: str | None = Field(default=None, max_length=240)
+
+
+class AffectedComponent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    component: str = Field(min_length=1, max_length=240)
+    changed_path: str = Field(min_length=1, max_length=240)
+    evidence_path: str = Field(min_length=1, max_length=240)
+    relationship: str = Field(min_length=1, max_length=1000)
+
+
+class ImpactEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fact: str = Field(min_length=1, max_length=1000)
+    source: Literal["validated_change", "repository_relationship", "manifest_diff"]
+    paths: list[str] = Field(min_length=1, max_length=20)
+
+
+class ImpactAnalysisResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    modified_modules: list[str] = Field(default_factory=list, max_length=100)
+    affected_components: list[AffectedComponent] = Field(default_factory=list, max_length=100)
+    dependency_changes: list[DependencyChange] = Field(default_factory=list, max_length=100)
+    risk_level: Literal["low", "medium", "high"] = "low"
+    risk_rationale: str = Field(default="No elevated impact evidence was derived.", min_length=1, max_length=4000)
+    compatibility_assessment: str = Field(default="Compatibility was not independently verified.", min_length=1, max_length=4000)
+    regression_recommendations: list[str] = Field(default_factory=list, max_length=30)
+    evidence: list[ImpactEvidence] = Field(default_factory=list, max_length=100)
+    unsupported_manifests: list[str] = Field(default_factory=list, max_length=30)
+    warnings: list[str] = Field(default_factory=list, max_length=20)
+
+
+class TestCommandResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    command: str = Field(min_length=1, max_length=1000)
+    status: Literal["passed", "failed", "timed_out"]
+    exit_code: int | None = None
+    duration_ms: int = Field(ge=0)
+    output: str = Field(default="", max_length=20_000)
+
+
+class TestingResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["not_run", "passed", "failed"]
+    summary: str = Field(min_length=1, max_length=4000)
+    recommended_tests: list[str] = Field(default_factory=list, max_length=30)
+    commands: list[TestCommandResult] = Field(default_factory=list, max_length=20)
+    coverage_percent: float | None = Field(default=None, ge=0, le=100)
+    coverage_tool: str | None = Field(default=None, max_length=100)
+    regression_status: Literal["not_run", "passed", "failed"]
+    execution_environment: str = Field(min_length=1, max_length=1000)
+
+
+class ReviewFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: Literal["security", "performance", "maintainability"]
+    severity: Literal["low", "medium", "high", "critical"]
+    title: str = Field(min_length=1, max_length=300)
+    description: str = Field(min_length=1, max_length=4000)
+    path: str = Field(min_length=1, max_length=240)
+    recommendation: str = Field(min_length=1, max_length=4000)
+
+
+class ReviewAgentOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str = Field(min_length=1, max_length=4000)
+    findings: list[ReviewFinding] = Field(default_factory=list, max_length=50)
+    maintainability_score: int = Field(ge=1, le=10)
+    maintainability_rationale: str = Field(min_length=1, max_length=4000)
+
+
+class ReviewResult(ReviewAgentOutput):
+    analysis_mode: Literal["ai", "mock"]
+    model_used: str = Field(min_length=1, max_length=200)
+    limitations: list[str] = Field(default_factory=list, max_length=10)
+
+
+class DocumentationAgentOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pr_title: str = Field(min_length=1, max_length=200)
+    pr_description: str = Field(min_length=1, max_length=12_000)
+    changelog: str = Field(min_length=1, max_length=4000)
+
+
+class DocumentationResult(DocumentationAgentOutput):
+    model_used: str = Field(min_length=1, max_length=200)
+    publication_status: Literal["preview_only"] = "preview_only"
+
+
+class PostChangeResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["completed", "failed"]
+    impact: ImpactAnalysisResult | None = None
+    testing: TestingResult | None = None
+    review: ReviewResult | None = None
+    documentation: DocumentationResult | None = None
+    error: str | None = Field(default=None, max_length=4000)

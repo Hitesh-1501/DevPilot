@@ -43,7 +43,10 @@ where two or more tasks depend on each other, directly or \
 indirectly.
 8. Keep the plan proportional to the issue: a small bug fix should \
 not produce a large plan, and a substantial feature should not be \
-compressed into a single task.\
+compressed into a single task.
+9. Tasks describe repository content changes only. Do not add tasks to \
+create branches, commits, pull requests, merges, or deployments; DevPilot's \
+separate publication workflow performs those operations after review.\
 """
 
 

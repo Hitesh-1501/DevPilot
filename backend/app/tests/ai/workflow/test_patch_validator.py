@@ -1,147 +1,70 @@
 import pytest
 
-from ai.agents.coding_agent import (
-    CodeChangeResult,
-    FileAction,
-    FileModification,
-    PatchValidator,
-)
+from ai.agents.coding_agent import CodeChangeResult, PatchValidator, generate_unified_diff
 
 
-def test_sanitize_path_traversal():
-    validator = PatchValidator()
-
-    assert validator.sanitize_path("src/components/App.tsx") == "src/components/App.tsx"
-    assert validator.sanitize_path("./src/utils/helpers.py") == "src/utils/helpers.py"
-
-    with pytest.raises(ValueError, match="Path traversal detected"):
-        validator.sanitize_path("../outside.py")
-
-    with pytest.raises(ValueError, match="Path traversal detected"):
-        validator.sanitize_path("src/../../outside.py")
-
-    with pytest.raises(ValueError, match="Absolute path not allowed"):
-        validator.sanitize_path("/etc/passwd")
-
-    with pytest.raises(ValueError, match="Absolute Windows path not allowed"):
-        validator.sanitize_path("C:\\Windows\\system32")
+def change(path="src/helper.py", action="modify", original="x = 1\n", proposed="x = 2\n", **extra):
+    patch = generate_unified_diff(path, original, None if action == "delete" else proposed)
+    return CodeChangeResult.model_validate({
+        "task_id": extra.pop("task_id", "T1"), "summary": "Change helper",
+        "files": [{"path": path, "action": action, "explanation": "Required change",
+                   "new_content": None if action == "delete" else proposed,
+                   "original_content": original, "patch": patch}],
+        "risk_notes": None, "dependencies_added": extra.pop("dependencies_added", []), **extra,
+    })
 
 
-def test_reject_unrelated_file_outside_scope():
-    validator = PatchValidator()
-    change = CodeChangeResult(
-        task_id="T1",
-        summary="Modifies unrelated code",
-        files=[
-            FileModification(
-                path="src/unrelated.py",
-                action=FileAction.MODIFY,
-                explanation="Random change",
-                new_content="print('unrelated')\n",
-            )
-        ],
-    )
-
-    # Task only allowed src/allowed.py
-    result = validator.validate_code_change(change, allowed_files=["src/allowed.py"])
-
-    assert result.is_valid is False
-    assert any("Unrelated file modification rejected" in err for err in result.errors)
+def validate(value, **kwargs):
+    return PatchValidator().validate_code_change(
+        value, expected_task_id="T1", allowed_files={"src/helper.py"},
+        trusted_originals={"src/helper.py": "x = 1\n"}, **kwargs)
 
 
-def test_reject_protected_files_by_default():
-    validator = PatchValidator()
-    change = CodeChangeResult(
-        task_id="T1",
-        summary="Attempts to modify .env and package.json",
-        files=[
-            FileModification(
-                path=".env",
-                action=FileAction.MODIFY,
-                explanation="Stole secrets",
-                new_content="SECRET=123\n",
-            ),
-            FileModification(
-                path="Dockerfile",
-                action=FileAction.MODIFY,
-                explanation="Changed container",
-                new_content="FROM python:3.12\n",
-            ),
-        ],
-    )
-
-    result = validator.validate_code_change(change, allowed_files=[".env", "Dockerfile"])
-
-    assert result.is_valid is False
-    # .env is strictly forbidden
-    assert any("security-sensitive" in err for err in result.errors)
+@pytest.mark.parametrize("path", ["../secret.py", "/tmp/x.py", "C:/x.py", "src\\x.py", "src/%2e%2e/x.py"])
+def test_rejects_unsafe_paths(path):
+    result = PatchValidator().validate_code_change(
+        change(path=path), expected_task_id="T1", allowed_files={path}, trusted_originals={path: "x = 1\n"})
+    assert not result.is_valid
 
 
-def test_allow_protected_config_when_task_authorized():
-    """User instruction 5: allow an explicitly task-authorized config/Dockerfile when task requires it."""
-    validator = PatchValidator()
-    change = CodeChangeResult(
-        task_id="T2",
-        summary="Update dockerfile base image",
-        files=[
-            FileModification(
-                path="Dockerfile",
-                action=FileAction.MODIFY,
-                explanation="Updated python base image to 3.12-slim",
-                new_content="FROM python:3.12-slim\nWORKDIR /app\n",
-            )
-        ],
-    )
-
-    # Authorized explicitly for this task
-    result = validator.validate_code_change(
-        change,
-        allowed_files=["Dockerfile"],
-        task_authorized_files=["Dockerfile"],
-    )
-
-    assert result.is_valid is True
-    assert "Dockerfile" in result.validated_files
+@pytest.mark.parametrize("path", [".env", "src/.env.local", "nested/.git/config", "x/.github/workflows/a.yml", "x/.ssh/key", "x/.aws/credentials"])
+def test_rejects_protected_paths_at_every_depth(path):
+    result = PatchValidator().validate_code_change(
+        change(path=path), expected_task_id="T1", allowed_files={path}, trusted_originals={path: "x = 1\n"})
+    assert not result.is_valid
 
 
-def test_reject_python_syntax_errors():
-    validator = PatchValidator()
-    change = CodeChangeResult(
-        task_id="T1",
-        summary="Syntax error test",
-        files=[
-            FileModification(
-                path="src/bad.py",
-                action=FileAction.MODIFY,
-                explanation="Broken syntax",
-                new_content="def invalid_syntax(:\n    pass\n",
-            )
-        ],
-    )
-
-    result = validator.validate_code_change(change, allowed_files=["src/bad.py"])
-
-    assert result.is_valid is False
-    assert any("Python syntax error" in err for err in result.errors)
+def test_rejects_scope_create_duplicate_original_diff_and_syntax_failures():
+    assert not validate(change(path="src/other.py")).is_valid
+    created = change(action="create", original=None, proposed="x = 1\n")
+    assert not validate(created).is_valid
+    wrong_original = change(original="invented\n")
+    assert not validate(wrong_original).is_valid
+    bad_diff = change(); bad_diff.files[0].patch = "fake"
+    assert not validate(bad_diff).is_valid
+    bad_syntax = change(proposed="def broken(:\n")
+    assert not validate(bad_syntax).is_valid
 
 
-def test_valid_code_change_passes():
-    validator = PatchValidator()
-    change = CodeChangeResult(
-        task_id="T1",
-        summary="Clean bugfix",
-        files=[
-            FileModification(
-                path="src/service.py",
-                action=FileAction.MODIFY,
-                explanation="Proper input validation",
-                new_content="def get_user(uid: int) -> dict:\n    if uid <= 0:\n        raise ValueError('Invalid user id')\n    return {'id': uid}\n",
-            )
-        ],
-    )
+def test_rejects_duplicate_paths_wrong_task_and_dependency_claims():
+    duplicate = change(); duplicate.files.append(duplicate.files[0].model_copy())
+    assert not validate(duplicate).is_valid
+    assert not validate(change(task_id="T2")).is_valid
+    assert not validate(change(dependencies_added=["new-package"])).is_valid
 
-    result = validator.validate_code_change(change, allowed_files=["src/service.py"])
 
-    assert result.is_valid is True
-    assert result.errors == []
-    assert result.validated_files == ["src/service.py"]
+def test_valid_modify_and_delete_pass():
+    assert validate(change()).is_valid
+    assert validate(change(action="delete", proposed=None)).is_valid
+
+
+def test_explicit_create_scope_is_supported_but_configuration_is_still_protected():
+    created = change(path="src/new_helper.py", action="create", original=None, proposed="x = 1\n")
+    result = PatchValidator().validate_code_change(
+        created, expected_task_id="T1", allowed_files={"src/new_helper.py"}, trusted_originals={},
+        authorized_create_files={"src/new_helper.py"})
+    assert result.is_valid
+    config = change(path="package.json", original="{}", proposed='{"x": 1}')
+    result = PatchValidator().validate_code_change(
+        config, expected_task_id="T1", allowed_files={"package.json"}, trusted_originals={"package.json": "{}"})
+    assert not result.is_valid

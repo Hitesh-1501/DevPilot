@@ -28,6 +28,10 @@ import RepositoryDetailsPage from "../features/repositories/pages/RepositoryDeta
 
 import WorkflowPage from "../features/workflow/pages/WorkflowPage";
 import WorkflowsListPage from "../features/workflow/pages/WorkflowsListPage";
+import ReportsPage from "../features/application/pages/ReportsPage";
+import NotificationsPage from "../features/application/pages/NotificationsPage";
+import SettingsPage from "../features/application/pages/SettingsPage";
+import ProfilePage from "../features/application/pages/ProfilePage";
 
 import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
@@ -69,14 +73,6 @@ function ProtectedShell({
 
 function ProtectedOnboarding({ children }: { children: ReactNode }) {
   return <ProtectedRoute>{children}</ProtectedRoute>;
-}
-
-function Placeholder({ title }: { title: string }) {
-  return (
-    <section style={{ padding: 28 }}>
-      <h1>{title}</h1>
-    </section>
-  );
 }
 
 /**
@@ -263,7 +259,7 @@ function AppRoutes() {
           path="/reports"
           element={
             <ProtectedShell>
-              <Placeholder title="Reports" />
+              <ReportsPage />
             </ProtectedShell>
           }
         />
@@ -272,7 +268,7 @@ function AppRoutes() {
           path="/notifications"
           element={
             <ProtectedShell>
-              <Placeholder title="Notifications" />
+              <NotificationsPage />
             </ProtectedShell>
           }
         />
@@ -281,7 +277,16 @@ function AppRoutes() {
           path="/settings"
           element={
             <ProtectedShell>
-              <Placeholder title="Settings" />
+              <SettingsPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/profile"
+          element={
+            <ProtectedShell>
+              <ProfilePage />
             </ProtectedShell>
           }
         />

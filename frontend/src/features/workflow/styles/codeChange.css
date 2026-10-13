@@ -51,6 +51,10 @@
   border-left: 3px solid #8957e5;
 }
 
+.code-change-risk { margin-top: 4px; font-size: 11.5px; color: var(--text-muted, #8b949e); }
+.code-change-files { display: flex; flex-direction: column; gap: 10px; }
+.code-change-file-counts { color: var(--text-muted, #8b949e); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
 .code-change-file-block {
   display: flex;
   flex-direction: column;

@@ -18,16 +18,18 @@ from github.utils.exceptions import GitHubError, GitHubRateLimitError
 class GitHubRepositorySource:
     """Read-only RepositorySource backed by the existing GitHubClient."""
 
-    def __init__(self, client: GitHubClient) -> None:
+    def __init__(self, client: GitHubClient, source_ref: str | None = None) -> None:
         self._client = client
+        self._source_ref = source_ref
         self._trees = RepositoryTreeFetcher(client)
         self._contents = RepositoryContentFetcher(client)
         self._sizes: dict[str, int] = {}
+        self.read_files: dict[str, str] = {}
 
     async def load_tree(self, repository: RepositoryContext) -> RepositoryTree:
         try:
             files, truncated = await self._trees.list_files(
-                repository.owner, repository.name, repository.default_branch
+                repository.owner, repository.name, self._source_ref or repository.default_branch
             )
         except GitHubRateLimitError as error:
             raise RepositoryRateLimited(str(error)) from error
@@ -51,7 +53,7 @@ class GitHubRepositorySource:
                 repository.owner,
                 repository.name,
                 path,
-                repository.default_branch,
+                self._source_ref or repository.default_branch,
                 max_bytes=MAX_FILE_BYTES,
                 known_size=self._sizes.get(path, 0),
             )
@@ -60,12 +62,15 @@ class GitHubRepositorySource:
         except GitHubError as error:
             raise RepositorySourceError(error.message) from error
 
-        return FileContent(
+        result = FileContent(
             path=fetched.path,
             text=fetched.text,
             size=fetched.size,
             skipped_reason=fetched.skipped_reason,
         )
+        if result.text is not None:
+            self.read_files[result.path] = result.text
+        return result
 
     async def close(self) -> None:
         await self._client.close()

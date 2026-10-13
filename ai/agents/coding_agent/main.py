@@ -5,100 +5,68 @@ from typing import Any
 
 from ai.agents.coding_agent.schemas import CodeChangeResult, FileAction, FileModification
 from ai.llm.base import LLMClient, LLMGenerationError
-from ai.llm.mock_client import MockLLMClient
+from ai.llm.structured import generate_validated
 from ai.prompts.coding_agent import CODING_AGENT_SYSTEM_PROMPT, build_coding_prompt
 
 
-def generate_unified_diff(
-    path: str,
-    original_content: str | None,
-    new_content: str | None,
-) -> str:
-    """Generate a standard unified diff between original and new file content."""
-
-    orig_lines = (original_content or "").splitlines(keepends=True)
-    new_lines = (new_content or "").splitlines(keepends=True)
-
-    diff = difflib.unified_diff(
-        orig_lines,
-        new_lines,
-        fromfile=f"a/{path}",
-        tofile=f"b/{path}",
+def generate_unified_diff(path: str, original_content: str | None, new_content: str | None) -> str:
+    return "".join(
+        difflib.unified_diff(
+            (original_content or "").splitlines(keepends=True),
+            (new_content or "").splitlines(keepends=True),
+            fromfile=f"a/{path}",
+            tofile=f"b/{path}",
+        )
     )
-    return "".join(diff)
 
 
 class CodingAgent:
-    """Specialized AI Agent that generates code modifications for an ExecutableTask.
+    """Generates one bounded proposal through the configured LLMClient."""
 
-    Follows Layer 4 'Coding Agent' in the DevPilot AI architecture.
-    Interacts with LLMs strictly through the provider-agnostic ``LLMClient`` protocol.
-    """
-
-    def __init__(self, llm_client: LLMClient | None = None) -> None:
-        self._llm_client = llm_client or MockLLMClient()
+    def __init__(self, llm_client: LLMClient) -> None:
+        self._llm_client = llm_client
 
     @property
     def model_name(self) -> str:
         return self._llm_client.model_name
 
-    async def generate_code_change(
-        self,
-        context: dict[str, Any],
-    ) -> CodeChangeResult:
-        """Run the coding pipeline: context slice -> prompt -> LLMClient -> structured result."""
+    async def generate_code_change(self, context: dict[str, Any]) -> CodeChangeResult:
+        task = context.get("task") or {}
+        task_id = task.get("id")
+        if not task_id:
+            raise LLMGenerationError("Coding context is missing the executable task.")
 
-        task = context.get("task", {})
-        task_id = task.get("id", "unknown-task")
+        generated = await generate_validated(
+            self._llm_client,
+            system_prompt=CODING_AGENT_SYSTEM_PROMPT,
+            user_prompt=build_coding_prompt(context),
+            response_model=CodeChangeResult,
+        )
+        result = CodeChangeResult.model_validate(generated.model_dump(mode="json"))
+        if result.task_id != task_id:
+            raise LLMGenerationError("AI returned a result for a different task.")
 
-        user_prompt = build_coding_prompt(context)
+        trusted = {
+            item["path"]: item["content"]
+            for item in context.get("files", [])
+            if item.get("path") and isinstance(item.get("content"), str)
+        }
+        enriched: list[FileModification] = []
+        for item in result.files:
+            original = trusted.get(item.path)
+            if item.action in (FileAction.MODIFY, FileAction.DELETE) and original is None:
+                raise LLMGenerationError("AI referenced a file without a trusted original.")
+            if item.action == FileAction.CREATE and original is not None:
+                raise LLMGenerationError("AI attempted to create a file that already exists.")
+            if item.original_content is not None and item.original_content != original:
+                raise LLMGenerationError("AI returned original content that does not match repository evidence.")
 
-        # Index known original file contents from context for diff generation
-        known_files: dict[str, str] = {}
-        for f in context.get("files", []):
-            p = f.get("path")
-            c = f.get("content") or f.get("excerpt") or ""
-            if p:
-                known_files[p] = c
-
-        try:
-            result = await self._llm_client.generate_structured(
-                system_prompt=CODING_AGENT_SYSTEM_PROMPT,
-                user_prompt=user_prompt,
-                response_model=CodeChangeResult,
-            )
-        except LLMGenerationError:
-            raise
-        except Exception as error:
-            raise LLMGenerationError(f"Coding Agent failed to generate code change: {error}") from error
-
-        # Ensure task_id consistency
-        if not result.task_id or result.task_id == "task-1":
-            result.task_id = task_id
-
-        # Enhance file modifications with unified diffs if not already populated
-        enriched_files: list[FileModification] = []
-        for file_mod in result.files:
-            original = file_mod.original_content or known_files.get(file_mod.path)
-            new_c = file_mod.new_content
-
-            patch = file_mod.patch
-            if not patch and (original is not None or new_c is not None):
-                if file_mod.action == FileAction.DELETE:
-                    patch = generate_unified_diff(file_mod.path, original, "")
-                else:
-                    patch = generate_unified_diff(file_mod.path, original or "", new_c or "")
-
-            enriched_files.append(
-                FileModification(
-                    path=file_mod.path,
-                    action=file_mod.action,
-                    explanation=file_mod.explanation,
-                    new_content=new_c,
-                    original_content=original,
-                    patch=patch,
-                )
+            proposed = None if item.action == FileAction.DELETE else item.new_content
+            patch = generate_unified_diff(item.path, original, proposed)
+            if item.patch is not None and item.patch != patch:
+                raise LLMGenerationError("AI returned a patch inconsistent with the proposed content.")
+            enriched.append(
+                item.model_copy(update={"original_content": original, "patch": patch})
             )
 
-        result.files = enriched_files
-        return result
+        return result.model_copy(update={"files": enriched})

@@ -3,10 +3,10 @@
 Test database safety
 --------------------
 The suite uses a separate database whose name ends in ``_test``
-(default: ``<dev database name>_test``, or whatever
+(default: ``<dev database name>_pytest_test``, or whatever
 ``TEST_DATABASE_URL`` says). It is created automatically, and the schema
-is created from the SQLAlchemy models if it does not exist. Existing test
-data is preserved between tests and test runs.
+is upgraded through the real Alembic chain. Existing versioned test data is
+preserved between tests and test runs; unversioned schemas are refused.
 
 A hard guard refuses to run if the resolved database name doesn't end in
 ``_test`` - the suite can never touch development data.
@@ -25,8 +25,10 @@ from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from dotenv import dotenv_values
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -57,7 +59,7 @@ def _resolve_test_database_url() -> str:
 
         if not (url.database or "").endswith(TEST_DATABASE_SUFFIX):
             url = url.set(
-                database=f"{url.database}{TEST_DATABASE_SUFFIX}"
+                database=f"{url.database}_pytest{TEST_DATABASE_SUFFIX}"
             )
 
     if not (url.database or "").endswith(TEST_DATABASE_SUFFIX):
@@ -140,6 +142,26 @@ def _ensure_test_database_exists(url: str) -> None:
         admin_engine.dispose()
 
 
+def _upgrade_test_database(url: str) -> None:
+    """Apply the real migration chain; never guess a baseline for legacy schemas."""
+    sync_engine = create_engine(_sync_url(url))
+    try:
+        with sync_engine.connect() as connection:
+            tables = set(inspect(connection).get_table_names())
+        if tables and "alembic_version" not in tables:
+            raise pytest.UsageError(
+                "The selected test database has tables but no Alembic version. "
+                "Choose a fresh *_test database with TEST_DATABASE_URL; the suite "
+                "will not stamp or destructively repair an unknown schema."
+            )
+    finally:
+        sync_engine.dispose()
+
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    command.upgrade(config, "head")
+
+
 # --- Everything above must run before `app` is imported. -------------
 
 TEST_DATABASE_URL = _resolve_test_database_url()
@@ -152,6 +174,7 @@ if os.environ.get("RUN_LIVE_GITHUB_TESTS") != "1":
     os.environ["GITHUB_TEST_ACCESS_TOKEN"] = "test-token-not-for-live-use"
 
 _ensure_test_database_exists(TEST_DATABASE_URL)
+_upgrade_test_database(TEST_DATABASE_URL)
 
 # Fix for Windows + Python 3.13: psycopg3 requires SelectorEventLoop,
 # not ProactorEventLoop.

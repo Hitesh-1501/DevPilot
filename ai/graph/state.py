@@ -21,6 +21,7 @@ class WorkflowStage(str, Enum):
     TASK_BREAKDOWN = "task_breakdown"
     COORDINATOR = "coordinator"
     CODING = "coding"
+    IMPACT_ANALYSIS = "impact_analysis"
     TESTING = "testing"
     REVIEW = "review"
     DOCUMENTATION = "documentation"
@@ -32,6 +33,7 @@ class StageStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    SKIPPED = "skipped"
 
 
 class WorkflowStatus(str, Enum):
@@ -39,6 +41,7 @@ class WorkflowStatus(str, Enum):
     RUNNING = "running"
     # Orchestration finished; waiting for the Coding Agent (Week 5).
     READY_FOR_EXECUTION = "ready_for_execution"
+    COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
 
@@ -60,20 +63,19 @@ STAGE_DEFINITIONS: list[tuple[WorkflowStage, str, str]] = [
     (WorkflowStage.TASK_BREAKDOWN, "Task Breakdown", "Task Breakdown Agent"),
     (WorkflowStage.COORDINATOR, "Coordinator Execution", "Coordinator Agent"),
     (WorkflowStage.CODING, "Coding", "Coding Agent"),
+    (WorkflowStage.IMPACT_ANALYSIS, "Impact Analysis", "Impact Analysis Agent"),
     (WorkflowStage.TESTING, "Testing", "Testing Agent"),
     (WorkflowStage.REVIEW, "Review", "Review Agent"),
     (WorkflowStage.DOCUMENTATION, "Documentation", "Documentation Agent"),
     (WorkflowStage.REPORTING, "Reporting", "Reporting Agent"),
 ]
 
-# Stages the graph executes in Week 5.
+# Stages the Week 4 graph actually executes; the rest are plugged in later.
 EXECUTED_STAGES = [
     WorkflowStage.REPOSITORY_ANALYSIS,
     WorkflowStage.TASK_BREAKDOWN,
     WorkflowStage.COORDINATOR,
-    WorkflowStage.CODING,
 ]
-
 
 
 def utc_now_iso() -> str:
@@ -92,6 +94,7 @@ class ExecutableTask(BaseModel):
     estimated_complexity: str
     related_files: list[str] = Field(default_factory=list)
     related_files_verified: bool = False  # files were read by the AI
+    authorized_create_files: list[str] = Field(default_factory=list)
     expected_outcome: str
     status: TaskStatus = TaskStatus.PENDING
     order: int = 0
@@ -161,7 +164,7 @@ class DevPilotState(TypedDict, total=False):
     events: Annotated[list[ExecutionEvent], operator.add]
     errors: Annotated[list[str], operator.add]
     results: Annotated[dict[str, Any], _merge_dicts]
-    execute_coding: bool
+    source_revision: str
     file_contents: Annotated[dict[str, str], _merge_dicts]
 
 

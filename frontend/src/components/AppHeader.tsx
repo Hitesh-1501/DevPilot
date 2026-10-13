@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Bell, ChevronDown, LogOut, Search, UserRound } from "lucide-react";
 import { useProfileStore } from "../features/auth/store/profileStore";
 import { signOut } from "../features/auth/utils/signOut";
+import { getNotifications } from "../features/application/api/applicationApi";
 
 interface AppHeaderProps {
   /** Optional page-specific primary action shown before the bell/profile,
@@ -18,8 +19,10 @@ interface AppHeaderProps {
 export function AppHeader({ primaryAction }: AppHeaderProps) {
   const navigate = useNavigate();
   const username = useProfileStore((state) => state.profile?.username);
+  const avatarUrl = useProfileStore((state) => state.profile?.avatar_url);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,6 +37,14 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [menuOpen]);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void getNotifications({ per_page: 1 }).then((data) => { if (active) setUnreadCount(data.unread_count); }).catch(() => undefined); };
+    refresh();
+    window.addEventListener("devpilot:notifications-changed", refresh);
+    return () => { active = false; window.removeEventListener("devpilot:notifications-changed", refresh); };
+  }, []);
 
   const handleLogout = () => {
     setMenuOpen(false);
@@ -75,7 +86,7 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
           onClick={() => navigate("/notifications")}
         >
           <Bell size={22} aria-hidden="true" />
-          <span aria-hidden="true">1</span>
+          {unreadCount > 0 && <span aria-label={`${unreadCount} unread notifications`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
         </button>
 
         <div className="app-header__profile" ref={menuRef}>
@@ -86,9 +97,7 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
             aria-haspopup="menu"
             aria-expanded={menuOpen}
           >
-            <span className="app-header__avatar">
-              {(username?.[0] ?? "?").toUpperCase()}
-            </span>
+            {avatarUrl ? <img className="app-header__avatar app-header__avatar-image" src={avatarUrl} alt="" /> : <span className="app-header__avatar">{(username?.[0] ?? "?").toUpperCase()}</span>}
             <strong>{username ?? "Account"}</strong>
             <ChevronDown size={17} aria-hidden="true" />
           </button>
@@ -100,7 +109,7 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
                 role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
-                  navigate("/settings");
+                  navigate("/profile");
                 }}
               >
                 <UserRound size={16} aria-hidden="true" />

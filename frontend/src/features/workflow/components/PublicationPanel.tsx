@@ -1,0 +1,165 @@
+import { useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, ExternalLink, GitPullRequest, RefreshCw, Save, Send } from "lucide-react";
+
+import { getApiErrorMessage } from "../../../api/errorMessage";
+import type { PostChangeResult, PublicationLifecycle } from "../api/workflowApi";
+import { usePublicationActions } from "../hooks/useWorkflows";
+
+interface Props {
+  runId: string;
+  generated: PostChangeResult;
+  lifecycle: PublicationLifecycle;
+}
+
+const mutationError = (actions: ReturnType<typeof usePublicationActions>) => {
+  const failed = [actions.review, actions.documentation, actions.prepare, actions.approve, actions.publish, actions.reconcile]
+    .find((action) => action.isError);
+  return failed
+    ? getApiErrorMessage(failed.error, "The request failed. Refresh the workflow and review the prerequisites before retrying.")
+    : null;
+};
+
+export function PublicationPanel({ runId, generated, lifecycle }: Props) {
+  const actions = usePublicationActions(runId);
+  const draft = lifecycle.documentation;
+  const publication = lifecycle.publication;
+  const generatedDocs = generated.documentation;
+  const [decision, setDecision] = useState<"approved" | "changes_requested" | "rejected">(
+    lifecycle.review?.decision ?? "approved",
+  );
+  const [rationale, setRationale] = useState(lifecycle.review?.rationale ?? "");
+  const [title, setTitle] = useState(draft?.pr_title ?? generatedDocs?.pr_title ?? "");
+  const [description, setDescription] = useState(draft?.pr_description ?? generatedDocs?.pr_description ?? "");
+  const [changelog, setChangelog] = useState(draft?.changelog ?? generatedDocs?.changelog ?? "");
+  const [implementationNotes, setImplementationNotes] = useState(draft?.implementation_notes ?? "");
+  const [knownLimitations, setKnownLimitations] = useState(draft?.known_limitations ?? generated.review?.limitations.join("\n") ?? "");
+  const [commitMessage, setCommitMessage] = useState(publication?.commit_message ?? generatedDocs?.pr_title ?? "");
+  const [acknowledge, setAcknowledge] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+
+  useEffect(() => {
+    if (!draft) return;
+    setTitle(draft.pr_title);
+    setDescription(draft.pr_description);
+    setChangelog(draft.changelog);
+    setImplementationNotes(draft.implementation_notes);
+    setKnownLimitations(draft.known_limitations);
+  }, [draft]);
+
+  const busy = actions.review.isPending || actions.documentation.isPending || actions.prepare.isPending ||
+    actions.approve.isPending || actions.publish.isPending || actions.reconcile.isPending;
+  const error = mutationError(actions);
+  const needsRenewedApproval = publication?.error_code === "PUBLICATION_REAPPROVAL_REQUIRED";
+  const statusAllowsApproval = publication?.status === "awaiting_approval" || publication?.status === "approval_expired" || needsRenewedApproval;
+  const statusAllowsPublish = publication?.status === "approved" || (publication?.status === "changes_committed" && !needsRenewedApproval);
+  const statusAllowsReconciliation = publication?.status === "publishing" || publication?.status === "needs_reconciliation";
+
+  return (
+    <section className="workflow-card publication" aria-labelledby="publication-heading">
+      <div className="workflow-card__heading">
+        <h2 id="publication-heading"><GitPullRequest size={18} /> Publication review</h2>
+        <span className={`post-change__status post-change__status--${publication?.status ?? "not-ready"}`}>
+          {publication?.status?.replaceAll("_", " ") ?? "not prepared"}
+        </span>
+      </div>
+
+      {error && <div className="workflow-note"><AlertTriangle size={16} />{error}</div>}
+
+      <div className="post-change__section">
+        <h3>Human quality decision</h3>
+        <p>AI findings are advisory. Your decision is saved against the exact validated proposal.</p>
+        <label>Decision
+          <select value={decision} onChange={(event) => setDecision(event.target.value as typeof decision)}>
+            <option value="approved">Approved</option>
+            <option value="changes_requested">Changes requested</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </label>
+        <label>Rationale
+          <textarea rows={3} value={rationale} maxLength={2000} onChange={(event) => setRationale(event.target.value)} />
+        </label>
+        <button type="button" className="issue-detail-action" disabled={busy || rationale.trim().length < 10}
+          onClick={() => actions.review.mutate({ decision, rationale })}>
+          <Save size={15} /> Save review decision
+        </button>
+      </div>
+
+      <div className="post-change__section">
+        <h3>Versioned documentation draft</h3>
+        <p>{draft ? `Saved version ${draft.version}. Saving requires this exact version.` : "Not saved yet."}</p>
+        <label>PR title<input value={title} maxLength={256} onChange={(event) => setTitle(event.target.value)} /></label>
+        <label>PR description<textarea rows={10} value={description} maxLength={20000} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>Changelog<textarea rows={4} value={changelog} maxLength={10000} onChange={(event) => setChangelog(event.target.value)} /></label>
+        <label>Implementation notes<textarea rows={4} value={implementationNotes} maxLength={10000} onChange={(event) => setImplementationNotes(event.target.value)} /></label>
+        <label>Known limitations<textarea rows={4} value={knownLimitations} maxLength={10000} onChange={(event) => setKnownLimitations(event.target.value)} /></label>
+        <button type="button" className="issue-detail-action" disabled={busy || !title.trim() || !description.trim() || !changelog.trim()}
+          onClick={() => actions.documentation.mutate({
+            expected_version: draft?.version ?? null,
+            pr_title: title, pr_description: description, changelog,
+            implementation_notes: implementationNotes,
+            testing_summary: generated.testing?.summary ?? "Testing result unavailable.",
+            review_summary: generated.review?.summary ?? "AI review unavailable.",
+            known_limitations: knownLimitations,
+          })}>
+          <Save size={15} /> Save draft
+        </button>
+      </div>
+
+      <div className="post-change__section">
+        <h3>Readiness</h3>
+        {lifecycle.blockers.length ? (
+          <ul>{lifecycle.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
+        ) : <p><CheckCircle2 size={15} /> The persisted review and draft match this proposal.</p>}
+        <p><strong>Changed files:</strong> {lifecycle.changed_files.join(", ") || "Unavailable"}</p>
+        <p><strong>Testing:</strong> {lifecycle.testing_status?.replaceAll("_", " ") ?? "Unavailable"}</p>
+        <label>Commit summary<input value={commitMessage} maxLength={256} onChange={(event) => setCommitMessage(event.target.value)} /></label>
+        <button type="button" className="issue-detail-action" disabled={busy || !lifecycle.ready || !commitMessage.trim()}
+          onClick={() => actions.prepare.mutate(commitMessage)}>
+          Prepare publication
+        </button>
+      </div>
+
+      {publication && (
+        <div className="post-change__section publication__confirmation">
+          <h3>Final GitHub write approval</h3>
+          <p><strong>Repository:</strong> {publication.source_repository}</p>
+          <p><strong>Source:</strong> {publication.head_branch}</p>
+          <p><strong>Target:</strong> {publication.base_branch}</p>
+          <p><strong>Pinned base:</strong> <code>{publication.base_sha}</code></p>
+          <p><strong>Files:</strong> {lifecycle.changed_files.length}</p>
+          <p><strong>Commit:</strong> {publication.commit_message}</p>
+          <p><strong>Testing:</strong> {lifecycle.testing_status?.replaceAll("_", " ")}</p>
+          <p><strong>Review:</strong> {lifecycle.review?.decision.replaceAll("_", " ")}</p>
+          <p><strong>Pull request:</strong> {draft?.pr_title}</p>
+          <p className="post-change__caution">Approving binds this repository, proposal, documentation version, base SHA and destination. Publishing will write a commit, update the isolated branch and create a pull request.</p>
+          {lifecycle.testing_status === "not_run" && (
+            <label className="publication__check"><input type="checkbox" checked={acknowledge} onChange={(event) => setAcknowledge(event.target.checked)} /> I acknowledge that recommended tests were not executed.</label>
+          )}
+          <label>Type <strong>PUBLISH</strong> to confirm
+            <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" />
+          </label>
+          {statusAllowsApproval && (
+            <button type="button" className="issue-detail-action" disabled={busy || confirmation !== "PUBLISH" || (lifecycle.testing_status === "not_run" && !acknowledge)}
+              onClick={() => actions.approve.mutate({ digest: publication.approval_digest, acknowledge })}>
+              Approve exact publication
+            </button>
+          )}
+          {statusAllowsPublish && (
+            <button type="button" className="issue-detail-action publication__write" disabled={busy || confirmation !== "PUBLISH"}
+              onClick={() => actions.publish.mutate(publication.approval_digest)}>
+              <Send size={15} /> {actions.publish.isPending ? "Publishing…" : "Publish commit and create PR"}
+            </button>
+          )}
+          {statusAllowsReconciliation && (
+            <button type="button" className="issue-detail-action" disabled={busy}
+              onClick={() => actions.reconcile.mutate(publication.approval_digest)}>
+              <RefreshCw size={15} /> {actions.reconcile.isPending ? "Checking remote state…" : "Reconcile remote state"}
+            </button>
+          )}
+          {publication.error_message && <div className="workflow-note"><AlertTriangle size={16} />{publication.error_message}</div>}
+          {publication.pr_url && <a className="issue-detail-action" href={publication.pr_url} target="_blank" rel="noreferrer">Pull request #{publication.pr_number}<ExternalLink size={14} /></a>}
+        </div>
+      )}
+    </section>
+  );
+}

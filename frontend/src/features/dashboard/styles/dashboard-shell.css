@@ -56,6 +56,7 @@
 .app-header__profile-trigger { border:0; background:transparent; color:#C9D1D9; cursor:pointer; display:flex; align-items:center; gap:10px; }
 .app-header__profile-trigger strong { color:#F0F6FC; font-size:13px; }
 .app-header__avatar { width:37px; height:37px; font-size:16px; }
+.app-header__avatar-image { object-fit: cover; }
 .app-shell__content { min-height:calc(100vh - var(--app-header-height)); }
 @media (max-width:900px){ :root{--app-sidebar-width:76px}.app-sidebar{padding-inline:9px}.app-sidebar__brand{justify-content:center;padding-inline:0}.app-sidebar__brand img{width:43px}.app-sidebar__link span,.app-sidebar__github div{display:none}.app-sidebar__link{justify-content:center;padding:0}.app-sidebar__github{justify-content:center}.app-header{padding-inline:18px}.app-header__search{width:min(350px,65%)} }
 @media (max-width:600px){:root{--app-sidebar-width:0px}.app-sidebar{display:none}.app-header{height:64px}.app-header__search{width:100%;max-width:none}.app-header__actions{gap:12px}.app-header__profile-trigger strong,.app-header__profile-trigger svg{display:none}.app-shell__content{min-height:calc(100vh - 64px)}}

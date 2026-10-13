@@ -3,189 +3,155 @@ from __future__ import annotations
 import ast
 import json
 import posixpath
-import re
-from typing import Collection
+from collections.abc import Collection, Mapping
 
+from ai.agents.coding_agent.main import generate_unified_diff
 from ai.agents.coding_agent.schemas import CodeChangeResult, FileAction, PatchValidationResult
 
-DEFAULT_PROTECTED_PATTERNS = [
-    r"^\.git(/|$)",
-    r"^\.env(\..+)?$",
-    r"^\.github(/|$)",
-    r"^\.ssh(/|$)",
-    r"^\.aws(/|$)",
-]
-
-DEFAULT_CONFIG_FILES = {
-    "dockerfile",
-    "docker-compose.yml",
-    "docker-compose.yaml",
-    "package.json",
-    "package-lock.json",
-    "requirements.txt",
-    "pyproject.toml",
-    "alembic.ini",
+PROTECTED_PARTS = {".git", ".ssh", ".aws", ".github"}
+CONFIG_NAMES = {
+    "dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml",
+    "package.json", "package-lock.json", "requirements.txt", "pyproject.toml", "alembic.ini",
+    "cargo.toml", "go.mod", "go.sum", "gemfile", "makefile", ".gitmodules", ".npmrc",
 }
+CONFIG_SUFFIXES = (".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".config")
+WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+MAX_TOTAL_PROPOSED_CHARS = 40_000
 
 
 class PatchValidator:
-    """Deterministic validation guardrails for AI-generated code changes."""
+    """Validates proposed content against a trusted, pinned repository baseline."""
 
-    def __init__(
-        self,
-        protected_patterns: list[str] | None = None,
-        config_files: set[str] | None = None,
-    ) -> None:
-        self._protected_patterns = [
-            re.compile(p, re.IGNORECASE) for p in (protected_patterns or DEFAULT_PROTECTED_PATTERNS)
-        ]
-        self._config_files = {f.lower() for f in (config_files or DEFAULT_CONFIG_FILES)}
+    @staticmethod
+    def sanitize_path(raw_path: str) -> str:
+        if not raw_path or raw_path != raw_path.strip():
+            raise ValueError("File path must be a non-empty repository-relative path.")
+        if "\\" in raw_path or ":" in raw_path or raw_path.startswith("/"):
+            raise ValueError("Absolute or backslash file paths are not allowed.")
+        if any(ord(char) < 32 or char in "%*?<>|" for char in raw_path):
+            raise ValueError("File path contains unsupported characters.")
+        parts = raw_path.split("/")
+        if any(part in {"", ".", ".."} or part.endswith((" ", ".")) for part in parts):
+            raise ValueError("Path traversal or ambiguous path segments are not allowed.")
+        if any(part.split(".")[0].upper() in WINDOWS_DEVICES for part in parts):
+            raise ValueError("Windows device paths are not allowed.")
+        return posixpath.normpath(raw_path)
 
-    def sanitize_path(self, raw_path: str) -> str:
-        """Normalize a path and reject traversal attacks."""
-        if not raw_path or not raw_path.strip():
-            raise ValueError("File path cannot be empty.")
+    @staticmethod
+    def protected_reason(path: str, config_authorized_files: Collection[str]) -> str | None:
+        parts = path.lower().split("/")
+        if any(part in PROTECTED_PARTS or part.startswith(".env") for part in parts):
+            return f"Security-sensitive path '{path}' is protected."
+        basename = parts[-1]
+        if (basename in CONFIG_NAMES or basename.endswith(CONFIG_SUFFIXES)) and path not in config_authorized_files:
+            return f"Configuration file '{path}' requires explicit human-authorized scope."
+        return None
 
-        p = raw_path.strip().replace("\\", "/")
-
-        if "\x00" in p:
-            raise ValueError(f"Null byte detected in path '{raw_path}'.")
-
-        # Reject Windows drive letters
-        if len(p) >= 2 and p[1] == ":" and p[0].isalpha():
-            raise ValueError(f"Absolute Windows path not allowed: '{raw_path}'.")
-
-        # Reject absolute paths
-        if p.startswith("/"):
-            raise ValueError(f"Absolute path not allowed: '{raw_path}'.")
-
-        # Normalize path
-        normalized = posixpath.normpath(p)
-
-        # Reject escaping root
-        if normalized == ".." or normalized.startswith("../"):
-            raise ValueError(f"Path traversal detected: '{raw_path}' attempts to escape repository root.")
-
-        return normalized
-
-    def is_protected_file(
-        self,
-        normalized_path: str,
-        task_authorized_files: Collection[str] = (),
-    ) -> tuple[bool, str | None]:
-        """Check if file is protected, allowing config files only when task-authorized."""
-        # 1. Security-sensitive files (.git, .env, .ssh, .aws) are strictly forbidden under all circumstances
-        for pattern in self._protected_patterns:
-            if pattern.search(normalized_path):
-                return True, f"Modifications to security-sensitive file or directory '{normalized_path}' are strictly forbidden."
-
-        # 2. Configuration files (Dockerfile, package.json, requirements.txt)
-        basename = posixpath.basename(normalized_path).lower()
-        if basename in self._config_files:
-            normalized_auth = {posixpath.normpath(f.replace("\\", "/")).lower() for f in (task_authorized_files or ())}
-            if normalized_path.lower() in normalized_auth:
-                return False, None
-            return True, (
-                f"Configuration file '{normalized_path}' is protected by default. "
-                "It can only be modified when explicitly authorized in the task's related files."
-            )
-
-        return False, None
-
-    def validate_syntax(self, path: str, content: str | None) -> list[str]:
-        """Check syntax of code modifications (Python AST, JSON)."""
-        errors: list[str] = []
-        if not content:
-            return errors
-
-        ext = posixpath.splitext(path)[1].lower()
-
-        if ext == ".py":
-            try:
+    @staticmethod
+    def syntax_errors(path: str, content: str | None) -> list[str]:
+        if content is None:
+            return []
+        try:
+            if path.lower().endswith(".py"):
                 ast.parse(content, filename=path)
-            except SyntaxError as exc:
-                errors.append(f"Python syntax error in '{path}' at line {exc.lineno}: {exc.msg}")
-
-        elif ext in (".json", ".jsonc") and not ext.endswith("c"):
-            try:
+            elif path.lower().endswith(".json"):
                 json.loads(content)
-            except Exception as exc:
-                errors.append(f"JSON format error in '{path}': {exc}")
-
-        return errors
+        except (SyntaxError, ValueError) as error:
+            return [f"Invalid supported syntax for '{path}': {error}"]
+        return []
 
     def validate_code_change(
         self,
         change: CodeChangeResult,
-        allowed_files: Collection[str] | None = None,
-        task_authorized_files: Collection[str] | None = None,
+        *,
+        expected_task_id: str | None = None,
+        allowed_files: Collection[str] = (),
+        trusted_originals: Mapping[str, str] | None = None,
+        authorized_create_files: Collection[str] = (),
+        config_authorized_files: Collection[str] = (),
     ) -> PatchValidationResult:
-        """Run all deterministic validation checks on a CodeChangeResult."""
         errors: list[str] = []
-        warnings: list[str] = []
-        validated_files: list[str] = []
+        validated: list[str] = []
+        trusted = dict(trusted_originals or {})
 
-        if not change.files:
-            return PatchValidationResult(
-                is_valid=False,
-                errors=["CodeChangeResult contains no file modifications."],
-            )
+        if expected_task_id is not None and change.task_id != expected_task_id:
+            errors.append("Generated task ID does not match the requested workflow task.")
+        if change.dependencies_added:
+            errors.append("Dependency changes require separate explicit configuration-file authorization.")
 
-        # Normalize allowed files set
-        normalized_allowed = (
-            {posixpath.normpath(f.replace("\\", "/")) for f in allowed_files}
-            if allowed_files is not None
-            else None
-        )
+        try:
+            allowed = {self.sanitize_path(path) for path in allowed_files}
+            creates = {self.sanitize_path(path) for path in authorized_create_files}
+            config_scope = {self.sanitize_path(path) for path in config_authorized_files}
+        except ValueError as error:
+            return PatchValidationResult(is_valid=False, errors=[f"Invalid authorized scope: {error}"])
 
-        auth_set = (
-            {posixpath.normpath(f.replace("\\", "/")) for f in task_authorized_files}
-            if task_authorized_files
-            else set()
-        )
-
-        for mod in change.files:
-            # 1. Path safety
+        seen: set[str] = set()
+        total_chars = 0
+        for item in change.files:
             try:
-                clean_path = self.sanitize_path(mod.path)
-            except ValueError as exc:
-                errors.append(str(exc))
+                path = self.sanitize_path(item.path)
+            except ValueError as error:
+                errors.append(str(error))
                 continue
 
-            # 2. Scope check: file must be in allowed files if an allowed list was provided
-            if normalized_allowed is not None and clean_path not in normalized_allowed:
-                # If creating a new file, check if it's authorized or warn
-                if mod.action == FileAction.CREATE:
-                    warnings.append(f"Task created new file '{clean_path}' not previously declared in plan.")
-                else:
-                    errors.append(
-                        f"Unrelated file modification rejected: '{clean_path}' is not in the assigned task's allowed files."
-                    )
-                    continue
+            folded = path.casefold()
+            if folded in seen:
+                errors.append(f"Duplicate file change rejected for '{path}'.")
+                continue
+            seen.add(folded)
 
-            # 3. Protected file check (with task authorization bypass per Instruction 5)
-            is_prot, reason = self.is_protected_file(clean_path, task_authorized_files=auth_set)
-            if is_prot and reason:
+            reason = self.protected_reason(path, config_scope)
+            if reason:
                 errors.append(reason)
                 continue
 
-            # 4. Action and content consistency
-            if mod.action in (FileAction.MODIFY, FileAction.CREATE):
-                if mod.new_content is None and not mod.patch:
-                    errors.append(f"File '{clean_path}' marked for {mod.action.value} but provides neither new_content nor patch.")
+            original = trusted.get(path)
+            if item.action == FileAction.CREATE:
+                if path not in creates or path not in allowed:
+                    errors.append(f"Unauthorized file creation rejected for '{path}'.")
+                    continue
+                if original is not None:
+                    errors.append(f"Cannot create existing file '{path}'.")
+                    continue
+                if item.new_content is None:
+                    errors.append(f"Created file '{path}' must include full content.")
+                    continue
+            else:
+                if path not in allowed:
+                    errors.append(f"File '{path}' is outside the task-authorized scope.")
+                    continue
+                if original is None:
+                    errors.append(f"Trusted original content is unavailable for '{path}'.")
+                    continue
+                if item.action == FileAction.MODIFY and item.new_content is None:
+                    errors.append(f"Modified file '{path}' must include full content.")
+                    continue
+                if item.action == FileAction.DELETE and item.new_content is not None:
+                    errors.append(f"Deleted file '{path}' must not include new content.")
                     continue
 
-                # 5. Syntax validation on new content
-                if mod.new_content is not None:
-                    syntax_errors = self.validate_syntax(clean_path, mod.new_content)
-                    errors.extend(syntax_errors)
+            proposed = None if item.action == FileAction.DELETE else item.new_content
+            if item.original_content != original:
+                errors.append(f"Original content mismatch for '{path}'.")
+                continue
+            expected_patch = generate_unified_diff(path, original, proposed)
+            if item.patch != expected_patch or not expected_patch:
+                errors.append(f"Generated diff is missing or inconsistent for '{path}'.")
+                continue
+            if item.action == FileAction.MODIFY and proposed == original:
+                errors.append(f"Modification for '{path}' does not change its content.")
+                continue
 
-            validated_files.append(clean_path)
+            syntax = self.syntax_errors(path, proposed)
+            if syntax:
+                errors.extend(syntax)
+                continue
+            total_chars += len(proposed or "")
+            validated.append(path)
 
-        is_valid = len(errors) == 0 and len(validated_files) > 0
+        if total_chars > MAX_TOTAL_PROPOSED_CHARS:
+            errors.append("Proposed code exceeds the bounded 40,000-character coding context limit.")
         return PatchValidationResult(
-            is_valid=is_valid,
-            errors=errors,
-            warnings=warnings,
-            validated_files=validated_files,
+            is_valid=not errors and bool(validated), errors=errors, validated_files=validated
         )

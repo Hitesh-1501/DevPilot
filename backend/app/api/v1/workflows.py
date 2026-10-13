@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,21 +14,102 @@ from app.models.workflow import WorkflowRun
 from app.repositories.github_account_repository import GitHubAccountRepository
 from app.schemas.workflow import (
     WorkflowEventResponse,
+    PostChangeRequest,
     WorkflowRunListResponse,
     WorkflowRunResponse,
     WorkflowStageResponse,
     WorkflowStartRequest,
     WorkflowTaskResponse,
 )
+from app.schemas.publication import (
+    DocumentationDraftRequest,
+    DocumentationDraftResponse,
+    PublicationApprovalRequest,
+    PublicationExecuteRequest,
+    PublicationLifecycleResponse,
+    PublicationPrepareRequest,
+    PublicationResponse,
+    ReviewDecisionRequest,
+    ReviewDecisionResponse,
+)
 from app.services.engineering_plan_service import EngineeringPlanService
 from app.services.issue_analysis_service import IssueAnalysisService
+from app.services.notification_service import NotificationService
 from app.services.workflow_service import (
     WorkflowCancelError,
+    WorkflowPostChangeError,
     WorkflowService,
     WorkflowStartError,
+    WorkflowTaskError,
 )
+from app.services.publication_service import PublicationLifecycleError, PublicationService
 
 router = APIRouter(prefix="/workflows", tags=["AI Workflows"])
+
+
+def _publication_lifecycle_response(state: dict[str, Any]) -> PublicationLifecycleResponse:
+    review = state.get("review")
+    draft = state.get("documentation")
+    publication = state.get("publication")
+    return PublicationLifecycleResponse(
+        proposal_digest=state.get("proposal_digest"),
+        ready=state.get("ready", False),
+        blockers=state.get("blockers", []),
+        changed_files=state.get("changed_files", []),
+        testing_status=state.get("testing_status"),
+        review=ReviewDecisionResponse(
+            id=review.id, decision=review.decision, rationale=review.rationale,
+            reviewer_user_id=review.reviewer_user_id, proposal_digest=review.proposal_digest,
+            created_at=review.created_at, updated_at=review.updated_at,
+        ) if review else None,
+        documentation=DocumentationDraftResponse(
+            id=draft.id, version=draft.version, proposal_digest=draft.proposal_digest,
+            pr_title=draft.pr_title, pr_description=draft.pr_description, changelog=draft.changelog,
+            implementation_notes=draft.implementation_notes, testing_summary=draft.testing_summary,
+            review_summary=draft.review_summary, known_limitations=draft.known_limitations,
+            created_at=draft.created_at, updated_at=draft.updated_at,
+        ) if draft else None,
+        publication=PublicationResponse(
+            id=publication.id, status=publication.status, approval_digest=publication.approval_digest,
+            documentation_version=publication.documentation_version,
+            source_repository=publication.source_repository, base_branch=publication.base_branch,
+            base_sha=publication.base_sha, head_branch=publication.head_branch,
+            commit_message=publication.commit_message,
+            tests_not_run_acknowledged=publication.tests_not_run_acknowledged,
+            approved_at=publication.approved_at, commit_sha=publication.commit_sha,
+            branch_sha=publication.branch_sha, pr_number=publication.pr_number,
+            pr_url=publication.pr_url, error_code=publication.error_code,
+            error_message=publication.error_message, created_at=publication.created_at,
+            updated_at=publication.updated_at,
+        ) if publication else None,
+    )
+
+
+def _raise_publication(error: PublicationLifecycleError) -> None:
+    raise AppException(message=str(error), status_code=error.status_code, code=error.code) from error
+
+
+def _task_to_response(task: dict[str, Any]) -> WorkflowTaskResponse:
+    """Normalize persisted task formats without upgrading stored workflow data."""
+    task_data = dict(task)
+    branch = task_data.get("branch")
+
+    if isinstance(branch, str):
+        branch_name = branch.strip()
+        task_data["branch"] = (
+            {
+                "name": branch_name,
+                "status": "legacy_unverified",
+                "created": False,
+                "verified": False,
+            }
+            if branch_name
+            else None
+        )
+    elif branch is not None and not isinstance(branch, dict):
+        task_data["branch"] = None
+
+    return WorkflowTaskResponse(**task_data)
 
 
 def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
@@ -58,8 +140,9 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         current_stage=run.current_stage,
         current_task_id=run.current_task_id,
         stages=stages,
-        tasks=[WorkflowTaskResponse(**task) for task in run.tasks],
+        tasks=[_task_to_response(task) for task in run.tasks],
         repository_understanding=(run.context or {}).get("repository_understanding"),
+        post_change=(run.context or {}).get("post_change"),
         errors=run.errors,
         events=[
             WorkflowEventResponse(
@@ -129,6 +212,15 @@ async def start_workflow(
             message=str(error), status_code=400, code="WORKFLOW_PLAN_NOT_APPROVED"
         ) from error
 
+    if run.status == "failed":
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{run.id}:failed",
+            kind="workflow_failed",
+            title="AI workflow failed",
+            message=f"Workflow for issue #{issue.number} failed before task execution.",
+            resource_url=f"/issues/{repository.id}/{issue.number}/workflow?runId={run.id}",
+        )
     await db.commit()
 
     return _to_response(run)
@@ -201,7 +293,11 @@ async def cancel_workflow(
     return _to_response(cancelled)
 
 
-@router.post("/{run_id}/tasks/{task_id}/execute", response_model=WorkflowRunResponse, summary="Execute Coding Agent for one task")
+@router.post(
+    "/{run_id}/tasks/{task_id}/execute",
+    response_model=WorkflowRunResponse,
+    summary="Generate and validate a proposed change for one eligible coding task",
+)
 async def execute_workflow_task(
     run_id: uuid.UUID,
     task_id: str,
@@ -210,13 +306,204 @@ async def execute_workflow_task(
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
     _, github_account = await _get_owned_repository(db, current_user, run.repository_id)
-
     try:
-        updated_run = await service.execute_task(run.id, task_id, github_account)
-    except WorkflowStartError as error:
+        updated = await service.execute_task(run.id, task_id, github_account)
+    except WorkflowTaskError as error:
         raise AppException(
-            message=str(error), status_code=400, code="TASK_NOT_EXECUTABLE"
+            message=str(error), status_code=error.status_code, code=error.code
         ) from error
 
+    task = next((item for item in updated.tasks if item.get("id") == task_id), None)
+    if task and task.get("status") in {"completed", "failed"}:
+        outcome = task["status"]
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{updated.id}:task:{task_id}:{outcome}",
+            kind=f"coding_task_{outcome}",
+            title=f"Coding task {outcome}",
+            message=f"Task {task_id} for issue #{updated.issue.number} {outcome}.",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+        )
+    if updated.status in {"completed", "failed"}:
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{updated.id}:{updated.status}",
+            kind=f"workflow_{updated.status}",
+            title=f"AI workflow {updated.status}",
+            message=f"Workflow for issue #{updated.issue.number} {updated.status}.",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+        )
     await db.commit()
-    return _to_response(updated_run)
+    return _to_response(updated)
+
+
+@router.post(
+    "/{run_id}/post-change",
+    response_model=WorkflowRunResponse,
+    summary="Run post-change impact, testing, review, and documentation agents",
+)
+async def run_post_change_agents(
+    run_id: uuid.UUID,
+    current_user: CurrentUser,
+    request: PostChangeRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> WorkflowRunResponse:
+    service, run = await _get_owned_run(db, current_user, run_id)
+    try:
+        updated = await service.run_post_change_agents(
+            run.id, execute_tests=bool(request and request.execute_tests)
+        )
+    except WorkflowPostChangeError as error:
+        raise AppException(
+            message=str(error), status_code=error.status_code, code=error.code
+        ) from error
+
+    post_change = (updated.context or {}).get("post_change") or {}
+    outcome = post_change.get("status")
+    if outcome in {"completed", "failed"}:
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{updated.id}:post-change:{outcome}",
+            kind=f"workflow_post_change_{outcome}",
+            title=f"Workflow validation {outcome}",
+            message=f"Post-change agents for issue #{updated.issue.number} {outcome}.",
+            resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+        )
+    await db.commit()
+    return _to_response(updated)
+
+
+@router.get("/{run_id}/publication", response_model=PublicationLifecycleResponse)
+async def get_publication_lifecycle(
+    run_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    state = await PublicationService(db).lifecycle(run)
+    return _publication_lifecycle_response(state)
+
+
+@router.put("/{run_id}/publication/review", response_model=PublicationLifecycleResponse)
+async def save_publication_review(
+    run_id: uuid.UUID,
+    request: ReviewDecisionRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    service = PublicationService(db)
+    try:
+        await service.decide_review(run, current_user, request.decision, request.rationale)
+    except PublicationLifecycleError as error:
+        _raise_publication(error)
+    await db.commit()
+    return _publication_lifecycle_response(await service.lifecycle(run))
+
+
+@router.put("/{run_id}/publication/documentation", response_model=PublicationLifecycleResponse)
+async def save_publication_documentation(
+    run_id: uuid.UUID,
+    request: DocumentationDraftRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    service = PublicationService(db)
+    try:
+        await service.save_draft(run, request)
+    except PublicationLifecycleError as error:
+        _raise_publication(error)
+    await db.commit()
+    return _publication_lifecycle_response(await service.lifecycle(run))
+
+
+@router.post("/{run_id}/publication/prepare", response_model=PublicationLifecycleResponse)
+async def prepare_publication(
+    run_id: uuid.UUID,
+    request: PublicationPrepareRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
+    service = PublicationService(db)
+    try:
+        await service.prepare(run, current_user, account, request.commit_message)
+    except PublicationLifecycleError as error:
+        _raise_publication(error)
+    await db.commit()
+    return _publication_lifecycle_response(await service.lifecycle(run))
+
+
+@router.post("/{run_id}/publication/approve", response_model=PublicationLifecycleResponse)
+async def approve_publication(
+    run_id: uuid.UUID,
+    request: PublicationApprovalRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    service = PublicationService(db)
+    try:
+        await service.approve(
+            run, current_user, request.approval_digest, request.acknowledge_tests_not_run
+        )
+    except PublicationLifecycleError as error:
+        _raise_publication(error)
+    await db.commit()
+    return _publication_lifecycle_response(await service.lifecycle(run))
+
+
+@router.post("/{run_id}/publication/execute", response_model=PublicationLifecycleResponse)
+async def execute_publication(
+    run_id: uuid.UUID,
+    request: PublicationExecuteRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
+    service = PublicationService(db)
+    try:
+        publication = await service.publish(run, account, request.approval_digest)
+    except PublicationLifecycleError as error:
+        _raise_publication(error)
+    if publication.status == "pr_created":
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{run.id}:publication:{publication.pr_number}",
+            kind="workflow_published",
+            title="Pull request created",
+            message=f"DevPilot created pull request #{publication.pr_number} for issue #{run.issue.number}.",
+            resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
+        )
+    await db.commit()
+    return _publication_lifecycle_response(await service.lifecycle(run))
+
+
+@router.post("/{run_id}/publication/reconcile", response_model=PublicationLifecycleResponse)
+async def reconcile_publication(
+    run_id: uuid.UUID,
+    request: PublicationExecuteRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PublicationLifecycleResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
+    service = PublicationService(db)
+    try:
+        publication = await service.reconcile(run, account, request.approval_digest)
+    except PublicationLifecycleError as error:
+        _raise_publication(error)
+    if publication.status == "pr_created":
+        await NotificationService(db).emit(
+            current_user.id,
+            event_key=f"workflow:{run.id}:publication:{publication.pr_number}",
+            kind="workflow_published",
+            title="Pull request reconciled",
+            message=f"DevPilot verified pull request #{publication.pr_number} for issue #{run.issue.number}.",
+            resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
+        )
+    await db.commit()
+    return _publication_lifecycle_response(await service.lifecycle(run))

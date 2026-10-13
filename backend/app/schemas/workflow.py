@@ -15,6 +15,10 @@ class WorkflowStartRequest(BaseModel):
     )
 
 
+class PostChangeRequest(BaseModel):
+    execute_tests: bool = False
+
+
 class WorkflowStageResponse(BaseModel):
     key: str
     label: str
@@ -34,11 +38,12 @@ class WorkflowTaskResponse(BaseModel):
     estimated_complexity: str
     related_files: list[str]
     related_files_verified: bool = False
+    authorized_create_files: list[str] = Field(default_factory=list)
     expected_outcome: str
     status: str
     order: int
     agent: str
-    branch: str | None = None
+    branch: dict[str, Any] | None = None
     code_change: dict[str, Any] | None = None
 
 
@@ -65,6 +70,7 @@ class WorkflowRunResponse(BaseModel):
     stages: list[WorkflowStageResponse]
     tasks: list[WorkflowTaskResponse]
     repository_understanding: dict[str, Any] | None
+    post_change: dict[str, Any] | None = None
     errors: list[str]
     events: list[WorkflowEventResponse]
     created_at: datetime

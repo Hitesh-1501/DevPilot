@@ -61,6 +61,7 @@ class FakeSource:
         self.file_errors = file_errors or {}
         self.extra_entries = extra_entries or []
         self.fetched: list[str] = []
+        self.read_files: dict[str, str] = {}
 
     async def load_tree(self, repository):
         if self.tree_error:
@@ -73,6 +74,7 @@ class FakeSource:
             raise self.file_errors[path]
         if path not in self.files:
             raise RepositorySourceError("missing")
+        self.read_files[path] = self.files[path]
         return FileContent(path, self.files[path], len(self.files[path]))
 
     async def close(self):

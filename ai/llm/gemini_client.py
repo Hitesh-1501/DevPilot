@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -11,6 +13,7 @@ from ai.llm.base import LLMClient, LLMGenerationError, ResponseModel
 # on Gemini alone for cost reasons, so the default here should be the
 # affordable option, not the priciest available model.
 DEFAULT_GEMINI_MODEL = "gemini-3.6-flash"
+GEMINI_HTTP_TIMEOUT_MS = 45_000
 
 
 class GeminiClient(LLMClient):
@@ -35,7 +38,10 @@ class GeminiClient(LLMClient):
             raise ValueError("Gemini API key is required.")
 
         self._model = model
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=GEMINI_HTTP_TIMEOUT_MS),
+        )
 
     @property
     def model_name(self) -> str:
@@ -48,30 +54,66 @@ class GeminiClient(LLMClient):
         user_prompt: str,
         response_model: type[ResponseModel],
     ) -> ResponseModel:
+        config = types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            response_mime_type="application/json",
+            # google-genai 1.20 rejects JSON Schema's additionalProperties
+            # keyword emitted by strict Pydantic models. Send the compatible
+            # schema and still revalidate every returned value below.
+            response_schema=_gemini_schema(response_model.model_json_schema()),
+            temperature=0.2,
+        )
         try:
             response = await self._client.aio.models.generate_content(
-                model=self._model,
-                contents=user_prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    response_mime_type="application/json",
-                    response_schema=response_model,
-                    # Low temperature: this is structured triage
-                    # output that should be consistent given the same
-                    # issue, not creative writing.
-                    temperature=0.2,
-                ),
+                model=self._model, contents=user_prompt, config=config
             )
         except genai_errors.APIError as error:
-            raise LLMGenerationError(
-                "Gemini API error. Check provider availability and retry."
-            ) from error
+            if getattr(error, "code", None) != 400:
+                raise LLMGenerationError(
+                    "Gemini API error. Check provider availability and retry."
+                ) from error
+            # Gemini 1.20 can reject valid but deeply nested response schemas
+            # before generation. Retry that provider-specific limitation in
+            # JSON mode, then enforce the complete Pydantic contract locally.
+            # Other provider failures remain single-attempt and fail closed.
+            try:
+                response = await self._client.aio.models.generate_content(
+                    model=self._model,
+                    contents=(
+                        f"{user_prompt}\n\n"
+                        "Return only one JSON object that validates against this schema:\n"
+                        + json.dumps(
+                            _gemini_schema(response_model.model_json_schema()),
+                            separators=(",", ":"),
+                        )
+                    ),
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_prompt,
+                        response_mime_type="application/json",
+                        temperature=0.2,
+                    ),
+                )
+            except genai_errors.APIError as fallback_error:
+                raise LLMGenerationError(
+                    "Gemini API error. Check provider availability and retry."
+                ) from fallback_error
+            except Exception as fallback_error:
+                raise LLMGenerationError(
+                    "Gemini request failed. Please retry."
+                ) from fallback_error
         except Exception as error:
             raise LLMGenerationError(
                 "Gemini request failed. Please retry."
             ) from error
 
-        parsed = response.parsed
+        parsed = getattr(response, "parsed", None)
+        if parsed is None:
+            raw_text = getattr(response, "text", None)
+            if isinstance(raw_text, str):
+                try:
+                    parsed = json.loads(raw_text)
+                except json.JSONDecodeError:
+                    parsed = None
 
         if parsed is None:
             raise LLMGenerationError(
@@ -97,3 +139,22 @@ def _finish_reason(response: types.GenerateContentResponse) -> str:
         return "unknown"
 
     return str(getattr(candidates[0], "finish_reason", "unknown"))
+
+
+def _gemini_schema(value):
+    if isinstance(value, dict):
+        compatible = {
+            key: _gemini_schema(item)
+            for key, item in value.items()
+            if key not in {"additionalProperties", "const"}
+        }
+        # Pydantic emits ``const`` for Literal fields with one value, but
+        # Gemini's response-schema subset accepts ``enum`` instead. Preserve
+        # the same constraint in the provider schema; the original Pydantic
+        # model remains the final authority during response revalidation.
+        if "const" in value:
+            compatible["enum"] = [value["const"]]
+        return compatible
+    if isinstance(value, list):
+        return [_gemini_schema(item) for item in value]
+    return value
