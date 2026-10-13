@@ -37,6 +37,7 @@ import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
 import { useAuthStore } from "../features/auth/store/authStore";
 import { Sparkles } from "lucide-react";
+import "../styles/product-ui.css";
 
 // How long the splash screen stays up on initial app load, in ms.
 const SPLASH_DURATION = 2200;
