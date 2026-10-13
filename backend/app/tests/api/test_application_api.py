@@ -2,6 +2,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from app.core.security import create_access_token
 from app.database.session import AsyncSessionLocal
@@ -125,6 +126,7 @@ async def test_dashboard_reports_settings_and_profile_use_owned_persisted_data(c
     assert settings.status_code == 200
     assert settings.json()["repositories"][0]["configured_branch"] == "main"
     assert settings.json()["repositories"][0]["automatic_issue_analysis_enabled"] is False
+    assert settings.json()["repositories"][0]["workflow_notifications_enabled"] is True
 
     profile = await client.get("/api/v1/auth/me", headers=_auth(owner))
     assert profile.status_code == 200
@@ -155,6 +157,47 @@ async def test_notifications_are_deduplicated_persisted_and_owner_scoped(client:
     refreshed = await client.get("/api/v1/notifications", headers=_auth(owner))
     assert refreshed.json()["unread_count"] == 0
     assert refreshed.json()["notifications"][0]["read_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_repository_notification_preference_controls_new_events(client: AsyncClient):
+    owner = await _seed_application(suffix=uuid4().hex[:8])
+
+    async with AsyncSessionLocal() as db:
+        configuration = (await db.execute(
+            select(ProjectConfiguration).where(
+                ProjectConfiguration.repository_id == owner["repository_id"]
+            )
+        )).scalar_one()
+        configuration.workflow_notifications_enabled = False
+        await NotificationService(db).emit(
+            owner["user_id"], event_key=f"preference:{uuid4()}:off",
+            kind="workflow_completed", title="Suppressed", message="Suppressed",
+            resource_url="/notifications", repository_id=owner["repository_id"],
+        )
+        await db.commit()
+
+    disabled = await client.get("/api/v1/notifications", headers=_auth(owner))
+    assert disabled.status_code == 200
+    assert disabled.json()["pagination"]["total_count"] == 1
+
+    async with AsyncSessionLocal() as db:
+        configuration = (await db.execute(
+            select(ProjectConfiguration).where(
+                ProjectConfiguration.repository_id == owner["repository_id"]
+            )
+        )).scalar_one()
+        configuration.workflow_notifications_enabled = True
+        await NotificationService(db).emit(
+            owner["user_id"], event_key=f"preference:{uuid4()}:on",
+            kind="workflow_completed", title="Visible", message="Visible",
+            resource_url="/notifications", repository_id=owner["repository_id"],
+        )
+        await db.commit()
+
+    enabled = await client.get("/api/v1/notifications", headers=_auth(owner))
+    assert enabled.status_code == 200
+    assert enabled.json()["pagination"]["total_count"] == 2
 
 
 @pytest.mark.asyncio

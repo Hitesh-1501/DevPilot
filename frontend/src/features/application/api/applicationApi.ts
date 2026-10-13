@@ -78,6 +78,7 @@ export interface SettingsData {
     id: string; full_name: string; default_branch: string; configured_branch: string | null;
     ai_analysis_enabled: boolean | null; automatic_issue_analysis_enabled: boolean | null;
     draft_pull_requests_enabled: boolean | null;
+    workflow_notifications_enabled: boolean | null;
   }>;
 }
 

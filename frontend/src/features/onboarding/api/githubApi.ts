@@ -65,6 +65,7 @@ export interface ConfigurationRequest {
   ai_analysis_enabled: boolean;
   automatic_issue_analysis_enabled: boolean;
   draft_pull_requests_enabled: boolean;
+  workflow_notifications_enabled: boolean;
 }
 
 export interface ConfigurationValidationResponse {
@@ -82,6 +83,7 @@ export interface GitHubConfigurationResponse {
   ai_analysis_enabled: boolean;
   automatic_issue_analysis_enabled: boolean;
   draft_pull_requests_enabled: boolean;
+  workflow_notifications_enabled: boolean;
 }
 
 export interface RepositorySyncSummary {

@@ -59,6 +59,7 @@ async def test_project_configuration_service_operations():
                 ai_analysis_enabled=True,
                 automatic_issue_analysis_enabled=True,
                 draft_pull_requests_enabled=False,
+                workflow_notifications_enabled=False,
             )
 
             assert configuration.id is not None
@@ -70,6 +71,7 @@ async def test_project_configuration_service_operations():
                 is True
             )
             assert configuration.draft_pull_requests_enabled is False
+            assert configuration.workflow_notifications_enabled is False
 
             # Get configuration
             found_configuration = (
@@ -89,6 +91,7 @@ async def test_project_configuration_service_operations():
                     ai_analysis_enabled=False,
                     automatic_issue_analysis_enabled=False,
                     draft_pull_requests_enabled=True,
+                    workflow_notifications_enabled=True,
                 )
             )
 
@@ -105,6 +108,7 @@ async def test_project_configuration_service_operations():
                 updated_configuration.draft_pull_requests_enabled
                 is True
             )
+            assert updated_configuration.workflow_notifications_enabled is True
 
             # Cleanup
             await db.delete(updated_configuration)

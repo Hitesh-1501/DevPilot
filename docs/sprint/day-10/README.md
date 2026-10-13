@@ -6,7 +6,13 @@ The application shell and Dashboard have a new target-informed React layout and 
 
 ## Section 02 progress
 
-The approved Landing and GitHub Login redesign is implemented and visually verified at desktop and 390 px mobile widths. It includes two original project-local illustration assets, truthful GitHub permission language, the existing OAuth entry/callback behavior, responsive layouts, and real navigation destinations. See the [Section 02 report](section-02/README.md). Section 03 has not started, and Day 10 is not complete.
+The approved Landing and GitHub Login redesign is implemented and visually verified at desktop and 390 px mobile widths. It includes two original project-local illustration assets, truthful GitHub permission language, the existing OAuth entry/callback behavior, responsive layouts, and real navigation destinations. See the [Section 02 report](section-02/README.md).
+
+## Section 03 progress
+
+The protected onboarding flow now follows the approved compact four-screen direction, uses real authenticated profile and repository metadata, distinguishes required read capabilities from publication availability, and exposes the validated branch plus an enforced per-repository Workflow Notifications preference. Persisted but unenforced analysis and draft-PR switches were removed without changing historical values or API compatibility.
+
+Successful validated persistence now opens an accessible repository-ready dialog with the real repository and branch plus Dashboard and Repository destinations. Focused backend tests, ESLint, and the production build pass. Deterministic browser screenshots cover Project Configuration and Repository Selection without live GitHub writes. See the [Section 03 report](section-03/README.md) and [configuration audit](section-03/CONFIGURATION_AUDIT.md). Section 04 has not started, and Day 10 is not complete.
 
 Work remains on `codex/day-10-ui-redesign`. The existing OAuth, repository, issue, AI, workflow, approval, and publication API calls and route URLs were preserved. No backend, database, dependency, or GitHub mutation was made.
 
