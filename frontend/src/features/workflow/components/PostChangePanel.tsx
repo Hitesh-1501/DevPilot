@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, FileText, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, FileText, MinusCircle, ShieldCheck, XCircle } from "lucide-react";
 
 import type { PostChangeResult } from "../api/workflowApi";
 
@@ -57,8 +57,10 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
 
       {testing && (
         <div className="post-change__section">
-          <h3><CheckCircle2 size={15} /> Testing</h3>
-          <p><strong>Status:</strong> {testing.status.replace("_", " ")}. {testing.summary}</p>
+          <h3>{testing.status === "passed" ? <CheckCircle2 size={15} /> : testing.status === "failed" ? <XCircle size={15} /> : <MinusCircle size={15} />} Testing Agent</h3>
+          <p><strong>Status:</strong> <span className={`testing-status testing-status--${testing.status}`}>{testing.status.replaceAll("_", " ")}</span></p>
+          <p>{testing.summary}</p>
+          {testing.status === "not_run" && <p className="workflow-muted">No executable test result is available for this proposal. Review the reason and recommendations below before publication.</p>}
           <p><strong>Coverage:</strong> {testing.coverage_percent === null ? "Unavailable" : `${testing.coverage_percent}% (${testing.coverage_tool})`}</p>
           <p><strong>Regression check:</strong> {testing.regression_status.replace("_", " ")}</p>
           <p className="post-change__caution">{testing.execution_environment}</p>

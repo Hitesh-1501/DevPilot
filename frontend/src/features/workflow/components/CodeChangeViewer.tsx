@@ -6,9 +6,10 @@ import "../styles/codeChange.css";
 interface CodeChangeViewerProps {
   change: CodeChange;
   branch?: WorkflowBranch | null;
+  taskId: string;
 }
 
-export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, branch }) => {
+export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, branch, taskId }) => {
   const branchIsVerified = branch && branch.status !== "legacy_unverified";
   const renderDiffLines = (diffText: string | null | undefined) => {
     if (!diffText || !diffText.trim()) {
@@ -35,7 +36,7 @@ export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, bran
   };
 
   return (
-    <div className="code-change-viewer" aria-label="Generated Code Changes">
+    <div className={`code-change-viewer${change.files.length > 1 ? " code-change-viewer--with-nav" : ""}`} aria-label="Generated Code Changes">
       <div className="code-change-banner">
         <div className="code-change-branch">
           <GitBranch size={14} aria-hidden="true" />
@@ -67,9 +68,16 @@ export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, bran
         )}
       </div>
 
+      {change.files.length > 1 && (
+        <nav className="code-change-file-nav" aria-label="Changed files">
+          <strong>Changed files ({change.files.length})</strong>
+          {change.files.map((file, index) => <a key={`${file.path}:${index}`} href={`#changed-file-${taskId}-${index}`}>{file.path}</a>)}
+        </nav>
+      )}
+
       <div className="code-change-files">
-        {change.files.map((file) => (
-          <div key={file.path} className="code-change-file-block">
+        {change.files.map((file, index) => (
+          <div key={file.path} id={`changed-file-${taskId}-${index}`} className="code-change-file-block">
             <div className="code-change-file-header">
               <span className="code-change-file-path">
                 <FileCode2 size={13} aria-hidden="true" />

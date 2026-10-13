@@ -109,9 +109,10 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
         <h3>Readiness</h3>
         {lifecycle.blockers.length ? (
           <ul>{lifecycle.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
-        ) : <p><CheckCircle2 size={15} /> The persisted review and draft match this proposal.</p>}
-        <p><strong>Changed files:</strong> {lifecycle.changed_files.join(", ") || "Unavailable"}</p>
-        <p><strong>Testing:</strong> {lifecycle.testing_status?.replaceAll("_", " ") ?? "Unavailable"}</p>
+        ) : lifecycle.ready ? <p><CheckCircle2 size={15} /> The persisted review and draft match this proposal.</p> : <p>Publication preparation is unavailable. Refresh the workflow and review its saved state.</p>}
+        <p><strong>Changed files:</strong> {lifecycle.changed_files.length || "Unavailable"}</p>
+        {lifecycle.changed_files.length > 0 && <ul className="publication__files">{lifecycle.changed_files.map((file) => <li key={file}><code>{file}</code></li>)}</ul>}
+        <p><strong>Testing:</strong> <span className={`testing-status testing-status--${lifecycle.testing_status ?? "unknown"}`}>{lifecycle.testing_status?.replaceAll("_", " ") ?? "Unavailable"}</span></p>
         <label>Commit summary<input value={commitMessage} maxLength={256} onChange={(event) => setCommitMessage(event.target.value)} /></label>
         <button type="button" className="issue-detail-action" disabled={busy || !lifecycle.ready || !commitMessage.trim()}
           onClick={() => actions.prepare.mutate(commitMessage)}>
@@ -126,9 +127,13 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
           <p><strong>Source:</strong> {publication.head_branch}</p>
           <p><strong>Target:</strong> {publication.base_branch}</p>
           <p><strong>Pinned base:</strong> <code>{publication.base_sha}</code></p>
-          <p><strong>Files:</strong> {lifecycle.changed_files.length}</p>
+          <p><strong>Files ({lifecycle.changed_files.length}):</strong></p>
+          <ul className="publication__files">{lifecycle.changed_files.map((file) => <li key={file}><code>{file}</code></li>)}</ul>
+          <p><strong>Proposal digest:</strong> <code className="publication__digest">{lifecycle.proposal_digest ?? "Unavailable"}</code></p>
+          <p><strong>Approval digest:</strong> <code className="publication__digest">{publication.approval_digest}</code></p>
+          <p><strong>Documentation:</strong> saved version {publication.documentation_version}</p>
           <p><strong>Commit:</strong> {publication.commit_message}</p>
-          <p><strong>Testing:</strong> {lifecycle.testing_status?.replaceAll("_", " ")}</p>
+          <p><strong>Testing:</strong> <span className={`testing-status testing-status--${lifecycle.testing_status ?? "unknown"}`}>{lifecycle.testing_status?.replaceAll("_", " ") ?? "Unavailable"}</span></p>
           <p><strong>Review:</strong> {lifecycle.review?.decision.replaceAll("_", " ")}</p>
           <p><strong>Pull request:</strong> {draft?.pr_title}</p>
           <p className="post-change__caution">Approving binds this repository, proposal, documentation version, base SHA and destination. Publishing will write a commit, update the isolated branch and create a pull request.</p>
