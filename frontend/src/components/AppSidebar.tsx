@@ -28,11 +28,11 @@ const navigation = [
   { label: "Settings", to: "/settings", icon: Settings },
 ];
 
-export function AppSidebar() {
+export function AppSidebar({ mobileOpen = false, onNavigate }: { mobileOpen?: boolean; onNavigate?: () => void }) {
   const username = useProfileStore((state) => state.profile?.username);
 
   return (
-    <aside className="app-sidebar" aria-label="Main navigation">
+    <aside className={`app-sidebar${mobileOpen ? " is-mobile-open" : ""}`} id="app-navigation" aria-label="Main navigation">
       <div className="app-sidebar__brand">
         <img src={logoSrc} alt="DevPilot" />
       </div>
@@ -46,6 +46,7 @@ export function AppSidebar() {
               `app-sidebar__link${isActive ? " is-active" : ""}`
             }
             aria-label={label}
+            onClick={onNavigate}
           >
             <Icon size={21} strokeWidth={1.75} aria-hidden="true" />
             <span>{label}</span>
@@ -56,7 +57,7 @@ export function AppSidebar() {
       <div className="app-sidebar__github">
         <FaGithub size={20} aria-hidden="true" />
         <div>
-          <strong>GitHub Connected</strong>
+          <strong>Signed in with GitHub</strong>
           <span>{username ?? "…"}</span>
         </div>
         <i aria-hidden="true" />

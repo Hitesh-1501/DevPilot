@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, ChevronDown, LogOut, Search, UserRound } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Search, UserRound } from "lucide-react";
 import { useProfileStore } from "../features/auth/store/profileStore";
 import { signOut } from "../features/auth/utils/signOut";
 import { getNotifications } from "../features/application/api/applicationApi";
 
 interface AppHeaderProps {
+  onToggleNavigation?: () => void;
+  navigationOpen?: boolean;
   /** Optional page-specific primary action shown before the bell/profile,
    * e.g. "+ Analyze Issue" on the issues screens. Omitted elsewhere. */
   primaryAction?: {
@@ -16,13 +18,14 @@ interface AppHeaderProps {
   };
 }
 
-export function AppHeader({ primaryAction }: AppHeaderProps) {
+export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = false }: AppHeaderProps) {
   const navigate = useNavigate();
   const username = useProfileStore((state) => state.profile?.username);
   const avatarUrl = useProfileStore((state) => state.profile?.avatar_url);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [search, setSearch] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -60,11 +63,14 @@ export function AppHeader({ primaryAction }: AppHeaderProps) {
 
   return (
     <header className="app-header">
-      <div className="app-header__search">
-        <Search size={20} aria-hidden="true" />
-        <input aria-label="Search repositories" placeholder="Search repositories..." />
-        <kbd>⌘K</kbd>
-      </div>
+      <button type="button" className="app-header__menu" aria-label={navigationOpen ? "Close navigation" : "Open navigation"} aria-controls="app-navigation" aria-expanded={navigationOpen} onClick={onToggleNavigation}>
+        <Menu size={20} aria-hidden="true" />
+      </button>
+      <form className="app-header__search" role="search" onSubmit={(event) => { event.preventDefault(); navigate(search.trim() ? `/repositories?search=${encodeURIComponent(search.trim())}` : "/repositories"); }}>
+        <Search size={18} aria-hidden="true" />
+        <input aria-label="Search repositories" placeholder="Search repositories" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <button type="submit" aria-label="Submit repository search">Search</button>
+      </form>
 
       <div className="app-header__actions">
         {primaryAction && (
