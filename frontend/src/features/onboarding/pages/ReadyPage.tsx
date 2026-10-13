@@ -1,4 +1,4 @@
-import { Check, Rocket } from "lucide-react";
+import { ArrowRight, Check, FolderGit2, Rocket } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -93,10 +93,19 @@ export default function ReadyPage() {
       <div className="ready-message">
         <Rocket size={28} aria-hidden="true" />
         <p>
-          DevPilot is ready to help you analyze issues
+          <strong>{selectedRepository?.full_name ?? selectedRepository?.name}</strong>
           <br />
-          and improve your development workflow.
+          is configured for DevPilot.
         </p>
+      </div>
+
+      <div className="ready-destinations">
+        <button type="button" onClick={() => navigate(`/repositories/${selectedRepository?.id}`, { replace: true })}>
+          <FolderGit2 size={16} /> View repository
+        </button>
+        <button type="button" className="is-primary" onClick={() => navigate("/dashboard", { replace: true })}>
+          Dashboard <ArrowRight size={16} />
+        </button>
       </div>
 
       <div className="ready-redirect">

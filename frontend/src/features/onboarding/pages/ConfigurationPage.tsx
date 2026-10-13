@@ -1,15 +1,24 @@
-import { ArrowLeft, ArrowRight, CircleCheck, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleCheck, LockKeyhole } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
+import { useProfileStore } from "../../auth/store/profileStore";
 import "../styles/configuration.css";
 
 export default function ConfigurationPage() {
   const navigate = useNavigate();
   const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
+  const profile = useProfileStore((state) => state.profile);
+  const profileStatus = useProfileStore((state) => state.status);
+  const ensureProfile = useProfileStore((state) => state.ensureProfile);
+
+  useEffect(() => {
+    void ensureProfile();
+  }, [ensureProfile]);
 
   return (
     <OnboardingFrame currentStep={1} className="github-connected">
@@ -22,25 +31,39 @@ export default function ConfigurationPage() {
         className="devpilot-config__github-card"
         aria-label="GitHub account connected"
       >
-        <div className="devpilot-config__github-avatar">
-          <FaGithub aria-hidden="true" />
+        <div className="devpilot-config__github-visual" aria-hidden="true">
+          <div className="devpilot-config__github-avatar">
+            {profile?.avatar_url ? (
+              <img src={profile.avatar_url} alt="" />
+            ) : (
+              <FaGithub />
+            )}
+          </div>
           <span className="devpilot-config__success-badge" aria-hidden="true">
             <CircleCheck size={24} fill="currentColor" strokeWidth={2.2} />
           </span>
         </div>
 
         <div className="devpilot-config__github-copy">
-          <h2>GitHub Account Connected</h2>
-          <p className="devpilot-config__username">Username</p>
-          <p className="devpilot-config__status">
-            GitHub account connected successfully.
-          </p>
+          <div className="devpilot-config__account-heading">
+            <div>
+              <h2>{profile?.name || profile?.username || "GitHub account"}</h2>
+              <p className="devpilot-config__username">
+                {profile ? `@${profile.username}` : profileStatus === "error" ? "Profile unavailable" : "Loading account…"}
+              </p>
+            </div>
+            <span className="devpilot-config__connected"><CircleCheck size={15} /> Connected</span>
+          </div>
+          {profile?.email && <p className="devpilot-config__status">{profile.email}</p>}
         </div>
       </section>
 
       <div className="devpilot-config__notice" role="note">
-        <Info size={20} aria-hidden="true" />
-        <span>DevPilot will only access repositories that you choose.</span>
+        <LockKeyhole size={20} aria-hidden="true" />
+        <span>
+          GitHub controls the repositories available to this OAuth connection.
+          You will choose one repository for this DevPilot project in the next step.
+        </span>
       </div>
 
       <footer className="onboarding-actions">

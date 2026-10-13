@@ -63,9 +63,16 @@ const permissionDefinitions: Array<{
   {
     key: "create_draft_pull_requests",
     icon: Code2,
-    title: "Create draft pull requests",
-    description: "Create changes as draft pull requests for your review.",
+    title: "Publish pull requests",
+    description: "Available for separately approved GitHub publication.",
   },
+];
+
+const requiredPermissionKeys: PermissionKey[] = [
+  "read_repository_code",
+  "read_issues",
+  "read_pull_requests",
+  "read_branches",
 ];
 
 function getPermissionErrorMessage(error: unknown): string {
@@ -128,7 +135,7 @@ export default function PermissionsPage() {
     () =>
       Boolean(
         permissions &&
-          permissionDefinitions.every(({ key }) => permissions[key]),
+          requiredPermissionKeys.every((key) => permissions[key]),
       ),
     [permissions],
   );
@@ -151,8 +158,8 @@ export default function PermissionsPage() {
           <div>
             <h2 id="permissions-title">Required Permissions</h2>
             <p>
-              These statuses come from GitHub. Changing a switch here cannot
-              grant a GitHub permission.
+              These statuses are checked against the selected repository.
+              Pull-request publication remains separately human-approved.
             </p>
           </div>
 
@@ -203,12 +210,12 @@ export default function PermissionsPage() {
                       {granted ? (
                         <>
                           <Check size={15} aria-hidden="true" />
-                          Granted
+                          Available
                         </>
                       ) : (
                         <>
                           <X size={15} aria-hidden="true" />
-                          Missing
+                          Unavailable
                         </>
                       )}
                     </span>
@@ -230,8 +237,8 @@ export default function PermissionsPage() {
         <div className="permissions-warning" role="status">
           <LockKeyhole size={16} aria-hidden="true" />
           <span>
-            Required GitHub capabilities are missing. Reconnect or
-            re-authorize GitHub, then refresh this check.
+            Required read access is unavailable. Reconnect or re-authorize
+            GitHub, then refresh this check.
           </span>
           <button
             type="button"
@@ -247,7 +254,7 @@ export default function PermissionsPage() {
       {!loading && !error && allGranted && (
         <div className="permissions-note">
           <LockKeyhole size={16} aria-hidden="true" />
-          <span>All required GitHub capabilities are available.</span>
+          <span>All required read capabilities are available.</span>
         </div>
       )}
 
