@@ -4,6 +4,10 @@
 
 The application shell and Dashboard have a new target-informed React layout and token-based styling on `codex/day-10-ui-redesign`. The [Section 01 report](section-01/README.md) and [visual comparison](section-01/VISUAL_COMPARISON.md) describe the implementation and evidence. Two authenticated desktop screenshots were reviewed and their visible layout defects were corrected; a fresh post-fix desktop capture and a mobile capture remain pending because the Codex browser does not share the user's authenticated Chrome session. Build and lint pass. Section 02 has not started, and Day 10 is not complete.
 
+## Section 02 progress
+
+The approved Landing and GitHub Login redesign is implemented and visually verified at desktop and 390 px mobile widths. It includes two original project-local illustration assets, truthful GitHub permission language, the existing OAuth entry/callback behavior, responsive layouts, and real navigation destinations. See the [Section 02 report](section-02/README.md). Section 03 has not started, and Day 10 is not complete.
+
 Work remains on `codex/day-10-ui-redesign`. The existing OAuth, repository, issue, AI, workflow, approval, and publication API calls and route URLs were preserved. No backend, database, dependency, or GitHub mutation was made.
 
 ## Visual sources inspected
