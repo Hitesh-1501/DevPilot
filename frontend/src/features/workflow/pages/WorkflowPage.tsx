@@ -215,11 +215,23 @@ export default function WorkflowPage() {
       {run && (
         <div className="workflow-layout">
           <section className="workflow-card workflow-card--timeline">
-            <h2>Timeline</h2>
+            <span className="workflow-kicker">Coordinator</span>
+            <h2>Execution stages</h2>
             <WorkflowTimeline stages={run.stages} currentStage={run.current_stage} />
           </section>
 
           <div className="workflow-main">
+            <div className="workflow-current">
+              <div><span className="workflow-kicker">Current stage</span><strong>{run.stages.find((stage) => stage.key === run.current_stage)?.label ?? RUN_LABEL[run.status]}</strong></div>
+              <span>{run.tasks.filter((task) => task.status === "completed").length}/{run.tasks.length} coding tasks completed</span>
+            </div>
+            <nav className="workflow-section-nav" aria-label="Workflow sections">
+              {understanding && <a href="#workflow-context">Repository context</a>}
+              <a href="#workflow-tasks">Coding tasks</a>
+              {run.post_change && <a href="#workflow-validation">Validation & review</a>}
+              {run.post_change?.status === "completed" && publicationQuery.data && <a href="#workflow-publication">Publication</a>}
+              <a href="#workflow-history">History</a>
+            </nav>
             {run.errors.length > 0 && (
               <div className="ai-analysis-alert">
                 <AlertCircle size={16} aria-hidden="true" />
@@ -227,9 +239,10 @@ export default function WorkflowPage() {
               </div>
             )}
 
-            {understanding && <RepositoryUnderstandingCard understanding={understanding} />}
+            {understanding && <div id="workflow-context" className="workflow-anchor-section"><RepositoryUnderstandingCard understanding={understanding} /></div>}
 
-            <section className="workflow-card">
+            <section className="workflow-card workflow-anchor-section" id="workflow-tasks">
+              <span className="workflow-kicker">Coding Agent</span>
               <h2>Tasks ({run.tasks.length})</h2>
               <WorkflowTasks
                 tasks={run.tasks}
@@ -240,10 +253,10 @@ export default function WorkflowPage() {
               />
             </section>
 
-            {run.post_change && <PostChangePanel result={run.post_change} />}
+            {run.post_change && <div id="workflow-validation" className="workflow-anchor-section"><PostChangePanel result={run.post_change} /></div>}
 
             {run.post_change?.status === "completed" && publicationQuery.data && (
-              <PublicationPanel runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} />
+              <div id="workflow-publication" className="workflow-anchor-section"><PublicationPanel runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} /></div>
             )}
             {run.post_change?.status === "completed" && publicationQuery.isError && (
               <div className="ai-analysis-alert">
@@ -253,8 +266,9 @@ export default function WorkflowPage() {
             )}
 
 
-            <section className="workflow-card">
-              <h2>Execution History</h2>
+            <section className="workflow-card workflow-anchor-section" id="workflow-history">
+              <span className="workflow-kicker">Audit trail</span>
+              <h2>Execution history</h2>
               <ul className="workflow-events">
                 {run.events.map((event) => (
                   <li key={event.sequence} className={`workflow-events__${event.status}`}>
