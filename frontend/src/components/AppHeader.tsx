@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, ChevronDown, LogOut, Menu, Search, UserRound } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
 import { useProfileStore } from "../features/auth/store/profileStore";
 import { signOut } from "../features/auth/utils/signOut";
 import { getNotifications } from "../features/application/api/applicationApi";
@@ -20,8 +20,9 @@ interface AppHeaderProps {
 
 export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = false }: AppHeaderProps) {
   const navigate = useNavigate();
-  const username = useProfileStore((state) => state.profile?.username);
-  const avatarUrl = useProfileStore((state) => state.profile?.avatar_url);
+  const profile = useProfileStore((state) => state.profile);
+  const username = profile?.username;
+  const avatarUrl = profile?.avatar_url;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -77,11 +78,11 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
           <button
             type="button"
             className="app-header__primary-action"
+            aria-label={primaryAction.label}
             onClick={primaryAction.onClick}
           >
             {primaryAction.icon}
             <span>{primaryAction.label}</span>
-            <ChevronDown size={15} aria-hidden="true" />
           </button>
         )}
 
@@ -95,6 +96,10 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
           {unreadCount > 0 && <span aria-label={`${unreadCount} unread notifications`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
         </button>
 
+        <button type="button" className="app-header__icon app-header__settings" aria-label="Settings" onClick={() => navigate("/settings")}>
+          <Settings size={20} aria-hidden="true" />
+        </button>
+
         <div className="app-header__profile" ref={menuRef}>
           <button
             type="button"
@@ -104,7 +109,7 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
             aria-expanded={menuOpen}
           >
             {avatarUrl ? <img className="app-header__avatar app-header__avatar-image" src={avatarUrl} alt="" /> : <span className="app-header__avatar">{(username?.[0] ?? "?").toUpperCase()}</span>}
-            <strong>{username ?? "Account"}</strong>
+            <span className="app-header__profile-copy"><strong>{profile?.name || username || "Account"}</strong><small>{profile?.email || "View profile"}</small></span>
             <ChevronDown size={17} aria-hidden="true" />
           </button>
 
