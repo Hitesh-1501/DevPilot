@@ -1017,3 +1017,11 @@
     transition: none;
   }
 }
+
+/* Public introduction follows the same restrained palette. */
+.landing-page { background: var(--background); }
+.landing-navbar { background: var(--sidebar); backdrop-filter: none; }
+.landing-button { border-radius: var(--radius-sm); box-shadow: none; }
+.landing-button:hover { transform: none; }
+.landing-button--gradient { background: var(--primary); }
+.landing-card, .landing-feature-card, .landing-workflow-card, .landing-agent-card { background: var(--background-secondary); border-color: var(--border); box-shadow: none; }

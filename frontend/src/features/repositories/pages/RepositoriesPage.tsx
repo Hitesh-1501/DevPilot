@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, FolderGit2, RefreshCw, Search } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowUpRight, ExternalLink, FolderGit2, GitBranch, RefreshCw, Search } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import {
@@ -15,15 +15,23 @@ const PAGE_SIZE = 12;
 
 export default function RepositoriesPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const querySearch = searchParams.get("search") ?? "";
   const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
   const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(querySearch);
+  const [search, setSearch] = useState(querySearch);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pagination, setPagination] = useState({ has_next: false, has_previous: false });
+
+  useEffect(() => {
+    setSearchInput(querySearch);
+    setSearch(querySearch);
+    setPage(1);
+  }, [querySearch]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,7 +85,9 @@ export default function RepositoriesPage() {
         onSubmit={(event) => {
           event.preventDefault();
           setPage(1);
-          setSearch(searchInput.trim());
+          const nextSearch = searchInput.trim();
+          setSearch(nextSearch);
+          setSearchParams(nextSearch ? { search: nextSearch } : {});
         }}
       >
         <Search size={18} aria-hidden="true" />
@@ -99,23 +109,16 @@ export default function RepositoriesPage() {
         />
       ) : (
         <>
-          <div className="repositories-grid">
+          <div className="repositories-list" aria-label="Connected repositories">
             {repositories.map((repository) => (
-              <article className="repository-card" key={repository.id}>
-                <div className="repository-card__heading">
-                  <FolderGit2 size={20} aria-hidden="true" />
-                  <button onClick={() => navigate(`/repositories/${repository.id}`)}>{repository.full_name ?? `${repository.owner}/${repository.name}`}</button>
-                  <span>{repository.visibility}</span>
+              <article className="repository-list-row" key={repository.id}>
+                <span className="repository-list-row__icon"><FolderGit2 size={20} aria-hidden="true" /></span>
+                <div className="repository-list-row__body">
+                  <div className="repository-list-row__title"><button type="button" onClick={() => navigate(`/repositories/${repository.id}`)}>{repository.full_name ?? `${repository.owner}/${repository.name}`}</button><span>{repository.visibility}</span></div>
+                  <p>{repository.description?.trim() || "No repository description."}</p>
+                  <div className="repository-list-row__metadata"><span><GitBranch size={13} aria-hidden="true" />{repository.default_branch ?? "Branch unavailable"}</span><span>{repository.language ?? "Language unavailable"}</span></div>
                 </div>
-                <p>{repository.description?.trim() || "No repository description."}</p>
-                <dl>
-                  <div><dt>Default branch</dt><dd>{repository.default_branch ?? "Unavailable"}</dd></div>
-                  <div><dt>Language</dt><dd>{repository.language ?? "Unavailable"}</dd></div>
-                </dl>
-                <div className="repository-card__actions">
-                  <button onClick={() => navigate(`/repositories/${repository.id}`)}>View details</button>
-                  {repository.html_url && <a href={repository.html_url} target="_blank" rel="noreferrer">GitHub <ExternalLink size={13} aria-hidden="true" /></a>}
-                </div>
+                <div className="repository-list-row__actions"><button type="button" onClick={() => navigate(`/repositories/${repository.id}`)} aria-label={`View ${repository.full_name ?? repository.name}`}><ArrowUpRight size={18} aria-hidden="true" /></button>{repository.html_url && <a href={repository.html_url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.full_name ?? repository.name} on GitHub`}><ExternalLink size={16} aria-hidden="true" /></a>}</div>
               </article>
             ))}
           </div>
