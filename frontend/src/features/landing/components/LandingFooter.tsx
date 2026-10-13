@@ -1,5 +1,5 @@
 import { Code2 } from "lucide-react";
-import { FaGithub, FaLinkedinIn, FaTwitter } from "react-icons/fa";
+import { FaGithub } from "react-icons/fa";
 import logoSrc from "../../../assets/devpilot-logo.png";
 
 export function LandingFooter() {
@@ -14,9 +14,7 @@ export function LandingFooter() {
             <p>AI Engineering Execution Platform</p>
 
             <div className="landing-socials" aria-label="Social links">
-              <a href="#" aria-label="GitHub"><FaGithub size={16} /></a>
-              <a href="#" aria-label="Twitter"><FaTwitter size={16} /></a>
-              <a href="#" aria-label="LinkedIn"><FaLinkedinIn size={16} /></a>
+              <a href="https://github.com/Hitesh-1501/DevPilot" target="_blank" rel="noreferrer" aria-label="DevPilot source on GitHub"><FaGithub size={16} /></a>
             </div>
           </div>
 
@@ -29,11 +27,9 @@ export function LandingFooter() {
           </div>
 
           <div className="landing-footer__column">
-            <h3>Resources</h3>
-            <a href="#about">Documentation</a>
-            <a href="#about">GitHub</a>
-            <a href="#about">Privacy Policy</a>
-            <a href="#about">Contact</a>
+            <h3>Start</h3>
+            <a href="/login">Connect GitHub</a>
+            <a href="https://github.com/Hitesh-1501/DevPilot" target="_blank" rel="noreferrer">Source code</a>
           </div>
 
           <div className="landing-developer-card">

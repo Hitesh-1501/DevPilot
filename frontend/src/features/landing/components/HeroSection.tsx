@@ -1,7 +1,7 @@
 import { ArrowRight, Sparkles } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { technologyStack } from "../data/landing.data";
-import heroImage from "../../../assets/devpilot-ai-workflow.png";
+import heroImage from "../../../assets/landing-hero-illustration.png";
 
 export function HeroSection() {
   return (
@@ -48,11 +48,11 @@ export function HeroSection() {
           </div>
         </div>
 
-        <div className="landing-hero__visual" aria-hidden="true">
+        <div className="landing-hero__visual">
           <div className="landing-hero__visual-glow" />
           <img
             src={heroImage}
-            alt=""
+            alt="Conceptual DevPilot interface linking GitHub issues to an AI engineering workflow"
             className="landing-hero__image"
           />
         </div>
