@@ -2,8 +2,6 @@
 :root {
   --content-width: 1280px;
   --content-gutter: clamp(16px, 3vw, 36px);
-  --app-sidebar-width: 224px;
-  --app-header-height: 64px;
 }
 
 html { color-scheme: dark; }
@@ -106,13 +104,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   .workflow-card--timeline { position: static; }
 }
 @media (max-width: 900px) {
-  :root { --app-sidebar-width: 72px; }
-  .app-sidebar__brand { justify-content: center; padding-inline: 0; }
-  .app-sidebar__brand img { width: 43px; }
-  .app-sidebar__link { justify-content: center; padding: 0; }
-  .app-sidebar__link span, .app-sidebar__github div { display: none; }
-  .app-sidebar__github { justify-content: center; }
-  .app-header__search { width: min(390px, 58%); }
   .issues-table thead { display: table-header-group; }
   .issues-table { display: table; }
   .issues-table tbody { display: table-row-group; }
@@ -120,23 +111,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   .issues-table td { display: table-cell; width: auto; }
 }
 @media (max-width: 700px) {
-  :root { --app-sidebar-width: 0px; --app-header-height: 60px; }
-  .app-sidebar { display: flex; visibility: hidden; width: min(280px, calc(100vw - 52px)); transform: translateX(-105%); transition: transform var(--transition-normal), visibility var(--transition-normal); z-index: 61; padding: 18px 12px; }
-  .app-sidebar.is-mobile-open { visibility: visible; transform: translateX(0); }
-  .app-sidebar__brand { justify-content: flex-start; padding-inline: 10px; }
-  .app-sidebar__brand img { width: 140px; }
-  .app-sidebar__link { justify-content: flex-start; padding: 0 12px; }
-  .app-sidebar__link span, .app-sidebar__github div { display: flex; }
-  .app-shell__scrim { display: block; position: fixed; inset: 0; z-index: 60; border: 0; background: var(--overlay); }
-  .app-shell__main { width: 100%; margin-left: 0; }
-  .app-header { justify-content: flex-start; gap: 10px; padding-inline: 12px; }
-  .app-header__menu { display: inline-flex; flex: none; }
-  .app-header__search { width: auto; flex: 1; min-width: 0; }
-  .app-header__search button { display: inline-flex; font-size: var(--text-xs); }
-  .app-header__actions { gap: 8px; }
-  .app-header__primary-action { display: none; }
-  .app-header__profile-trigger strong, .app-header__profile-trigger > svg { display: none; }
-  .app-header__avatar { width: 32px; height: 32px; }
   :is(.repositories-page, .issues-page, .issue-detail-page, .ai-analysis-page, .application-page) { padding: 20px 16px 36px; }
   .workflow-events li { grid-template-columns: 1fr; gap: 2px; }
   .publication__confirmation { padding: 14px; }
@@ -147,15 +121,9 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   .application-filters { grid-template-columns: 1fr; }
 }
 @media (max-width: 430px) {
-  .app-header__search { gap: 6px; padding-inline: 8px; }
-  .app-header__search input { font-size: var(--text-xs); }
-  .app-header__icon svg { width: 19px; }
   :is(.repository-tabs, .issues-toolbar, .ai-analysis-header__actions) { gap: 8px; }
   .repository-card dl, .repository-metadata { grid-template-columns: 1fr; }
   .onboarding-stepper__item > span { font-size: 10px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .app-sidebar, .app-sidebar__link, .app-header__primary-action { transition: none; animation: none; }
 }
 
 

@@ -27,7 +27,14 @@ export default function AppLayout({ children, headerAction }: AppLayoutProps) {
   useEffect(() => { setNavigationOpen(false); }, [location.pathname]);
   useEffect(() => {
     if (!navigationOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setNavigationOpen(false); };
+    const firstLink = document.querySelector<HTMLAnchorElement>(".app-sidebar.is-mobile-open .app-sidebar__link");
+    firstLink?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNavigationOpen(false);
+        document.querySelector<HTMLButtonElement>(".app-header__menu")?.focus();
+      }
+    };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [navigationOpen]);
