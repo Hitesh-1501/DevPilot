@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 import uuid
 
@@ -14,6 +15,14 @@ class RepositorySyncService:
 
     def __init__(self, db: AsyncSession) -> None:
         self.repository_repository = RepositoryRepository(db)
+
+    @staticmethod
+    def _parse_datetime(value: Any) -> datetime | None:
+        if isinstance(value, datetime):
+            return value
+        if not isinstance(value, str) or not value.strip():
+            return None
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
     async def sync_repository(
         self,
@@ -47,6 +56,9 @@ class RepositorySyncService:
                 default_branch=github_repository["default_branch"],
                 html_url=github_repository["html_url"],
                 language=github_repository.get("language"),
+                github_updated_at=self._parse_datetime(
+                    github_repository.get("updated_at")
+                ),
             )
 
         return await self.repository_repository.create(
@@ -60,4 +72,7 @@ class RepositorySyncService:
             default_branch=github_repository["default_branch"],
             html_url=github_repository["html_url"],
             language=github_repository.get("language"),
+            github_updated_at=self._parse_datetime(
+                github_repository.get("updated_at")
+            ),
         )

@@ -55,3 +55,9 @@ Authenticated visual QA is still required, especially Dashboard, issue detail, a
 Manual procedure: run the backend and frontend locally; sign in through GitHub in your usual browser; open each route using an existing authorized test issue and approved workflow; capture one desktop and one mobile screenshot of Dashboard, AI Analysis, Engineering Plan, and Workflow (including code diff/publication area). Review the screenshots for clipping, hierarchy, and truthful statuses. If the authenticated browser remains inaccessible to Codex, provide those screenshots for correction.
 
 Day 10 visual acceptance remains pending that authenticated pass. Do not start Day 11, merge, push, or deploy on this evidence alone.
+
+## Section 04 progress
+
+Repository and issue management now use the six approved Section 04 targets across all seven route contexts. Repository identity and tabs are shared, branch protection is reported conservatively, global and repository-scoped issue browsing remain distinct, issue Markdown is rendered safely, and settings expose only the branch and Workflow Notifications controls whose runtime behavior is verified. Authenticated browser checks covered real repository, branch, configuration, and Issue #1 records without GitHub writes. Build, lint, and focused configuration tests pass. See the [Section 04 report](section-04/README.md) and [visual comparison](section-04/VISUAL_COMPARISON.md).
+
+The authenticated Codex browser supplied a narrow tablet viewport; true 1440 px and 390 px captures remain pending. Section 05 has not started, and Day 10 is not complete.
