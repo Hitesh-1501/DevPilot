@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { diffCounts, parseUnifiedDiff } from "./unifiedDiff.ts";
+
+const patch = (body, oldRange = "1,2", newRange = "1,2") =>
+  `--- a/src/file.ts\n+++ b/src/file.ts\n@@ -${oldRange} +${newRange} @@\n${body}`;
+
+test("created file has additions with new line numbers only", () => {
+  const lines = parseUnifiedDiff(patch("+first\n+second\n", "0,0", "1,2"));
+  assert.deepEqual(lines.filter((line) => line.kind === "add").map((line) => [line.oldNumber, line.newNumber]), [[null, 1], [null, 2]]);
+  assert.deepEqual(diffCounts(patch("+first\n+second\n", "0,0", "1,2")), { added: 2, removed: 0 });
+});
+
+test("modified file shows removal, addition and unchanged context", () => {
+  const lines = parseUnifiedDiff(patch(" same\n-old\n+new\n"));
+  assert.deepEqual(lines.slice(3).map((line) => [line.kind, line.oldNumber, line.newNumber]), [
+    ["context", 1, 1], ["delete", 2, null], ["add", null, 2],
+  ]);
+});
+
+test("deleted file has removals only", () => {
+  assert.deepEqual(diffCounts(patch("-old\n", "1", "0,0")), { added: 0, removed: 1 });
+});
+
+test("multiple hunks reset old and new numbers", () => {
+  const lines = parseUnifiedDiff(`${patch("-a\n+b\n", "4", "4")}@@ -20,2 +21,2 @@\n context\n-old\n+new\n`);
+  assert.deepEqual(lines.filter((line) => line.kind === "add").map((line) => line.newNumber), [4, 22]);
+  assert.deepEqual(lines.filter((line) => line.kind === "delete").map((line) => line.oldNumber), [4, 21]);
+});
+
+test("long lines stay intact and multiple files count independently", () => {
+  const long = "x".repeat(500);
+  assert.equal(parseUnifiedDiff(patch(`+${long}\n`, "0,0", "1"))[3].text, `+${long}`);
+  const counts = [patch("-a\n+b\n"), patch("+c\n", "0,0", "1")].map(diffCounts);
+  assert.deepEqual(counts, [{ added: 1, removed: 1 }, { added: 1, removed: 0 }]);
+});
+
+test("missing patch is empty and newline notices have no line number", () => {
+  assert.deepEqual(parseUnifiedDiff(null), []);
+  const lines = parseUnifiedDiff(patch("-old\n\\ No newline at end of file\n+new\n"));
+  assert.equal(lines.find((line) => line.kind === "notice")?.newNumber, null);
+});
