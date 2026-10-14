@@ -58,6 +58,23 @@ def test_valid_modify_and_delete_pass():
     assert validate(change(action="delete", proposed=None)).is_valid
 
 
+def test_empty_file_edges_require_a_real_diff():
+    from_empty = change(original="", proposed="x = 1\n")
+    result = PatchValidator().validate_code_change(
+        from_empty, expected_task_id="T1", allowed_files={"src/helper.py"},
+        trusted_originals={"src/helper.py": ""},
+    )
+    assert result.is_valid
+
+    empty_create = change(action="create", original=None, proposed="")
+    result = PatchValidator().validate_code_change(
+        empty_create, expected_task_id="T1", allowed_files={"src/helper.py"},
+        trusted_originals={}, authorized_create_files={"src/helper.py"},
+    )
+    assert not result.is_valid
+    assert "diff" in " ".join(result.errors)
+
+
 def test_explicit_create_scope_is_supported_but_configuration_is_still_protected():
     created = change(path="src/new_helper.py", action="create", original=None, proposed="x = 1\n")
     result = PatchValidator().validate_code_change(

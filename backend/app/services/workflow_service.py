@@ -414,7 +414,9 @@ class WorkflowService:
 
         next_task = next((item for item in sorted(tasks, key=lambda x: int(x.get("order", 0))) if item.get("status") == TaskStatus.READY.value), None)
         all_completed = all(item.get("status") == TaskStatus.COMPLETED.value for item in tasks)
-        stage_status[WorkflowStage.CODING.value] = StageStatus.COMPLETED.value
+        stage_status[WorkflowStage.CODING.value] = (
+            StageStatus.COMPLETED.value if all_completed else StageStatus.PENDING.value
+        )
         context = dict(run.context or {})
         context["branch"] = branch
         await self._repository.append_events(run, [ExecutionEvent(

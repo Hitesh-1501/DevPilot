@@ -66,6 +66,12 @@ def test_structured_contract_rejects_extra_fields():
         CodeChangeResult.model_validate({**payload(), "unexpected": True})
 
 
+def test_unified_diff_preserves_removals_context_and_missing_final_newlines():
+    diff = generate_unified_diff("src/helper.py", "keep\nold", "keep\nnew")
+    assert " keep\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n" in diff
+    assert diff.startswith("--- a/src/helper.py\n+++ b/src/helper.py\n@@")
+
+
 @pytest.mark.asyncio
 async def test_agent_can_create_an_explicit_context_file():
     create = payload()

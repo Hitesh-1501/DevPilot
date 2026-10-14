@@ -11,7 +11,8 @@ from ai.prompts.coding_agent import CODING_AGENT_SYSTEM_PROMPT, build_coding_pro
 
 def generate_unified_diff(path: str, original_content: str | None, new_content: str | None) -> str:
     return "".join(
-        difflib.unified_diff(
+        line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"
+        for line in difflib.unified_diff(
             (original_content or "").splitlines(keepends=True),
             (new_content or "").splitlines(keepends=True),
             fromfile=f"a/{path}",
