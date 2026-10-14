@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import LandingPage from "../features/landing/pages/LandingPage";
 import LoginPage from "../features/auth/pages/LoginPage";
@@ -38,6 +38,7 @@ import { ProtectedRoute } from "../routes";
 import { useAuthStore } from "../features/auth/store/authStore";
 import { Sparkles } from "lucide-react";
 import "../styles/product-ui.css";
+import "../styles/section-04-target.css";
 
 // How long the splash screen stays up on initial app load, in ms.
 const SPLASH_DURATION = 2200;
@@ -101,9 +102,20 @@ function HomeRoute() {
   return <LandingPage />;
 }
 
+function RouteScrollTop() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 });
+  }, [pathname]);
+
+  return null;
+}
+
 function AppRoutes() {
   return (
     <BrowserRouter>
+      <RouteScrollTop />
       <Routes>
         {/* Public */}
         <Route path="/" element={<HomeRoute />} />
@@ -196,7 +208,7 @@ function AppRoutes() {
         <Route
           path="/repositories/:repositoryId/issues"
           element={
-            <ProtectedShell showAnalyzeAction>
+            <ProtectedShell>
               <IssuesListPage />
             </ProtectedShell>
           }
@@ -205,7 +217,7 @@ function AppRoutes() {
         <Route
           path="/issues"
           element={
-            <ProtectedShell showAnalyzeAction>
+            <ProtectedShell>
               <IssuesListPage />
             </ProtectedShell>
           }
@@ -214,7 +226,7 @@ function AppRoutes() {
         <Route
           path="/issues/:repositoryId/:issueNumber"
           element={
-            <ProtectedShell showAnalyzeAction>
+            <ProtectedShell>
               <IssueDetailPage />
             </ProtectedShell>
           }
