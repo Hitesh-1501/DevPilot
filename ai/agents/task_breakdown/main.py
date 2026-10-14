@@ -44,21 +44,25 @@ class TaskBreakdownAgent:
         areas = analysis.affected_areas if analysis else []
 
         tasks: list[ExecutableTask] = []
-        required_paths = (
-            [item.path for item in plan.review_details.required_files]
-            if plan.review_details else []
+        required_files = (
+            {item.path: item for item in plan.review_details.required_files}
+            if plan.review_details else {}
         )
+        required_paths = list(required_files)
         source_paths = set(understanding.source_paths if understanding else [])
 
         for position, task in enumerate(order, start=1):
             task_type = task.type.value
             related, verified = self._related(task, areas, understanding)
             task_text = f"{task.title}\n{task.description}".casefold()
-            scoped_required = [
-                path for path in required_paths
-                if path.casefold() in task_text
+            scoped_required = list(task.proposed_files) or [
+                path for path in required_paths if path.casefold() in task_text
             ]
-            authorized_creates = [path for path in scoped_required if path not in source_paths]
+            authorized_creates = [
+                path for path in scoped_required
+                if path not in source_paths
+                and required_files[path].action == "create"
+            ]
             if scoped_required:
                 # Human-approved plan scope outranks model-ranked repository
                 # context. Existing candidates must also have been read before

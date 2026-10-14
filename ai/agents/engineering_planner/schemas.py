@@ -11,6 +11,13 @@ class RequiredFile(BaseModel):
     path: str = Field(min_length=1, max_length=240)
     provenance: Literal["ai_suggestion"] = "ai_suggestion"
     rationale: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    action: Literal["create", "modify", "delete"] | None = Field(
+        default=None,
+        description=(
+            "Optional intended action. Leave null when repository evidence is "
+            "insufficient to distinguish create, modify, or delete."
+        ),
+    )
 
     @field_validator("path")
     @classmethod
@@ -112,6 +119,15 @@ class EngineeringTask(BaseModel):
     )
 
     estimated_complexity: TaskComplexity
+
+    proposed_files: list[str] = Field(
+        default_factory=list,
+        max_length=30,
+        description=(
+            "Paths from review_details.required_files associated with this task. "
+            "They remain unverified AI candidates until repository inspection."
+        ),
+    )
 
 
 class EngineeringPlanResult(BaseModel):

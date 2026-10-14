@@ -37,6 +37,19 @@ def validate_engineering_plan(plan: EngineeringPlanResult, *, require_review: bo
         paths = [item.path.casefold() for item in plan.review_details.required_files]
         if len(paths) != len(set(paths)):
             errors.append("Duplicate required file candidates.")
+        required_paths = set(paths)
+        for task in plan.tasks:
+            proposed = [path.casefold() for path in task.proposed_files]
+            if len(proposed) != len(set(proposed)):
+                errors.append(f"Task '{task.id}' has duplicate proposed file candidates.")
+            unknown = sorted(set(proposed) - required_paths)
+            if unknown:
+                errors.append(
+                    f"Task '{task.id}' references file candidates not present in "
+                    f"review details: {', '.join(unknown)}."
+                )
+    elif any(task.proposed_files for task in plan.tasks):
+        errors.append("Task file candidates require plan review details.")
 
     if not plan.tasks:
         # Nothing else to check without any tasks — report and stop.
