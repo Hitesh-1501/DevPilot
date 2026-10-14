@@ -450,6 +450,8 @@ async def test_later_task_uses_prior_validated_change_as_its_baseline(client: As
         first = await client.post(
             f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
     assert first.status_code == 200
+    assert first.json()["status"] == "ready_for_execution"
+    assert {stage["key"]: stage["status"] for stage in first.json()["stages"]}["coding"] == "pending"
 
     second_llm = CodingLLM(
         task_id="T2",
@@ -462,6 +464,7 @@ async def test_later_task_uses_prior_validated_change_as_its_baseline(client: As
     assert second.status_code == 200
     assert "// validated proposal" in second_llm.prompts[0]
     assert second.json()["status"] == "completed"
+    assert {stage["key"]: stage["status"] for stage in second.json()["stages"]}["coding"] == "completed"
 
 
 @pytest.mark.asyncio
