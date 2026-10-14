@@ -80,11 +80,13 @@ class EngineeringPlanService:
         repository: Repository,
         issue: Issue,
         analysis: IssueAnalysis,
+        *,
+        regenerate: bool = False,
     ) -> EngineeringPlan:
-        """Run a new plan generation and persist the outcome.
+        """Return the saved plan or explicitly generate a new version.
 
-        Always creates a new row (append-only — see
-        ``EngineeringPlan``'s docstring). On success the row is marked
+        Ordinary requests are idempotent for the latest analysis. An explicit
+        regeneration creates a new append-only row. On success the row is marked
         completed with the agent's structured, validated result; on
         either ``LLMGenerationError`` (the model call failed) or
         ``EngineeringPlanValidationError`` (the model's plan doesn't
@@ -101,6 +103,10 @@ class EngineeringPlanService:
         latest_analysis = await IssueAnalysisRepository(db).get_latest_by_issue_id(issue.id)
         if latest_analysis is None or latest_analysis.id != analysis.id:
             raise EngineeringPlanApprovalError("This analysis is stale. Use the latest completed analysis.")
+        if not regenerate:
+            existing = await self._repository.get_latest_by_analysis_id(analysis.id)
+            if existing is not None:
+                return existing
         plan = await self._repository.create(
             issue_id=issue.id,
             analysis_id=analysis.id,
@@ -151,6 +157,13 @@ class EngineeringPlanService:
         issue_id: uuid.UUID,
     ) -> EngineeringPlan | None:
         return await self._repository.get_latest_by_issue_id(issue_id)
+
+    async def get_latest_plan_for_analysis(
+        self,
+        analysis_id: uuid.UUID,
+    ) -> EngineeringPlan | None:
+        """Read a saved plan for an analysis without constructing an AI client."""
+        return await self._repository.get_latest_by_analysis_id(analysis_id)
 
     async def list_plans(
         self,

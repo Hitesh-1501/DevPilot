@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from ai.agents.engineering_planner.schemas import PlanReviewDetails
 
 
@@ -17,6 +17,7 @@ class EngineeringTaskResponse(BaseModel):
     priority: str
     dependencies: list[str]
     estimated_complexity: str
+    proposed_files: list[str] = Field(default_factory=list)
 
 
 class EngineeringPlanResponse(BaseModel):
