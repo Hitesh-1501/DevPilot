@@ -1,31 +1,37 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, Bot, ChevronRight, Play, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
+import { AlertCircle, ArrowLeft, Bot, ChevronRight, Play, ShieldCheck, XCircle } from "lucide-react";
 
 import { Badge } from "../../issues/components/Badge";
 import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
-import { RepositoryUnderstandingCard } from "../components/RepositoryUnderstandingCard";
-import { WorkflowTasks } from "../components/WorkflowTasks";
-import { WorkflowTimeline } from "../components/WorkflowTimeline";
 import { PostChangePanel } from "../components/PostChangePanel";
 import { PublicationPanel } from "../components/PublicationPanel";
 import {
-  useCancelWorkflow,
-  useExecuteWorkflowTask,
-  useIssueWorkflows,
-  useLatestPlan,
-  usePostChangeAgents,
-  usePublicationLifecycle,
-  useStartWorkflow,
-  useWorkflowById,
+  CodingView, CompletedView, CoordinatorView,
+  FailedView, RepositoryView, TasksView,
+  WorkflowActivityPanel, WorkflowOverview, WorkflowStageRail,
+} from "../components/WorkflowWorkspace";
+import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
+import { currentWorkspaceView, isWorkspaceView, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
+import type { FileChange, WorkflowTask } from "../api/workflowApi";
+import {
+  useCancelWorkflow, useExecuteWorkflowTask, useIssueWorkflows, useLatestPlan,
+  usePostChangeAgents, usePublicationLifecycle, useStartWorkflow, useWorkflowById,
 } from "../hooks/useWorkflows";
-
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
+
 import "../../issues/styles/issues-shared.css";
 import "../../issues/styles/ai-analysis.css";
 import "../styles/workflow.css";
+import "../styles/section-06.css";
+import "../styles/section-06-1.css";
 
-const formatDateTime = (value: string) => new Date(value).toLocaleString();
+const VIEW_TITLES: Record<WorkflowWorkspaceView, string> = {
+  overview: "Workflow Overview", repository: "Repository Understanding",
+  coordinator: "Coordinator Execution", tasks: "Task Breakdown",
+  coding: "Coding Agent Execution", changes: "Code Changes", diff: "Code Diff Viewer",
+  completed: "Coding Stage Completed", failed: "Workflow Action Failed",
+};
 
 export default function WorkflowPage() {
   const { repositoryId = "", issueNumber = "" } = useParams();
@@ -33,6 +39,9 @@ export default function WorkflowPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const issueNo = Number(issueNumber);
   const selectedRunId = searchParams.get("runId");
+  const requestedView = searchParams.get("view");
+  const selectedTaskId = searchParams.get("task");
+  const selectedFilePath = searchParams.get("file");
 
   const runsQuery = useIssueWorkflows(repositoryId, issueNo);
   const planQuery = useLatestPlan(repositoryId, issueNo);
@@ -42,246 +51,97 @@ export default function WorkflowPage() {
   const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
   const postChange = usePostChangeAgents(repositoryId, issueNo);
   const candidateRun = selectedRunId ? selectedRunQuery.data : runsQuery.data?.[0];
-  const publicationQuery = usePublicationLifecycle(
-    candidateRun?.id ?? null,
-    candidateRun?.post_change?.status === "completed",
-  );
+  const publicationQuery = usePublicationLifecycle(candidateRun?.id ?? null, candidateRun?.post_change?.status === "completed");
   const [executingTaskId, setExecutingTaskId] = useState<string | null>(null);
   const [executeIsolatedTests, setExecuteIsolatedTests] = useState(false);
+  const [showPostCodingRunId, setShowPostCodingRunId] = useState<string | null>(null);
 
-  if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) {
-    return <LoadingState label="Loading AI workflow…" />;
-  }
+  const run = selectedRunId ? selectedRunQuery.data ?? null : runsQuery.data?.[0] ?? null;
 
-  if (runsQuery.isError || (selectedRunId && selectedRunQuery.isError)) {
-    return (
-      <ErrorState
-        message="Couldn't load the AI workflow. Try again in a moment."
-        onRetry={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())}
-      />
-    );
-  }
-
-  const run = selectedRunId ? selectedRunQuery.data ?? null : runsQuery.data[0] ?? null;
-  if (
-    selectedRunId &&
-    run &&
-    (run.repository_id !== repositoryId || run.issue_number !== issueNo)
-  ) {
-    return (
-      <ErrorState
-        message="This workflow run does not belong to the repository and issue in the current route."
-        onRetry={() => setSearchParams({})}
-      />
-    );
-  }
   const plan = planQuery.data ?? null;
   const planApproved = plan?.status === "completed" && plan.approval_status === "approved";
+  const hasRecordedFailure = Boolean(run && run.status !== "cancelled" &&
+    (run.stages.some((stage) => stage.status === "failed") || run.tasks.some((task) => task.status === "failed")));
   const canCancel = run?.status === "running" || run?.status === "ready_for_execution";
-  const canRetry = run?.status === "failed" && planApproved;
-  const understanding = run?.repository_understanding ?? null;
+  const canRetryRun = run?.status === "failed" && planApproved;
+  const view: WorkflowWorkspaceView = run && isWorkspaceView(requestedView) ? requestedView : run ? currentWorkspaceView(run) : "overview";
+  const isManualView = Boolean(requestedView && isWorkspaceView(requestedView) && run && requestedView !== currentWorkspaceView(run));
 
-  const actionError = start.isError
-    ? "Couldn't start the AI workflow. Make sure the plan is approved and try again."
-    : cancel.isError
-      ? "Couldn't cancel this workflow."
-      : executeTask.isError
-        ? "Task execution failed. Please check the execution history below."
-      : postChange.isError
-        ? "Post-change validation failed. The persisted workflow is unchanged; retry when the provider is available."
-        : null;
+  const selectedTask = useMemo(() => {
+    if (!run) return null;
+    return run.tasks.find((task) => task.id === selectedTaskId)
+      ?? run.tasks.find((task) => task.id === run.current_task_id)
+      ?? run.tasks.find((task) => ["failed", "in_progress", "ready"].includes(task.status))
+      ?? run.tasks.find((task) => task.code_change) ?? run.tasks[0] ?? null;
+  }, [run, selectedTaskId]);
+  const selectedFile = useMemo(() => {
+    if (!run) return null;
+    const task = selectedTask?.code_change ? selectedTask : run.tasks.find((item) => item.code_change?.files.length);
+    return task?.code_change?.files.find((file) => file.path === selectedFilePath) ?? task?.code_change?.files[0] ?? null;
+  }, [run, selectedFilePath, selectedTask]);
 
-  const handleStart = () => start.mutate(plan?.id);
+  if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) return <LoadingState label="Loading AI workflow…" />;
+  if (runsQuery.isError || (selectedRunId && selectedRunQuery.isError)) return <ErrorState message="Couldn't load the AI workflow. Try again in a moment." onRetry={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())} />;
+  if (selectedRunId && run && (run.repository_id !== repositoryId || run.issue_number !== issueNo)) return <ErrorState message="This workflow run does not belong to the repository and issue in the current route." onRetry={() => setSearchParams({})} />;
 
+  const actionError = start.isError ? "Couldn't start the AI workflow. Make sure the plan is current and approved."
+    : cancel.isError ? "Couldn't cancel this workflow. Refresh before trying again."
+      : postChange.isError ? "Post-coding validation failed. The persisted coding proposals remain unchanged." : null;
+
+  const setView = (nextView: WorkflowWorkspaceView, extras?: { task?: string; file?: string }) => {
+    const next = new URLSearchParams(searchParams);
+    if (run) next.set("runId", run.id);
+    next.set("view", nextView);
+    if (extras?.task) next.set("task", extras.task); else next.delete("task");
+    if (extras?.file) next.set("file", extras.file); else next.delete("file");
+    setSearchParams(next);
+  };
+  const returnToCurrent = () => { const next = new URLSearchParams(searchParams); next.delete("view"); next.delete("task"); next.delete("file"); setSearchParams(next); };
+  const handleStart = () => start.mutate(plan?.id, { onSuccess: (created) => setSearchParams({ runId: created.id }) });
   const handleExecuteTask = (taskId: string) => {
     if (!run) return;
     setExecutingTaskId(taskId);
-    executeTask.mutate(
-      { runId: run.id, taskId },
-      { onSettled: () => setExecutingTaskId(null) },
-    );
+    executeTask.reset();
+    executeTask.mutate({ runId: run.id, taskId }, {
+      onSuccess: (updated) => { const task = updated.tasks.find((item) => item.id === taskId); setView(task?.status === "failed" ? "failed" : updated.status === "completed" ? "completed" : "coding", { task: taskId }); },
+      onSettled: () => setExecutingTaskId(null),
+    });
   };
+  const openTask = (task: WorkflowTask) => setView("coding", { task: task.id });
+  const openDiff = (task: WorkflowTask, file: FileChange) => setView("diff", { task: task.id, file: file.path });
 
-  return (
-    <div className="ai-analysis-page">
-      <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb">
-        <Link to="/issues">Issues</Link>
-        <ChevronRight size={14} aria-hidden="true" />
-        <Link to={`/issues/${repositoryId}/${issueNumber}`}>#{issueNumber}</Link>
-        <ChevronRight size={14} aria-hidden="true" />
-        <span>AI Workflow</span>
-      </nav>
-
-      <div className="ai-analysis-header">
-        <div>
-          <h1>
-            <Bot size={22} aria-hidden="true" />
-            AI Workflow
-          </h1>
-          <p>
-            {run
-              ? `${run.repository_full_name} · #${run.issue_number} ${run.issue_title}`
-              : "Orchestrated execution of the approved engineering plan."}
-          </p>
-        </div>
-
-        <div className="ai-analysis-header__actions">
-          {run && runsQuery.data.length > 1 && <select aria-label="Workflow run" value={run.id} onChange={(event) => setSearchParams({ runId: event.target.value })}>{runsQuery.data.map((item) => <option key={item.id} value={item.id}>{new Date(item.created_at).toLocaleString()} · {RUN_LABEL[item.status]}</option>)}</select>}
-          {run && <Badge tone={RUN_TONE[run.status]}>{RUN_LABEL[run.status]}</Badge>}
-          <button
-            type="button"
-            className="issue-detail-action"
-            onClick={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan`)}
-          >
-            View Plan
-          </button>
-          {canRetry && (
-            <button
-              type="button"
-              className="issue-detail-action"
-              onClick={handleStart}
-              disabled={start.isPending}
-            >
-              <RotateCcw size={15} aria-hidden="true" />
-              {start.isPending ? "Retrying…" : "Retry workflow"}
-            </button>
-          )}
-          {canCancel && (
-            <button
-              type="button"
-              className="issue-detail-action"
-              onClick={() => run && cancel.mutate(run.id)}
-              disabled={cancel.isPending}
-            >
-              <XCircle size={15} aria-hidden="true" />
-              Cancel
-            </button>
-          )}
-          {run?.status === "completed" && run.post_change?.status !== "completed" && (
-            <><label className="workflow-test-authorization">
-              <input type="checkbox" checked={executeIsolatedTests} onChange={(event) => setExecuteIsolatedTests(event.target.checked)} />
-              Execute allowlisted tests in the isolated Docker runner
-            </label><button
-              type="button"
-              className="issue-detail-action"
-              onClick={() => postChange.mutate({ runId: run.id, executeTests: executeIsolatedTests })}
-              disabled={postChange.isPending}
-            >
-              <ShieldCheck size={15} aria-hidden="true" />
-              {postChange.isPending ? "Running validation…" : run.post_change?.status === "failed" ? "Retry validation agents" : "Run validation agents"}
-            </button></>
-          )}
-        </div>
+  return <div className="ai-analysis-page workflow-workspace">
+    <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb"><Link to="/issues">Issues</Link><ChevronRight size={14} /><Link to={`/issues/${repositoryId}/${issueNumber}`}>#{issueNumber}</Link><ChevronRight size={14} /><span>AI Workflow</span><ChevronRight size={14} /><span>{VIEW_TITLES[view]}</span></nav>
+    <header className="workflow-workspace__header">
+      <div><span className="workflow-kicker">Approved plan execution</span><h1>{VIEW_TITLES[view]}</h1><p>{run ? `${run.repository_full_name} · #${run.issue_number} ${run.issue_title}` : "Run the approved engineering plan through DevPilot's coordinated agents."}</p></div>
+      <div className="workflow-workspace__header-actions">
+        {run && runsQuery.data.length > 1 && <select aria-label="Workflow run" value={run.id} onChange={(event) => setSearchParams({ runId: event.target.value })}>{runsQuery.data.map((item) => <option key={item.id} value={item.id}>{new Date(item.created_at).toLocaleString()} · {RUN_LABEL[item.status]}</option>)}</select>}
+        {run && <Badge tone={hasRecordedFailure ? "red" : RUN_TONE[run.status]}>{hasRecordedFailure ? "Action required" : run.status === "completed" ? "Coding complete" : RUN_LABEL[run.status]}</Badge>}
+        <button type="button" className="workflow-button" onClick={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan`)}><ArrowLeft size={14} />View Plan</button>
+        {canCancel && <button type="button" className="workflow-button workflow-button--danger" onClick={() => run && cancel.mutate(run.id)} disabled={cancel.isPending}><XCircle size={14} />{cancel.isPending ? "Cancelling…" : "Cancel run"}</button>}
       </div>
+    </header>
+    {isManualView && run && <div className="workflow-inspection-banner"><span><Bot size={16} />You are inspecting a saved view. <strong>{run.status === "cancelled" ? "This workflow was cancelled." : `The current view is ${VIEW_TITLES[currentWorkspaceView(run)]}.`}</strong></span><button type="button" onClick={returnToCurrent}>{run.status === "cancelled" ? "Return to Run Overview" : "Return to Current View"} <ChevronRight size={14} /></button></div>}
+    {actionError && <div className="ai-analysis-alert"><AlertCircle size={16} /><span>{actionError}</span></div>}
 
-      {actionError && (
-        <div className="ai-analysis-alert">
-          <AlertCircle size={16} aria-hidden="true" />
-          {actionError}
-        </div>
-      )}
+    {!run && <section className="workflow-start-card"><div className="workflow-start-card__icon"><Bot size={30} /></div><span className="workflow-kicker">AI engineering workflow</span><h2>{planApproved ? "Approved plan ready for execution" : "Workflow unavailable until plan approval"}</h2><p>{planApproved ? "Starting creates one saved workflow run, pins repository evidence, prepares the task graph, and stops at the first human-controlled Coding Agent action." : "Complete and approve the current engineering plan before starting a workflow."}</p><div className="workflow-start-card__checks"><span><ShieldCheck size={15} />Plan approval required</span><span><ShieldCheck size={15} />Pinned repository revision</span><span><ShieldCheck size={15} />Separate publication approval</span></div>{planApproved ? <button type="button" className="workflow-button workflow-button--primary" onClick={handleStart} disabled={start.isPending}><Play size={15} />{start.isPending ? "Preparing workflow…" : "Start AI Workflow"}</button> : <button type="button" className="workflow-button workflow-button--primary" onClick={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan`)}>Open Engineering Plan <ChevronRight size={15} /></button>}</section>}
 
-      {!run && (
-        <div className="ai-analysis-empty">
-          <Bot size={32} aria-hidden="true" />
-          <strong>{planApproved ? "Ready to start the AI workflow" : "No AI workflow yet"}</strong>
-          <p>
-            {planApproved
-              ? "The plan is approved. DevPilot will read the relevant repository files, break the plan into tasks and hand the first task to the Coordinator."
-              : "Approve the engineering plan first — the AI workflow only starts from an approved plan."}
-          </p>
-          {planApproved ? (
-            <button
-              type="button"
-              className="ai-analysis-cta"
-              onClick={handleStart}
-              disabled={start.isPending}
-            >
-              <Play size={16} aria-hidden="true" />
-              {start.isPending ? "Starting…" : "Start AI Workflow"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="ai-analysis-cta"
-              onClick={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan`)}
-            >
-              Go to Engineering Plan
-            </button>
-          )}
-        </div>
-      )}
-
-      {run && (
-        <div className="workflow-layout">
-          <section className="workflow-card workflow-card--timeline">
-            <span className="workflow-kicker">Coordinator</span>
-            <h2>Execution stages</h2>
-            <WorkflowTimeline stages={run.stages} currentStage={run.current_stage} />
-          </section>
-
-          <div className="workflow-main">
-            <div className="workflow-current">
-              <div><span className="workflow-kicker">Current stage</span><strong>{run.stages.find((stage) => stage.key === run.current_stage)?.label ?? RUN_LABEL[run.status]}</strong></div>
-              <span>{run.tasks.filter((task) => task.status === "completed").length}/{run.tasks.length} coding tasks completed</span>
-            </div>
-            <nav className="workflow-section-nav" aria-label="Workflow sections">
-              {understanding && <a href="#workflow-context">Repository context</a>}
-              <a href="#workflow-tasks">Coding tasks</a>
-              {run.post_change && <a href="#workflow-validation">Validation & review</a>}
-              {run.post_change?.status === "completed" && publicationQuery.data && <a href="#workflow-publication">Publication</a>}
-              <a href="#workflow-history">History</a>
-            </nav>
-            {run.errors.length > 0 && (
-              <div className="ai-analysis-alert">
-                <AlertCircle size={16} aria-hidden="true" />
-                <span>{run.errors.join(" · ")}</span>
-              </div>
-            )}
-
-            {understanding && <div id="workflow-context" className="workflow-anchor-section"><RepositoryUnderstandingCard understanding={understanding} /></div>}
-
-            <section className="workflow-card workflow-anchor-section" id="workflow-tasks">
-              <span className="workflow-kicker">Coding Agent</span>
-              <h2>Tasks ({run.tasks.length})</h2>
-              <WorkflowTasks
-                tasks={run.tasks}
-                currentTaskId={run.current_task_id}
-                onExecuteTask={handleExecuteTask}
-                isExecuting={executeTask.isPending}
-                executingTaskId={executingTaskId}
-              />
-            </section>
-
-            {run.post_change && <div id="workflow-validation" className="workflow-anchor-section"><PostChangePanel result={run.post_change} /></div>}
-
-            {run.post_change?.status === "completed" && publicationQuery.data && (
-              <div id="workflow-publication" className="workflow-anchor-section"><PublicationPanel runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} /></div>
-            )}
-            {run.post_change?.status === "completed" && publicationQuery.isError && (
-              <div className="ai-analysis-alert">
-                <AlertCircle size={16} aria-hidden="true" />
-                Publication readiness could not be loaded. Check the database migration and retry.
-              </div>
-            )}
-
-
-            <section className="workflow-card workflow-anchor-section" id="workflow-history">
-              <span className="workflow-kicker">Audit trail</span>
-              <h2>Execution history</h2>
-              <ul className="workflow-events">
-                {run.events.map((event) => (
-                  <li key={event.sequence} className={`workflow-events__${event.status}`}>
-                    <time>{formatDateTime(event.created_at)}</time>
-                    <span>{event.agent}</span>
-                    <p>{event.message}</p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    {run && <div className="workflow-workspace__layout">
+      <WorkflowStageRail run={run} view={view} onSelect={setView} />
+      <main className="workflow-workspace__main">
+        {view === "overview" && <WorkflowOverview run={run} onSelect={setView} />}
+        {view === "repository" && <RepositoryView run={run} />}
+        {view === "coordinator" && <CoordinatorView run={run} />}
+        {view === "tasks" && <TasksView run={run} onOpen={openTask} />}
+        {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && run.status !== "cancelled"} onExecute={handleExecuteTask} />}
+        {view === "changes" && <ChangesView run={run} onDiff={openDiff} />}
+        {view === "diff" && <DiffView run={run} task={selectedTask} file={selectedFile} onSelect={openDiff} />}
+        {view === "completed" && <CompletedView run={run} onSelect={setView} onContinue={() => setShowPostCodingRunId(run.id)} />}
+        {view === "failed" && <FailedView run={run} task={run.tasks.find((task) => task.status === "failed") ?? null} canRetry={Boolean(canRetryRun)} isRetrying={start.isPending || executeTask.isPending} onRetryTask={handleExecuteTask} onRetryRun={handleStart} />}
+        {showPostCodingRunId === run.id && view === "completed" && <section className="workflow-panel workflow-post-coding" id="post-coding"><div className="workflow-panel__heading"><div><ShieldCheck size={18} /><span><strong>Post-coding review handoff</strong><small>Separate impact, testing, review, and documentation stage</small></span></div></div>{run.post_change ? <PostChangePanel result={run.post_change} /> : <><p>Coding is complete. Running these agents does not publish or create a pull request. Executable tests remain opt-in and use the existing allowlisted isolated runner.</p><label><input type="checkbox" checked={executeIsolatedTests} onChange={(event) => setExecuteIsolatedTests(event.target.checked)} />Execute applicable allowlisted tests in the isolated runner</label><button type="button" className="workflow-button workflow-button--primary" onClick={() => postChange.mutate({ runId: run.id, executeTests: executeIsolatedTests })} disabled={postChange.isPending}><ShieldCheck size={15} />{postChange.isPending ? "Running post-coding agents…" : "Run post-coding review agents"}</button></>}</section>}
+        {showPostCodingRunId === run.id && view === "completed" && run.post_change?.status === "completed" && publicationQuery.data && <PublicationPanel runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} />}
+      </main>
+      <WorkflowActivityPanel run={run} />
+    </div>}
+  </div>;
 }

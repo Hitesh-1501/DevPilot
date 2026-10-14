@@ -89,6 +89,14 @@ export function useWorkflowById(runId: string | null) {
     queryKey: workflowKeys.detail(runId ?? "none"),
     queryFn: () => getWorkflow(runId as string),
     enabled: Boolean(runId),
+    refetchInterval: (query) => {
+      const run = query.state.data;
+      return run?.status === "running" ||
+        run?.stages.some((stage) => stage.status === "running") ||
+        run?.tasks.some((task) => task.status === "in_progress")
+        ? POLL_MS
+        : false;
+    },
   });
 }
 
@@ -103,6 +111,7 @@ export function useStartWorkflow(repositoryId: string, issueNumber: number) {
         workflowKeys.issue(repositoryId, issueNumber),
         (runs = []) => [run, ...runs.filter((existing) => existing.id !== run.id)],
       );
+      queryClient.setQueryData(workflowKeys.detail(run.id), run);
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
     },
   });
@@ -118,6 +127,7 @@ export function useCancelWorkflow(repositoryId: string, issueNumber: number) {
         workflowKeys.issue(repositoryId, issueNumber),
         (runs = []) => runs.map((existing) => (existing.id === run.id ? run : existing)),
       );
+      queryClient.setQueryData(workflowKeys.detail(run.id), run);
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
     },
   });
@@ -133,10 +143,16 @@ export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number
         workflowKeys.issue(repositoryId, issueNumber),
         (runs = []) => runs.map((item) => (item.id === run.id ? run : item)),
       );
+      queryClient.setQueryData(workflowKeys.detail(run.id), run);
       void queryClient.invalidateQueries({
         queryKey: workflowKeys.issue(repositoryId, issueNumber),
       });
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+    },
+    onSettled: (_data, _error, variables) => {
+      // An HTTP error can follow a committed failure state. Always re-read the run.
+      void queryClient.invalidateQueries({ queryKey: workflowKeys.detail(variables.runId) });
+      void queryClient.invalidateQueries({ queryKey: workflowKeys.issue(repositoryId, issueNumber) });
     },
   });
 }
