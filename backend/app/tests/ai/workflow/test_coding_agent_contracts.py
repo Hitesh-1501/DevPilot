@@ -18,6 +18,7 @@ def payload(**overrides):
         "files": [{"path": "src/helper.py", "action": "modify", "explanation": "Handle empty input.",
                    "new_content": "def helper(value):\n    return value or ''\n", "patch": None, "original_content": None}],
         "risk_notes": "Review callers.", "dependencies_added": [],
+        "requirement_evidence": [{"requirement": "Handle empty input", "paths": ["src/helper.py"], "explanation": "Return an empty string when the input is missing."}],
     }
     value.update(overrides)
     return value
@@ -82,6 +83,9 @@ async def test_agent_can_create_an_explicit_context_file():
         "patch": None, "original_content": None,
     }]
     create_context = context()
+    create_context["task"]["type"] = "documentation"
+    create_context["task"]["description"] = "Add the approved Markdown smoke marker."
+    create["requirement_evidence"] = [{"requirement": "Add the approved Markdown smoke marker.", "paths": ["devpilot-publication-smoke.md"], "explanation": "Add the requested Markdown marker."}]
     create_context["task"]["related_files"] = ["devpilot-publication-smoke.md"]
     create_context["files"] = [{
         "path": "devpilot-publication-smoke.md", "role": "human-approved new file",

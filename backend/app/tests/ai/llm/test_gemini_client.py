@@ -117,12 +117,14 @@ async def test_generate_structured_wraps_api_errors():
 
         client = GeminiClient(api_key="fake-key")
 
-        with pytest.raises(LLMGenerationError, match="Gemini API error"):
+        with pytest.raises(LLMGenerationError, match="Gemini provider request failed") as caught:
             await client.generate_structured(
                 system_prompt="system",
                 user_prompt="user",
                 response_model=IssueAnalysisResult,
             )
+        assert caught.value.code == "AI_PROVIDER_RATE_LIMITED"
+        assert "rate limited" not in str(caught.value)
 
 
 @pytest.mark.asyncio
