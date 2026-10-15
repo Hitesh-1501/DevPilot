@@ -151,6 +151,7 @@ class ContextManager:
         context.update(
             {
                 "task": task.model_dump(mode="json"),
+                "issue_body": str(state.get("issue", {}).get("body") or "")[:6000],
                 "approach": plan.approach if plan else None,
                 "testing_strategy": plan.testing_strategy if plan else [],
                 "problem_summary": analysis.problem_summary if analysis else None,

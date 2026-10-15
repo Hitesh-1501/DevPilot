@@ -54,6 +54,20 @@ class TaskStatus(str, Enum):
     FAILED = "failed"
 
 
+def coding_stage_status(tasks: list[dict], saved_status: str = "pending") -> str:
+    """Aggregate proposal progress; RUNNING can be paused for human dispatch."""
+    if not tasks:
+        return saved_status
+    statuses = [task.get("status") for task in tasks]
+    if all(status == TaskStatus.COMPLETED.value for status in statuses):
+        return StageStatus.COMPLETED.value
+    if TaskStatus.FAILED.value in statuses or saved_status == StageStatus.FAILED.value:
+        return StageStatus.FAILED.value
+    if any(status in {TaskStatus.IN_PROGRESS.value, TaskStatus.COMPLETED.value} for status in statuses):
+        return StageStatus.RUNNING.value
+    return StageStatus.PENDING.value
+
+
 # key, label, responsible agent. Order = timeline order.
 STAGE_DEFINITIONS: list[tuple[WorkflowStage, str, str]] = [
     (WorkflowStage.REPOSITORY_ANALYSIS, "Repository Analysis", "Repository Understanding Agent"),

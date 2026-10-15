@@ -18,10 +18,10 @@ async def generate_validated(client: LLMClient, *, system_prompt: str, user_prom
         payload = result.model_dump(mode="json", warnings=False) if isinstance(result, BaseModel) else result
         return response_model.model_validate(payload)
     except TimeoutError as error:
-        raise LLMGenerationError("AI generation timed out. Please retry.") from error
+        raise LLMGenerationError("AI generation timed out. Please retry.", code="AI_TIMEOUT") from error
     except ValidationError as error:
-        raise LLMGenerationError("AI returned invalid structured output. Please retry.") from error
+        raise LLMGenerationError("AI returned invalid structured output. Please retry.", code="AI_OUTPUT_INVALID") from error
     except LLMGenerationError:
         raise
     except Exception as error:
-        raise LLMGenerationError("AI provider unavailable or request failed. Please retry.") from error
+        raise LLMGenerationError("AI provider unavailable or request failed. Please retry.", code="AI_PROVIDER_FAILED") from error

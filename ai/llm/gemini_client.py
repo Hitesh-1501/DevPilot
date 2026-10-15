@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import httpx
 
 from google import genai
 from google.genai import errors as genai_errors
@@ -69,9 +70,7 @@ class GeminiClient(LLMClient):
             )
         except genai_errors.APIError as error:
             if getattr(error, "code", None) != 400:
-                raise LLMGenerationError(
-                    "Gemini API error. Check provider availability and retry."
-                ) from error
+                raise _provider_error(error) from error
             # Gemini 1.20 can reject valid but deeply nested response schemas
             # before generation. Retry that provider-specific limitation in
             # JSON mode, then enforce the complete Pydantic contract locally.
@@ -94,17 +93,11 @@ class GeminiClient(LLMClient):
                     ),
                 )
             except genai_errors.APIError as fallback_error:
-                raise LLMGenerationError(
-                    "Gemini API error. Check provider availability and retry."
-                ) from fallback_error
+                raise _provider_error(fallback_error) from fallback_error
             except Exception as fallback_error:
-                raise LLMGenerationError(
-                    "Gemini request failed. Please retry."
-                ) from fallback_error
+                raise _request_error(fallback_error) from fallback_error
         except Exception as error:
-            raise LLMGenerationError(
-                "Gemini request failed. Please retry."
-            ) from error
+            raise _request_error(error) from error
 
         parsed = getattr(response, "parsed", None)
         if parsed is None:
@@ -119,7 +112,7 @@ class GeminiClient(LLMClient):
             raise LLMGenerationError(
                 f"Gemini did not return output matching "
                 f"{response_model.__name__} "
-                f"(finish_reason={_finish_reason(response)})."
+                f"(finish_reason={_finish_reason(response)}).", code="AI_OUTPUT_INVALID"
             )
 
         if isinstance(parsed, response_model):
@@ -130,6 +123,17 @@ class GeminiClient(LLMClient):
         # an assumption about a third-party library, not a guarantee —
         # validate rather than trust it blindly.
         return response_model.model_validate(parsed)
+
+
+def _request_error(error) -> LLMGenerationError:
+    code = "AI_TIMEOUT" if isinstance(error, (TimeoutError, httpx.TimeoutException)) else "AI_PROVIDER_FAILED"
+    return LLMGenerationError("Gemini request failed. Please retry.", code=code)
+
+
+def _provider_error(error) -> LLMGenerationError:
+    status = getattr(error, "code", None)
+    code = "AI_PROVIDER_RATE_LIMITED" if status == 429 else "AI_PROVIDER_AUTH_FAILED" if status in {401, 403} else "AI_PROVIDER_BUSY" if status in {500, 502, 503, 504} else "AI_PROVIDER_FAILED"
+    return LLMGenerationError("Gemini provider request failed. Check provider availability and configuration.", code=code, retryable=status not in {401, 403}, http_status=status)
 
 
 def _finish_reason(response: types.GenerateContentResponse) -> str:
