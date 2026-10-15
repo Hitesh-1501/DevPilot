@@ -664,9 +664,11 @@ async def test_inspection_task_is_blocked_without_provider_or_branch_requests(cl
     with patches[0], patches[1], patches[2] as branch, patches[3]:
         response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
     body = response.json()
-    assert body["tasks"][0]["status"] == "pending"
-    assert body["tasks"][0]["diagnostic"]["code"] == "NON_CODE_TASK_UNSUPPORTED"
-    assert body["tasks"][0]["code_change"] is None
+    assert response.status_code == 409
+    saved = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
+    assert saved["tasks"][0]["status"] == "pending"
+    assert saved["tasks"][0]["diagnostic"]["code"] == "TASK_CLARIFICATION_REQUIRED"
+    assert saved["tasks"][0]["code_change"] is None
     assert not llm.prompts
     branch.assert_not_awaited()
 
@@ -870,3 +872,130 @@ async def test_legacy_testing_task_can_finish_as_repository_implementation_work(
     body = second.json()
     assert body["status"] == "completed"
     assert body["tasks"][1]["agent"] == "coding_agent"
+
+
+@pytest.mark.asyncio
+async def test_inspection_findings_persist_review_and_unlock_only_after_human_action(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0], "title": "Review existing codebase and layout structure"}, TASKS[1]])
+    run = await _start_verified(client, seed)
+    # Exact task scope, evidence and SHA are saved during start, with no code edits.
+    llm = CodingLLM()
+    patches = _execution_patches(llm)
+    with patches[0], patches[1], patches[2] as branch, patches[3]:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    artifact = body["tasks"][0]["findings_artifact"]
+    assert artifact["status"] == "review_required"
+    assert artifact["plan_id"] == run["plan_id"]
+    assert len(artifact["source_revision"]) == 40
+    assert body["tasks"][0]["code_change"] is None
+    assert body["tasks"][1]["status"] == "pending"
+    assert not llm.prompts
+    branch.assert_not_awaited()
+    saved = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
+    assert saved["tasks"][0]["findings_artifact"] == artifact
+    repeated = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert repeated.json()["tasks"][0]["findings_artifact"] == artifact
+    other = await _seed()
+    denied = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(other))
+    assert denied.status_code == 403
+    reviewed = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(seed))
+    assert reviewed.status_code == 200, reviewed.text
+    assert reviewed.json()["tasks"][0]["findings_artifact"]["status"] == "reviewed"
+    assert reviewed.json()["tasks"][1]["status"] == "ready"
+    duplicate = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(seed))
+    assert duplicate.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_concurrent_starts_reuse_one_persisted_run(client: AsyncClient):
+    seed = await _seed()
+    github, source = _patch_github()
+    with github, source:
+        first, second = await asyncio.gather(*[
+            client.post("/api/v1/workflows", json={"repository_id": str(seed["repository"]), "issue_number": 5}, headers=_auth(seed))
+            for _ in range(2)
+        ])
+    assert first.status_code == second.status_code == 200
+    assert first.json()["id"] == second.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_legacy_inspection_repair_does_not_change_approved_plan(client: AsyncClient):
+    original_tasks = [{**TASKS[0], "title": "Review existing Kotlin codebase and layout structure"}]
+    seed = await _seed(tasks=original_tasks)
+    run = await _start_verified(client, seed)
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        stored.tasks[0].update(status="pending", agent="coding_agent", diagnostic={"code": "NON_CODE_TASK_UNSUPPORTED", "blocked": True, "retryable": False})
+        flag_modified(stored, "tasks")
+        await db.commit()
+    repaired = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert repaired.status_code == 200
+    assert repaired.json()["tasks"][0]["findings_artifact"]["status"] == "review_required"
+    async with AsyncSessionLocal() as db:
+        plan = await db.get(EngineeringPlan, seed["plan"])
+        assert plan.tasks == original_tasks
+        stored = await db.get(WorkflowRun, run["id"])
+        stored.context["source_revision"] = "b" * 40
+        flag_modified(stored, "context")
+        await db.commit()
+    stale = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(seed))
+    assert stale.status_code == 400
+    saved = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
+    assert saved["tasks"][0]["status"] == "pending"
+    await client.post(f"/api/v1/workflows/{run['id']}/cancel", headers=_auth(seed))
+    cancelled = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(seed))
+    assert cancelled.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_kotlin_multi_file_replacement_and_deletion_persist_trusted_diff(client: AsyncClient):
+    originals = {"src/Age.kt": "fun minutes(days: Long): Long {\n    val unused = 0\n    return days * 24\n}\n", "src/Legacy.kt": "fun legacyMinutes(days: Long) = days * 24\n"}
+    proposed = "fun minutes(days: Long): Long {\n    require(days >= 0)\n    return days * 24 * 60\n}\n"
+    title = "Correct age minute calculation"
+    seed = await _seed(tasks=[{**TASKS[0], "title": title, "description": "Reject negative days, convert days to minutes, and remove the obsolete helper."}])
+    run = await _start_verified(client, seed)
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        stored.tasks[0].update(related_files=list(originals), related_files_verified=True)
+        stored.context["repository_understanding"]["relevant_files"] = [{"path": path, "role": "Age calculation", "reason": "Approved task", "relevance": "high", "confidence": .8} for path in originals]
+        flag_modified(stored, "tasks")
+        flag_modified(stored, "context")
+        await db.commit()
+    class KotlinLLM(CodingLLM):
+        async def generate_structured(self, *, response_model, **kwargs):
+            return response_model.model_validate({"task_id": "T1", "summary": "Validate days and correct conversion.", "files": [{"path": "src/Age.kt", "action": "modify", "new_content": proposed, "explanation": "Reject negative days and convert to minutes."}, {"path": "src/Legacy.kt", "action": "delete", "new_content": None, "explanation": "Remove obsolete conversion."}], "requirement_evidence": [{"requirement": title, "paths": list(originals), "explanation": "Guard input and correct conversion; remove obsolete helper."}]})
+    async def fetch(_self, owner, repo, path, ref, **kwargs):
+        assert ref == "a" * 40
+        return FetchedFile(path=path, text=originals[path], size=len(originals[path]))
+    patches = _execution_patches(KotlinLLM())
+    with patches[0], patches[1], patches[2], patch("app.services.workflow_service.RepositoryContentFetcher.get_file", new=fetch):
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.status_code == 200
+    task = response.json()["tasks"][0]
+    assert task["status"] == "completed", response.json()["errors"]
+    files = task["code_change"]["files"]
+    assert files[0]["original_content"] == originals["src/Age.kt"]
+    assert "-    val unused = 0" in files[0]["patch"]
+    assert "+    require(days >= 0)" in files[0]["patch"]
+    assert "+++ /dev/null" in files[1]["patch"]
+    assert task["verification"] == {"proposal": "generated", "patch": "validated", "implementation_acceptance": "review_required", "tests": "not_run", "human_review": "pending"}
+    saved = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
+    assert saved["tasks"][0]["code_change"] == task["code_change"]
+    assert saved["tasks"][0]["verification"] == task["verification"]
+
+
+@pytest.mark.asyncio
+async def test_start_request_id_reuses_saved_failure_without_another_provider_call(client: AsyncClient):
+    seed = await _seed()
+    request_id = str(uuid4())
+    payload = {"repository_id": str(seed["repository"]), "issue_number": 5, "request_id": request_id}
+    with patch("app.services.workflow_service.GitHubAccountClientService.create_client", side_effect=RuntimeError("test connection failure")) as factory:
+        first = await client.post("/api/v1/workflows", json=payload, headers=_auth(seed))
+        second = await client.post("/api/v1/workflows", json=payload, headers=_auth(seed))
+    assert first.status_code == second.status_code == 200
+    assert first.json()["status"] == "failed"
+    assert first.json()["id"] == second.json()["id"]
+    assert factory.call_count == 1

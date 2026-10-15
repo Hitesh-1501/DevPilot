@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.agents.coding_agent import CodingAgent, PatchValidator
 from ai.agents.coding_agent.acceptance import CodingAcceptanceError, require_code_task
+from ai.agents.task_breakdown.execution import execution_method
+from ai.agents.task_breakdown.findings import InspectionArtifact, saved_inspection
 from ai.agents.engineering_planner.schemas import EngineeringPlanResult
 from ai.agents.impact_analyzer import ImpactAnalyzerAgent
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
@@ -107,6 +109,7 @@ class WorkflowService:
         issue: Issue,
         plan: EngineeringPlan,
         analysis: IssueAnalysis | None,
+        *, request_id: str | None = None,
     ) -> WorkflowRun:
         if (issue.repository_id != repository.id or plan.issue_id != issue.id
                 or analysis is None or analysis.id != plan.analysis_id or analysis.issue_id != issue.id):
@@ -124,6 +127,11 @@ class WorkflowService:
             )
 
         # Double-click safe: reuse the open run for this plan.
+        await self._repository.lock_plan_start(plan.id)
+        if request_id:
+            previous = await self._repository.get_start_request(plan.id, request_id)
+            if previous is not None:
+                return await self._reload(previous.id)
         open_run = await self._repository.get_open_run_for_plan(plan.id)
 
         if open_run is not None:
@@ -132,6 +140,7 @@ class WorkflowService:
         run = await self._repository.create(
             repository_id=repository.id, issue_id=issue.id, plan_id=plan.id
         )
+        run.context = {"start_request_id": request_id} if request_id else {}
 
         llm_client, unavailable_reason = self._resolve_llm()
 
@@ -185,11 +194,16 @@ class WorkflowService:
 
         tasks = [task.model_dump(mode="json") for task in final.get("tasks", [])]
         for task in tasks:
+            if task.get("agent") == "clarification":
+                task["status"] = "pending"
+                task["diagnostic"] = diagnostic("TASK_CLARIFICATION_REQUIRED", phase="task_acceptance", retryable=False, blocked=True)
             authorized_creates = set(task.get("authorized_create_files") or [])
             verified = [p for p in task.get("related_files", []) if p in verified_contents]
             task["related_files"] = list(dict.fromkeys([*verified, *authorized_creates]))
             task["related_files_verified"] = bool(verified)
         context = ContextManager().snapshot(final)
+        if request_id:
+            context["start_request_id"] = request_id
         context["verified_file_contents"] = verified_contents
 
         await self._repository.save_result(
@@ -243,7 +257,7 @@ class WorkflowService:
         return await self._reload(run.id)
 
     async def execute_task(
-        self, run_id: uuid.UUID, task_id: str, github_account: GitHubAccount
+        self, run_id: uuid.UUID, task_id: str, github_account: GitHubAccount, *, review_findings: bool = False
     ) -> WorkflowRun:
         """Atomically claim one eligible coding task and persist a validated proposal."""
 
@@ -276,7 +290,8 @@ class WorkflowService:
         target = dict(target)
         legacy_agent = target.get("agent") in {"testing_agent", "documentation_agent"}
         legacy_implementation_type = target.get("type") in {"testing", "documentation"}
-        if target.get("agent") != "coding_agent" and not (
+        method = execution_method(target)
+        if target.get("agent") not in {"coding_agent", "repository_inspection", "clarification"} and not (
             legacy_agent and legacy_implementation_type
         ):
             raise WorkflowTaskError("This task belongs to a different execution agent.", code="WRONG_TASK_AGENT")
@@ -287,11 +302,18 @@ class WorkflowService:
         status_by_id = {item.get("id"): item.get("status") for item in run.tasks or []}
         if any(status_by_id.get(dep) != TaskStatus.COMPLETED.value for dep in target.get("dependencies", [])):
             raise WorkflowTaskError("Complete all prerequisite tasks before running this task.", code="TASK_DEPENDENCY_INCOMPLETE", status_code=409)
-        if target.get("status") not in (TaskStatus.READY.value, TaskStatus.FAILED.value):
+        repairable_inspection = method == "repository_inspection" and (target.get("diagnostic") or {}).get("code") in {"NON_CODE_TASK_UNSUPPORTED", "INSPECTION_REVIEW_REQUIRED"}
+        if target.get("status") not in (TaskStatus.READY.value, TaskStatus.FAILED.value) and not repairable_inspection:
             code = "TASK_ALREADY_COMPLETED" if target.get("status") == TaskStatus.COMPLETED.value else "TASK_NOT_READY"
             raise WorkflowTaskError("This task is not eligible for coding execution.", code=code, status_code=409)
-        if (target.get("diagnostic") or {}).get("retryable") is False:
+        if (target.get("diagnostic") or {}).get("retryable") is False and not repairable_inspection:
             raise WorkflowTaskError("This task requires a revised plan or repository context before a new workflow can execute it.", code="TASK_REQUIRES_REPAIR", status_code=409)
+        if method == "repository_inspection":
+            return await self._inspect_task(run, task_id, target, review=review_findings)
+        if review_findings:
+            raise WorkflowTaskError("Only a saved inspection artifact can be reviewed.")
+        if method == "clarification":
+            return await self._fail_task(run, task_id, code="TASK_CLARIFICATION_REQUIRED", phase="task_acceptance", blocked=True, retryable=False)
         try:
             require_code_task(target)
         except CodingAcceptanceError as error:
@@ -431,6 +453,11 @@ class WorkflowService:
         target["status"] = TaskStatus.COMPLETED.value
         target["branch"] = branch
         target["code_change"] = change.model_dump(mode="json")
+        target["verification"] = {
+            "proposal": "generated", "patch": "validated",
+            "implementation_acceptance": "review_required",
+            "tests": "not_run", "human_review": "pending",
+        }
         tasks[task_index] = target
         completed_ids = {item["id"] for item in tasks if item.get("status") == TaskStatus.COMPLETED.value}
         for item in tasks:
@@ -455,6 +482,43 @@ class WorkflowService:
             errors=[error for error in (run.errors or []) if not error.startswith(f"{task_id}:")],
             completed_at=datetime.now(timezone.utc) if all_completed else None,
         )
+        return await self._reload(run.id)
+
+    async def _inspect_task(self, run, task_id, target, *, review=False):
+        context = run.context or {}
+        existing = target.get("findings_artifact")
+        if review:
+            if not existing:
+                raise WorkflowTaskError("Generate findings before reviewing them.")
+            artifact = InspectionArtifact.model_validate(existing)
+            if artifact.plan_id != str(run.plan_id) or artifact.task_id != task_id or artifact.source_revision != context.get("source_revision"):
+                raise WorkflowTaskError("Inspection evidence does not match this saved plan and revision.")
+            artifact.status = "reviewed"
+            artifact.reviewed_at = datetime.now(timezone.utc).isoformat()
+        else:
+            if existing:
+                return await self._reload(run.id)
+            try:
+                artifact = saved_inspection(target, context, str(run.plan_id))
+            except ValueError:
+                return await self._fail_task(run, task_id, code="TASK_SCOPE_UNVERIFIED", phase="inspection", blocked=True, retryable=False)
+        tasks = [dict(item) for item in run.tasks]
+        item = next(item for item in tasks if item["id"] == task_id)
+        item["findings_artifact"] = artifact.model_dump(mode="json")
+        item["agent"] = "repository_inspection"
+        item["status"] = "completed" if review else "pending"
+        item.pop("diagnostic", None)
+        if not review:
+            item["diagnostic"] = {"code": "INSPECTION_REVIEW_REQUIRED", "message": "Review the saved findings before completing this inspection task. No code changes were generated.", "phase": "inspection", "blocked": True, "retryable": False}
+        completed = {t["id"] for t in tasks if t.get("status") == "completed"}
+        for task in tasks:
+            if task.get("status") == "pending" and not task.get("diagnostic") and set(task.get("dependencies", [])) <= completed:
+                task["status"] = "ready"
+        all_done = all(t.get("status") == "completed" for t in tasks)
+        stages = dict(run.stage_status)
+        stages["coding"] = coding_stage_status(tasks)
+        await self._repository.save_result(run, status="completed" if all_done else "ready_for_execution", current_stage="coding", current_task_id=next((t["id"] for t in tasks if t.get("status") == "ready"), task_id), stage_status=stages, tasks=tasks, context=context, errors=[e for e in run.errors if not e.startswith(f"{task_id}:")], completed_at=datetime.now(timezone.utc) if all_done else None)
+        await self._repository.append_events(run, [ExecutionEvent(stage="coding", agent="Developer" if review else "Repository Inspection", status="completed" if review else "review_required", message=f"Inspection {task_id}: findings {'reviewed by the developer' if review else 'saved from pinned repository context; human review required'}.").model_dump(mode="json")])
         return await self._reload(run.id)
 
     async def run_post_change_agents(self, run_id: uuid.UUID, *, execute_tests: bool = False) -> WorkflowRun:
@@ -734,7 +798,7 @@ class WorkflowService:
             current_task_id=None,
             stage_status=run.stage_status or {},
             tasks=[],
-            context={},
+            context=run.context or {},
             errors=[message],
             completed_at=datetime.now(timezone.utc),
         )
@@ -779,6 +843,7 @@ class WorkflowService:
                 "number": issue.number,
                 "title": issue.title,
                 "labels": issue.labels or [],
+                "body": (issue.body or "")[:6000],
             },
             plan=plan_result,
             plan_status=plan.status,

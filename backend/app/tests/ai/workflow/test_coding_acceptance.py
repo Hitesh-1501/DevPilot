@@ -107,3 +107,15 @@ async def test_generated_proposal_cannot_claim_tests_were_executed():
     with pytest.raises(CodingAcceptanceError) as caught:
         await CodingAgent(CodingLLM(payload(summary="All tests passed."))).generate_code_change(context())
     assert caught.value.code == "PROPOSAL_UNSUPPORTED_TEST_CLAIM"
+
+
+@pytest.mark.asyncio
+async def test_kotlin_import_only_does_not_satisfy_functional_task():
+    inputs = context()
+    inputs["files"][0].update(path="MainActivity.kt", content="package app\nfun minutes(days: Long) = days * 24\n")
+    output = payload()
+    output["files"][0].update(path="MainActivity.kt", new_content="package app\nimport java.time.LocalDate\nfun minutes(days: Long) = days * 24\n")
+    output["requirement_evidence"][0]["paths"] = ["MainActivity.kt"]
+    with pytest.raises(CodingAcceptanceError) as caught:
+        await CodingAgent(CodingLLM(output)).generate_code_change(inputs)
+    assert caught.value.code == "PROPOSAL_NON_IMPLEMENTATION"

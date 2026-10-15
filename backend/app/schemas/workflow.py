@@ -5,11 +5,13 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
+from ai.agents.task_breakdown.findings import InspectionArtifact
 
 
 class WorkflowStartRequest(BaseModel):
     repository_id: uuid.UUID
     issue_number: int
+    request_id: uuid.UUID | None = None
     plan_id: uuid.UUID | None = Field(
         default=None, description="Defaults to the issue's latest plan."
     )
@@ -46,6 +48,8 @@ class WorkflowTaskResponse(BaseModel):
     branch: dict[str, Any] | None = None
     code_change: dict[str, Any] | None = None
     diagnostic: dict[str, Any] | None = None
+    findings_artifact: InspectionArtifact | None = None
+    verification: dict[str, str] | None = None
 
 
 class WorkflowEventResponse(BaseModel):
