@@ -46,6 +46,9 @@ def _documentation_task(task: dict) -> bool:
 def _code_tokens(path: str, content: str | None):
     content = content or ""
     suffix = PurePosixPath(path).suffix.casefold()
+    if suffix in {".kt", ".kts", ".java"}:
+        # Package/import churn alone is not a behavioral implementation.
+        content = re.sub(r"(?m)^\s*(?:package|import)\s+[^\n]*", "", content)
     if suffix == ".py":
         try:
             tree = ast.parse(content)

@@ -7,6 +7,7 @@ from ai.agents.engineering_planner.validation import validate_engineering_plan
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
 from ai.graph.state import ExecutableTask, RepositoryUnderstanding, TaskStatus
 from ai.tools.tokens import tokenize, tokens_match
+from ai.agents.task_breakdown.execution import execution_method
 
 MAX_RELATED_FILES = 5
 PRIORITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -80,10 +81,9 @@ class TaskBreakdownAgent:
                     expected_outcome=task.description,
                     status=TaskStatus.READY if not task.dependencies else TaskStatus.PENDING,
                     order=position,
-                    # Plan tasks are repository implementation work, including
-                    # adding tests or documentation files. Specialized validation
-                    # agents run after every proposed patch is complete.
-                    agent="coding_agent",
+                    # Derive the supported executor from approved intent;
+                    # classification never edits the approved plan itself.
+                    agent=execution_method(task.model_dump(mode="json")),
                 )
             )
 

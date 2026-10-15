@@ -11,6 +11,7 @@ from ai.graph.state import (
     WorkflowTransitionError,
 )
 from ai.memory.context_manager import ContextManager
+from ai.agents.task_breakdown.execution import execution_method
 
 
 class CoordinatorAgent:
@@ -56,7 +57,8 @@ class CoordinatorAgent:
         """Pick the next ready task and prepare its context for the agent."""
 
         ready = sorted(
-            (t for t in state.get("tasks", []) if t.status == TaskStatus.READY),
+            (t for t in state.get("tasks", []) if t.status == TaskStatus.READY
+             and execution_method(t.model_dump(mode="json")) in {"coding_agent", "repository_inspection"}),
             key=lambda t: t.order,
         )
 
