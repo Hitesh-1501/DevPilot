@@ -136,7 +136,14 @@ class PatchValidator:
                 errors.append(f"Original content mismatch for '{path}'.")
                 continue
             expected_patch = generate_unified_diff(path, original, proposed)
-            if item.patch != expected_patch or not expected_patch:
+            # Older saved delete proposals used a normal destination header.
+            # Accept only that exact baseline-derived legacy representation;
+            # new generation always emits /dev/null so Git removes the file.
+            legacy_delete_patch = expected_patch.replace("+++ /dev/null\n", f"+++ b/{path}\n", 1)
+            matching_patch = item.patch == expected_patch or (
+                item.action == FileAction.DELETE and item.patch == legacy_delete_patch
+            )
+            if not matching_patch or not expected_patch:
                 errors.append(f"Generated diff is missing or inconsistent for '{path}'.")
                 continue
             if item.action == FileAction.MODIFY and proposed == original:
