@@ -94,6 +94,21 @@ class WorkflowRepository:
         )
         return result.scalar_one_or_none()
 
+    async def lock_plan_start(self, plan_id: uuid.UUID) -> None:
+        # Transaction-scoped: concurrent starts wait until the first run commits,
+        # then observe that saved run. No new table or destructive migration.
+        from app.models.engineering_plan import EngineeringPlan
+        await self.db.execute(select(EngineeringPlan.id).where(
+            EngineeringPlan.id == plan_id
+        ).with_for_update())
+
+    async def get_start_request(self, plan_id: uuid.UUID, request_id: str) -> WorkflowRun | None:
+        result = await self.db.execute(select(WorkflowRun).where(
+            WorkflowRun.plan_id == plan_id,
+            WorkflowRun.context["start_request_id"].astext == request_id,
+        ).options(*self._with_relations()).limit(1))
+        return result.scalar_one_or_none()
+
     async def list_for_account(
         self,
         github_account_id: uuid.UUID,

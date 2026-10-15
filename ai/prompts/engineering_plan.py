@@ -48,7 +48,12 @@ indirectly.
 8. Keep the plan proportional to the issue: a small bug fix should \
 not produce a large plan, and a substantial feature should not be \
 compressed into a single task.
-9. Tasks describe repository content changes only. Do not add tasks to \
+9. Describe implementation objectives and acceptance behavior explicitly. Keep \
+repository inspection separate from implementation: use a clear review/inspect \
+title for repository evidence gathering. Missing user specifications require an \
+explicit clarification task; never invent them or disguise gathering as code edits. \
+Inspection reuses saved repository context and requires human review. Clarification \
+blocks dependent implementation until a new plan revision is approved. Do not add tasks to \
 create branches, commits, pull requests, merges, or deployments; DevPilot's \
 separate publication workflow performs those operations after review.\
 """

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.graph.state import STAGE_DEFINITIONS, coding_stage_status
+from ai.agents.task_breakdown.execution import execution_method
 from app.api.dependencies import CurrentUser, get_db
 from app.api.v1.issues import _get_owned_repository, _get_synced_issue
 from app.core.exceptions import AppException
@@ -92,6 +93,8 @@ def _raise_publication(error: PublicationLifecycleError) -> None:
 def _task_to_response(task: dict[str, Any]) -> WorkflowTaskResponse:
     """Normalize persisted task formats without upgrading stored workflow data."""
     task_data = dict(task)
+    if execution_method(task_data) == "repository_inspection":
+        task_data["agent"] = "repository_inspection"
     branch = task_data.get("branch")
 
     if isinstance(branch, str):
@@ -208,7 +211,8 @@ async def start_workflow(
 
     try:
         run = await WorkflowService(db).start_run(
-            repository, github_account, issue, plan, analysis
+            repository, github_account, issue, plan, analysis,
+            request_id=str(request.request_id) if request.request_id else None,
         )
     except WorkflowStartError as error:
         raise AppException(
@@ -341,6 +345,18 @@ async def execute_workflow_task(
             resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
             repository_id=updated.repository_id,
         )
+    await db.commit()
+    return _to_response(updated)
+
+
+@router.post("/{run_id}/tasks/{task_id}/review-findings", response_model=WorkflowRunResponse)
+async def review_inspection_findings(run_id: uuid.UUID, task_id: str, current_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> WorkflowRunResponse:
+    service, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
+    try:
+        updated = await service.execute_task(run.id, task_id, account, review_findings=True)
+    except WorkflowTaskError as error:
+        raise AppException(message=str(error), status_code=error.status_code, code=error.code) from error
     await db.commit()
     return _to_response(updated)
 
