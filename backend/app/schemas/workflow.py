@@ -45,6 +45,7 @@ class WorkflowTaskResponse(BaseModel):
     agent: str
     branch: dict[str, Any] | None = None
     code_change: dict[str, Any] | None = None
+    diagnostic: dict[str, Any] | None = None
 
 
 class WorkflowEventResponse(BaseModel):

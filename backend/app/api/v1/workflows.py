@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai.graph.state import STAGE_DEFINITIONS
+from ai.graph.state import STAGE_DEFINITIONS, coding_stage_status
 from app.api.dependencies import CurrentUser, get_db
 from app.api.v1.issues import _get_owned_repository, _get_synced_issue
 from app.core.exceptions import AppException
@@ -117,14 +117,17 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
 
     for stage, label, agent in STAGE_DEFINITIONS:
         stage_events = [e for e in run.events if e.stage == stage.value]
+        status = run.stage_status.get(stage.value, "pending")
+        if stage.value == "coding":
+            status = coding_stage_status(run.tasks, status)
         stages.append(
             WorkflowStageResponse(
                 key=stage.value,
                 label=label,
                 agent=agent,
-                status=run.stage_status.get(stage.value, "pending"),
+                status=status,
                 started_at=stage_events[0].created_at if stage_events else None,
-                finished_at=stage_events[-1].created_at if stage_events else None,
+                finished_at=stage_events[-1].created_at if stage_events and status in {"completed", "failed", "skipped"} else None,
             )
         )
 
@@ -310,6 +313,8 @@ async def execute_workflow_task(
     try:
         updated = await service.execute_task(run.id, task_id, github_account)
     except WorkflowTaskError as error:
+        await service.record_task_rejection(run.id, task_id, github_account, error.code)
+        await db.commit()
         raise AppException(
             message=str(error), status_code=error.status_code, code=error.code
         ) from error
