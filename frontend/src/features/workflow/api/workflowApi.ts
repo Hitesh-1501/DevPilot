@@ -35,6 +35,7 @@ export interface WorkflowTask {
   agent: string;
   branch: WorkflowBranch | null;
   code_change: CodeChange | null;
+  diagnostic?: { code: string; message: string; phase: string; retryable: boolean; blocked: boolean } | null;
 }
 
 export interface WorkflowBranch {
@@ -62,6 +63,8 @@ export interface CodeChange {
   files: FileChange[];
   risk_notes: string | null;
   dependencies_added: string[];
+  outcome?: "proposal" | "clarification_required";
+  requirement_evidence?: Array<{ requirement: string; paths: string[]; explanation: string }>;
 }
 
 export interface WorkflowEvent {

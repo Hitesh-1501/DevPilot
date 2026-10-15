@@ -58,6 +58,14 @@ def test_valid_modify_and_delete_pass():
     assert validate(change(action="delete", proposed=None)).is_valid
 
 
+def test_legacy_delete_header_requires_exact_trusted_removals():
+    legacy = change(action="delete", proposed=None)
+    legacy.files[0].patch = legacy.files[0].patch.replace("+++ /dev/null", "+++ b/src/helper.py")
+    assert validate(legacy).is_valid
+    legacy.files[0].patch = legacy.files[0].patch.replace("-x = 1", "-x = 9")
+    assert not validate(legacy).is_valid
+
+
 def test_empty_file_edges_require_a_real_diff():
     from_empty = change(original="", proposed="x = 1\n")
     result = PatchValidator().validate_code_change(

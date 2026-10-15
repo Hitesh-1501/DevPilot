@@ -10,6 +10,7 @@ from httpx import AsyncClient
 
 from app.tests.api.test_workflows_api import (
     CodingLLM,
+    FIRST_PROPOSAL,
     PostChangeLLM,
     TASKS,
     _auth,
@@ -89,7 +90,7 @@ class DeterministicGitHub:
             return {
                 "encoding": "base64",
                 "content": base64.b64encode(
-                    (FILES[AUTH_FORM] + "\n// validated proposal\n").encode()
+                    FIRST_PROPOSAL.encode()
                 ).decode(),
             }
         raise AssertionError((endpoint, params))

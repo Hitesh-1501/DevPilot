@@ -1,5 +1,11 @@
 # Day 10, Section 06 — AI Workflow and Coding Agent redesign
 
+The later [Task 1 functional repair](TASK_01_CODING_AGENT_FIX.md) supersedes the
+earlier partial-Coding-stage `pending` behavior. It adds aggregate proposal
+progress, clarification/adequacy guards, safe persisted diagnostics, and a real
+Git deletion-patch correction. The original visual correction report remains a
+historical record of that earlier pass.
+
 Section 06 provides a run-oriented execution workspace. The user's visual review rejected the first pass; [the Section 06.1 correction report](SECTION_06_1_CORRECTION_REPORT.md) records the eight-screen target comparison, corrections, failure investigation, browser captures, and remaining limits. The revised layout is awaiting the user's visual approval.
 
 ## Implemented

@@ -39,7 +39,7 @@ from app.tests.ai.workflow.helpers import (
 
 TASKS = [
     {
-        "id": "T1", "title": "Stream uploads", "description": "Do it.",
+        "id": "T1", "title": "Guard password submission", "description": "Do not call login when the submitted password is empty.",
         "type": "backend", "priority": "high", "dependencies": [],
         "estimated_complexity": "small",
     },
@@ -114,6 +114,7 @@ def _auth(seed):
 
 
 UPLOAD_FILES = {"backend/app/upload.py": "def upload():\n    return 1\n", "README.md": "# shop"}
+FIRST_PROPOSAL = FILES[AUTH_FORM].replace("=> login(password)", "=> password.trim() ? login(password) : undefined") + "\n// validated proposal\n"
 
 
 def _patch_github(files=None):
@@ -169,9 +170,10 @@ class CodingLLM(LLMClient):
         return response_model.model_validate({
             "task_id": self.task_id, "summary": "Guard password handling.",
             "files": [{"path": self.path, "action": "modify", "explanation": "Avoid the crash.",
-                       "new_content": self.new_content or FILES.get(self.path, "export const fixed = true;\n") + "\n// validated proposal\n",
+                       "new_content": self.new_content if self.new_content is not None else FIRST_PROPOSAL,
                        "patch": None, "original_content": None}],
             "risk_notes": "Review the login flow.", "dependencies_added": [],
+            "requirement_evidence": [{"requirement": user_prompt.split("- Title: ", 1)[1].split("\n", 1)[0], "paths": [self.path], "explanation": "Implement the assigned password behavior in the scoped source."}],
         })
 
 
@@ -437,6 +439,42 @@ async def test_execute_coding_task_persists_trusted_diff_and_proposed_branch(cli
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["create", "delete"])
+async def test_file_actions_and_server_patches_survive_api_readback(client: AsyncClient, action):
+    path = "src/passwordHelper.ts" if action == "create" else AUTH_FORM
+    task = {**TASKS[0], "title": "Create password helper" if action == "create" else "Remove obsolete password form"}
+    seed = await _seed(tasks=[task])
+    if action == "create":
+        async with AsyncSessionLocal() as db:
+            plan = await db.get(EngineeringPlan, seed["plan"])
+            plan.review_details = {**plan.review_details, "required_files": [{"path": path, "action": "create", "provenance": "ai_suggestion", "rationale": "Explicit approved fixture scope"}]}
+            plan.tasks = [{**task, "proposed_files": [path]}]
+            await db.commit()
+    run = await _start_verified(client, seed)
+    class ActionLLM(CodingLLM):
+        async def generate_structured(self, *, response_model, **kwargs):
+            return response_model.model_validate({
+                "task_id": "T1", "summary": "Propose the approved file action.",
+                "files": [{"path": path, "action": action, "explanation": "Perform the requested file action.", "new_content": "export const hasPassword = (value: string) => value.trim().length > 0;\n" if action == "create" else None}],
+                "requirement_evidence": [{"requirement": task["title"], "paths": [path], "explanation": "The proposed file action implements this approved requirement."}],
+            })
+    patches = _execution_patches(ActionLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.status_code == 200
+    assert response.json()["tasks"][0]["status"] == "completed", response.json()["errors"]
+    file = response.json()["tasks"][0]["code_change"]["files"][0]
+    assert file["action"] == action
+    assert file["original_content"] == (None if action == "create" else FILES[AUTH_FORM])
+    if action == "delete":
+        assert "+++ /dev/null" in file["patch"] and file["new_content"] is None
+    else:
+        assert "@@ -0,0" in file["patch"]
+    restored = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert restored.json()["tasks"][0]["code_change"]["files"][0] == file
+
+
+@pytest.mark.asyncio
 async def test_later_task_uses_prior_validated_change_as_its_baseline(client: AsyncClient):
     seed = await _seed(tasks=[
         {**TASKS[0]},
@@ -451,11 +489,22 @@ async def test_later_task_uses_prior_validated_change_as_its_baseline(client: As
             f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
     assert first.status_code == 200
     assert first.json()["status"] == "ready_for_execution"
-    assert {stage["key"]: stage["status"] for stage in first.json()["stages"]}["coding"] == "pending"
+    assert {stage["key"]: stage["status"] for stage in first.json()["stages"]}["coding"] == "running"
+    fetched = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert fetched.json()["tasks"][1]["status"] == "ready"
+    assert {stage["key"]: stage["status"] for stage in fetched.json()["stages"]}["coding"] == "running"
+    # Legacy partial runs may have been persisted as pending; GET normalizes
+    # the aggregate without requiring a new provider call or rewriting history.
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        stored.stage_status = {**stored.stage_status, "coding": "pending"}
+        await db.commit()
+    restored = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert {stage["key"]: stage["status"] for stage in restored.json()["stages"]}["coding"] == "running"
 
     second_llm = CodingLLM(
         task_id="T2",
-        new_content=FILES[AUTH_FORM] + "\n// validated proposal\n// follow-up proposal\n",
+        new_content=FIRST_PROPOSAL + "\nexport const passwordRequired = true;\n",
     )
     patches = _execution_patches(second_llm)
     with patches[0], patches[1], patches[2], patches[3]:
@@ -488,6 +537,9 @@ async def test_execute_rejects_unknown_dependency_duplicate_wrong_agent_and_owne
     duplicate = await client.post(
         f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
     assert duplicate.status_code == 409
+    saved = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert saved.json()["tasks"][0]["status"] == "completed"
+    assert saved.json()["tasks"][0]["diagnostic"] is None
 
     wrong_agent_seed = await _seed()
     wrong_run = await _start_verified(client, wrong_agent_seed)
@@ -516,6 +568,43 @@ async def test_provider_failure_is_persisted_and_retryable(client: AsyncClient):
     assert body["tasks"][0]["status"] == "failed"
     assert body["tasks"][0]["code_change"] is None
     assert "provider secret detail" not in " ".join(body["errors"])
+    assert body["tasks"][0]["diagnostic"]["code"] == "AI_GENERATION_FAILED"
+    assert body["tasks"][0]["diagnostic"]["phase"] == "generation"
+    cancelled = await client.post(f"/api/v1/workflows/{run['id']}/cancel", headers=_auth(seed))
+    assert cancelled.json()["status"] == "cancelled"
+    restored = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert restored.json()["status"] == "cancelled"
+    assert restored.json()["tasks"][0]["diagnostic"] == body["tasks"][0]["diagnostic"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code, status", [("AI_TIMEOUT", None), ("AI_OUTPUT_INVALID", None), ("AI_PROVIDER_BUSY", 503)])
+async def test_coded_provider_failures_survive_readback_without_sensitive_details(client: AsyncClient, code, status):
+    seed = await _seed()
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM(error=LLMGenerationError("secret-provider-body", code=code, http_status=status)))
+    with patches[0], patches[1], patches[2], patches[3]:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.status_code == 200
+    saved = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    diagnostic = saved.json()["tasks"][0]["diagnostic"]
+    assert diagnostic["code"] == code and diagnostic["phase"] == "generation"
+    assert diagnostic.get("provider_http_status") == status
+    assert "secret-provider-body" not in saved.text
+
+
+@pytest.mark.asyncio
+async def test_client_cleanup_cannot_replace_a_saved_failure_diagnostic(client: AsyncClient):
+    seed = await _seed()
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM(error=LLMGenerationError("private-provider-detail", code="AI_TIMEOUT")))
+    with patches[0] as factory, patches[1], patches[2], patches[3]:
+        factory.return_value.close.side_effect = RuntimeError("private-cleanup-detail")
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.status_code == 200
+    saved = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert saved.json()["tasks"][0]["diagnostic"]["code"] == "AI_TIMEOUT"
+    assert "private-" not in saved.text
 
 
 @pytest.mark.asyncio
@@ -535,6 +624,91 @@ async def test_concurrent_execution_accepts_exactly_one_result(client: AsyncClie
         release.set()
         responses = await asyncio.wait_for(asyncio.gather(first, second), timeout=10)
     assert sorted(response.status_code for response in responses) == [200, 409]
+    assert len(llm.prompts) == 1
+
+
+@pytest.mark.asyncio
+async def test_comment_only_functional_proposal_fails_without_unlocking_dependencies(client: AsyncClient):
+    seed = await _seed()
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM(new_content=FILES[AUTH_FORM] + "\n// Implement password guard\n"))
+    with patches[0], patches[1], patches[2], patches[3]:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    body = response.json()
+    assert response.status_code == 200
+    assert body["tasks"][0]["status"] == "failed"
+    assert body["tasks"][0]["code_change"] is None
+    assert body["tasks"][0]["diagnostic"]["code"] == "PROPOSAL_NON_IMPLEMENTATION"
+    assert body["tasks"][1]["status"] == "pending"
+    restored = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert restored.json()["tasks"][0]["diagnostic"] == body["tasks"][0]["diagnostic"]
+
+
+@pytest.mark.asyncio
+async def test_documentation_task_may_propose_documentation_only_change(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0], "type": "documentation", "title": "Document password handling"}])
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM(new_content="// Password submission entry point\n" + FILES[AUTH_FORM]))
+    with patches[0], patches[1], patches[2], patches[3]:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.json()["tasks"][0]["status"] == "completed", response.json()["errors"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("task_type", ["other", "documentation"])
+async def test_inspection_task_is_blocked_without_provider_or_branch_requests(client: AsyncClient, task_type):
+    seed = await _seed(tasks=[{**TASKS[0], "type": task_type, "title": "Define UI requirements and design specifications"}])
+    run = await _start_verified(client, seed)
+    llm = CodingLLM()
+    patches = _execution_patches(llm)
+    with patches[0], patches[1], patches[2] as branch, patches[3]:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    body = response.json()
+    assert body["tasks"][0]["status"] == "pending"
+    assert body["tasks"][0]["diagnostic"]["code"] == "NON_CODE_TASK_UNSUPPORTED"
+    assert body["tasks"][0]["code_change"] is None
+    assert not llm.prompts
+    branch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_model_clarification_is_persisted_without_a_proposal(client: AsyncClient):
+    class ClarifyingLLM(CodingLLM):
+        async def generate_structured(self, *, response_model, **kwargs):
+            return response_model.model_validate({"task_id": "T1", "summary": "Specifications missing", "outcome": "clarification_required", "clarification_reason": "missing_requirements", "files": []})
+    seed = await _seed()
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(ClarifyingLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    task = response.json()["tasks"][0]
+    assert task["status"] == "pending" and task["code_change"] is None
+    assert task["diagnostic"]["code"] == "TASK_CLARIFICATION_REQUIRED"
+    assert task["diagnostic"]["blocked"] and not task["diagnostic"]["retryable"]
+
+
+@pytest.mark.asyncio
+async def test_preflight_rejection_is_retained_and_cancelled_run_never_executes(client: AsyncClient):
+    seed = await _seed()
+    run = await _start_verified(client, seed)
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        stored.context = {**stored.context, "source_revision": None}
+        await db.commit()
+    response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.status_code == 400
+    saved = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert saved.json()["tasks"][0]["diagnostic"]["code"] == "SOURCE_REVISION_MISSING"
+    assert saved.json()["tasks"][0]["status"] == "pending"
+    cancelled = await client.post(f"/api/v1/workflows/{run['id']}/cancel", headers=_auth(seed))
+    assert cancelled.json()["status"] == "cancelled"
+    with patch("app.services.workflow_service.get_llm_client") as provider:
+        rejected = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert rejected.status_code == 400
+    provider.assert_not_called()
+    restored = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert restored.json()["status"] == "cancelled"
+    assert restored.json()["tasks"][0]["diagnostic"] == saved.json()["tasks"][0]["diagnostic"]
 
 
 @pytest.mark.asyncio
@@ -686,7 +860,7 @@ async def test_legacy_testing_task_can_finish_as_repository_implementation_work(
 
     second_patches = _execution_patches(CodingLLM(
         task_id="T2",
-        new_content=FILES[AUTH_FORM] + "\n// validated proposal\n// test coverage proposal\n",
+        new_content=FIRST_PROPOSAL + "\nexport const emptyPasswordRegression = () => !''.trim();\n",
     ))
     with second_patches[0], second_patches[1], second_patches[2], second_patches[3]:
         second = await client.post(
