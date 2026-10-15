@@ -17,6 +17,8 @@ import {
   type WorkflowRun,
 } from "../api/workflowApi";
 
+import { isWorkflowExecuting } from "../utils/workflowWorkspaceState";
+
 const POLL_MS = 2000;
 
 export const workflowKeys = {
@@ -37,9 +39,7 @@ export function useIssueWorkflows(repositoryId: string, issueNumber: number) {
     queryFn: () => listWorkflows(repositoryId, issueNumber),
     refetchInterval: (query) => {
       const latest = query.state.data?.[0];
-      return latest?.status === "running" ||
-        latest?.stages.some((stage) => stage.status === "running") ||
-        latest?.tasks.some((task) => task.status === "in_progress")
+      return latest && isWorkflowExecuting(latest)
         ? POLL_MS
         : false;
     },
@@ -91,9 +91,7 @@ export function useWorkflowById(runId: string | null) {
     enabled: Boolean(runId),
     refetchInterval: (query) => {
       const run = query.state.data;
-      return run?.status === "running" ||
-        run?.stages.some((stage) => stage.status === "running") ||
-        run?.tasks.some((task) => task.status === "in_progress")
+      return run && isWorkflowExecuting(run)
         ? POLL_MS
         : false;
     },

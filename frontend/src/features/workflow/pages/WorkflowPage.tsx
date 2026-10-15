@@ -12,7 +12,7 @@ import {
   WorkflowActivityPanel, WorkflowOverview, WorkflowStageRail,
 } from "../components/WorkflowWorkspace";
 import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
-import { currentWorkspaceView, isWorkspaceView, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
+import { currentWorkspaceView, isWorkspaceView, shouldShowCodingRequestError, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
 import type { FileChange, WorkflowTask } from "../api/workflowApi";
 import {
   useCancelWorkflow, useExecuteWorkflowTask, useIssueWorkflows, useLatestPlan,
@@ -133,7 +133,7 @@ export default function WorkflowPage() {
         {view === "repository" && <RepositoryView run={run} />}
         {view === "coordinator" && <CoordinatorView run={run} />}
         {view === "tasks" && <TasksView run={run} onOpen={openTask} />}
-        {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && run.status !== "cancelled"} onExecute={handleExecuteTask} />}
+        {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && shouldShowCodingRequestError(run, selectedTask?.id)} onExecute={handleExecuteTask} />}
         {view === "changes" && <ChangesView run={run} onDiff={openDiff} />}
         {view === "diff" && <DiffView run={run} task={selectedTask} file={selectedFile} onSelect={openDiff} />}
         {view === "completed" && <CompletedView run={run} onSelect={setView} onContinue={() => setShowPostCodingRunId(run.id)} />}
