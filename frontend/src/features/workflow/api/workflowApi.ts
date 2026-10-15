@@ -35,6 +35,8 @@ export interface WorkflowTask {
   agent: string;
   branch: WorkflowBranch | null;
   code_change: CodeChange | null;
+  findings_artifact?: { task_id: string; plan_id: string; source_revision: string; status: "review_required" | "reviewed"; findings: Array<{ path: string; observation: string; provenance: string }>; limitations: string; reviewed_at: string | null } | null;
+  verification?: Record<string, string> | null;
   diagnostic?: { code: string; message: string; phase: string; retryable: boolean; blocked: boolean } | null;
 }
 
@@ -263,11 +265,13 @@ export const startWorkflow = async (
   repositoryId: string,
   issueNumber: number,
   planId?: string,
+  requestId?: string,
 ): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>("/workflows", {
     repository_id: repositoryId,
     issue_number: issueNumber,
     plan_id: planId ?? null,
+    request_id: requestId ?? null,
   });
   return data;
 };
@@ -364,3 +368,8 @@ export const reconcilePublication = async (
   (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/reconcile`, {
     approval_digest: approvalDigest,
   }, { timeout: 30_000 })).data;
+
+export async function reviewInspectionFindings(runId: string, taskId: string): Promise<WorkflowRun> {
+  const { data } = await authenticatedClient.post<WorkflowRun>(`/workflows/${runId}/tasks/${taskId}/review-findings`);
+  return data;
+}

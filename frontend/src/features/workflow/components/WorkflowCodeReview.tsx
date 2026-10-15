@@ -27,13 +27,14 @@ export function ChangesView({ run, onDiff }: { run: WorkflowRun; onDiff: (task: 
   </div>;
 }
 
-export function DiffView({ run, task, file, onSelect }: { run: WorkflowRun; task: WorkflowTask | null; file: FileChange | null; onSelect: (task: WorkflowTask, file: FileChange) => void }) {
+export function DiffView({ run, task: selectedTask, file, onSelect }: { run: WorkflowRun; task: WorkflowTask | null; file: FileChange | null; onSelect: (task: WorkflowTask, file: FileChange) => void }) {
   const entries = entriesFor(run);
+  const task = entries.find((entry) => entry.file === file)?.task ?? selectedTask;
   if (!task || !file) return <section className="workflow-empty-panel"><Code2 size={30} /><h2>No diff selected</h2><p>Choose a saved proposed file from Code Changes.</p></section>;
   const lines = parseUnifiedDiff(file.patch);
   const counts = diffCounts(file.patch);
   return <div className="workflow-review workflow-review--diff">
-    <header className="workflow-review__hero"><div className="workflow-panel__icon"><Code2 size={26} /></div><div><span className="workflow-kicker">Reviewing {task.id} · {file.action}</span><h2>Unified diff</h2><p>Original and proposed content were validated when this proposal was saved.</p></div></header>
+    <header className="workflow-review__hero"><div className="workflow-panel__icon"><Code2 size={26} /></div><div><span className="workflow-kicker">Reviewing {task.id} · {file.action}</span><h2>Unified diff</h2><p>{task.verification?.patch === "validated" ? "Patch validated against fetched source. Implementation acceptance still requires review." : "Historical saved patch. Trusted baseline validation was not recorded; this view does not establish implementation correctness."}</p></div></header>
     <div className="workflow-diff-layout">
       <nav className="workflow-diff-files" aria-label="Proposed changed files"><div><Files size={18} /><strong>Files ({entries.length})</strong></div>{entries.map((entry) => { const selected = entry.task.id === task.id && entry.file.path === file.path; const counts = diffCounts(entry.file.patch); return <button type="button" aria-current={selected ? "true" : undefined} className={selected ? "is-active" : ""} key={`${entry.task.id}:${entry.file.path}`} onClick={() => onSelect(entry.task, entry.file)}><FileCode2 size={17} /><span>{entry.file.path}<small>{entry.file.action} · +{counts.added} / −{counts.removed}</small></span></button>; })}</nav>
       <section className="workflow-panel workflow-diff-main"><div className="workflow-diff-header"><div><strong>{file.path}</strong><span>{file.explanation || "No explanation recorded"}</span></div><span className={`workflow-review__action is-${file.action}`}>{file.action}</span></div><div className="workflow-diff__toolbar"><span>Unified view</span><strong className="is-added">+{counts.added}</strong><strong className="is-removed">−{counts.removed}</strong></div>
