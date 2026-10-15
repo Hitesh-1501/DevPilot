@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
+import { useRef } from "react";
 import { getLatestEngineeringPlan } from "../../issues/api/engineeringPlanApi";
 import {
   cancelWorkflow,
+  reviewInspectionFindings,
   executeWorkflowTask,
   executePublication,
   reconcilePublication,
@@ -73,7 +76,10 @@ export function useLatestPlan(repositoryId: string, issueNumber: number) {
   return useQuery({
     queryKey: workflowKeys.plan(repositoryId, issueNumber),
     queryFn: () =>
-      getLatestEngineeringPlan(repositoryId, issueNumber).catch(() => null),
+      getLatestEngineeringPlan(repositoryId, issueNumber).catch((error: unknown) => {
+        if (axios.isAxiosError(error) && error.response?.status === 404) return null;
+        throw error;
+      }),
   });
 }
 
@@ -100,11 +106,23 @@ export function useWorkflowById(runId: string | null) {
 
 export function useStartWorkflow(repositoryId: string, issueNumber: number) {
   const queryClient = useQueryClient();
+  const requestIds = useRef(new Map<string, string>());
+  const requestKey = (planId?: string) => `devpilot:workflow-start:${repositoryId}:${issueNumber}:${planId ?? "latest"}`;
 
   return useMutation({
-    mutationFn: (planId?: string) =>
-      startWorkflow(repositoryId, issueNumber, planId),
-    onSuccess: (run: WorkflowRun) => {
+    mutationFn: (planId?: string) => {
+      const key = requestKey(planId);
+      let id = requestIds.current.get(key);
+      try { id ??= sessionStorage.getItem(key) ?? undefined; } catch { /* Storage may be disabled. */ }
+      id ??= crypto.randomUUID();
+      requestIds.current.set(key, id);
+      try { sessionStorage.setItem(key, id); } catch { /* Keep in-memory deduplication. */ }
+      return startWorkflow(repositoryId, issueNumber, planId, id);
+    },
+    onSuccess: (run: WorkflowRun, planId) => {
+      const key = requestKey(planId);
+      requestIds.current.delete(key);
+      try { sessionStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
       queryClient.setQueryData<WorkflowRun[]>(
         workflowKeys.issue(repositoryId, issueNumber),
         (runs = []) => [run, ...runs.filter((existing) => existing.id !== run.id)],
@@ -134,8 +152,8 @@ export function useCancelWorkflow(repositoryId: string, issueNumber: number) {
 export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ runId, taskId }: { runId: string; taskId: string }) =>
-      executeWorkflowTask(runId, taskId),
+    mutationFn: ({ runId, taskId, review }: { runId: string; taskId: string; review?: boolean }) =>
+      review ? reviewInspectionFindings(runId, taskId) : executeWorkflowTask(runId, taskId),
     onSuccess: (run) => {
       queryClient.setQueryData<WorkflowRun[]>(
         workflowKeys.issue(repositoryId, issueNumber),

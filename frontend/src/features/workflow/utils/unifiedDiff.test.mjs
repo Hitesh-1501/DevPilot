@@ -40,3 +40,12 @@ test("missing patch is empty and newline notices have no line number", () => {
   const lines = parseUnifiedDiff(patch("-old\n\\ No newline at end of file\n+new\n"));
   assert.equal(lines.find((line) => line.kind === "notice")?.newNumber, null);
 });
+
+
+test("Kotlin behavioral replacement and removed variable preserve both line numbers", () => {
+  const fixturePatch = "--- a/MainActivity.kt\n+++ b/MainActivity.kt\n@@ -1,4 +1,4 @@\n fun minutes(days: Long): Long {\n-    val unused = 0\n-    return days * 24\n+    require(days >= 0)\n+    return days * 24 * 60\n }\n";
+  const lines = parseUnifiedDiff(fixturePatch);
+  assert.deepEqual(lines.filter(line => line.kind === "delete").map(line => [line.oldNumber, line.newNumber]), [[2, null], [3, null]]);
+  assert.deepEqual(lines.filter(line => line.kind === "add").map(line => [line.oldNumber, line.newNumber]), [[null, 2], [null, 3]]);
+  assert.deepEqual(diffCounts(fixturePatch), {added: 2, removed: 2});
+});

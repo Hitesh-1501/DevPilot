@@ -55,9 +55,11 @@ export function isTaskEligible(run: WorkflowRun, task: WorkflowTask): boolean {
   const creates = task.authorized_create_files ?? [];
   const paths = task.related_files ?? [];
   const scope = paths.length > 0 && (task.related_files_verified || paths.every((path) => creates.includes(path)));
-  const agent = task.agent === "coding_agent" || (["testing_agent", "documentation_agent"].includes(task.agent) && ["testing", "documentation"].includes(task.type));
-  return run.status === "ready_for_execution" && task.diagnostic?.retryable !== false && !task.diagnostic?.blocked
-    && ["ready", "failed"].includes(task.status) && agent && scope
+  const inspection = task.agent === "repository_inspection";
+  const repair = inspection && task.diagnostic?.code === "NON_CODE_TASK_UNSUPPORTED";
+  const agent = inspection || task.agent === "coding_agent" || (["testing_agent", "documentation_agent"].includes(task.agent) && ["testing", "documentation"].includes(task.type));
+  return run.status === "ready_for_execution" && (repair || (task.diagnostic?.retryable !== false && !task.diagnostic?.blocked))
+    && (repair || ["ready", "failed"].includes(task.status)) && agent && scope
     && task.dependencies.every((id) => run.tasks.some((dependency) => dependency.id === id && dependency.status === "completed"));
 }
 

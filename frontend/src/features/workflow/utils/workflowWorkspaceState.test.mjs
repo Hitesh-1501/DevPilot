@@ -86,3 +86,16 @@ test("Run eligibility requires dependencies and complete verified or approved sc
   assert.equal(isTaskEligible(saved, saved.tasks[0]), false);
   assert.equal(isTaskEligible(saved, saved.tasks[1]), true);
 });
+
+
+test("inspection repair is executable but saved findings wait for explicit review", () => {
+  const saved = codingRun(["pending", "pending"]);
+  const task = saved.tasks[0];
+  task.agent = "repository_inspection";
+  task.diagnostic = {code: "NON_CODE_TASK_UNSUPPORTED", blocked: true, retryable: false};
+  assert.equal(isTaskEligible(saved, task), true);
+  task.diagnostic.code = "INSPECTION_REVIEW_REQUIRED";
+  assert.equal(isTaskEligible(saved, task), false);
+  saved.status = "cancelled";
+  assert.equal(isTaskEligible(saved, task), false);
+});
