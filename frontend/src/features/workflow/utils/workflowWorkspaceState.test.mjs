@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codingProgress, currentWorkspaceView, isTaskEligible, isWorkflowExecuting, proposalProgress, shouldShowCodingRequestError } from "./workflowWorkspaceState.ts";
+import { URLSearchParams } from "node:url";
+import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, workspaceSearch } from "./workflowWorkspaceState.ts";
 
 const run = (status, taskStatus = "ready", stageStatus = "completed") => ({
   status,
@@ -98,4 +99,56 @@ test("inspection repair is executable but saved findings wait for explicit revie
   assert.equal(isTaskEligible(saved, task), false);
   saved.status = "cancelled";
   assert.equal(isTaskEligible(saved, task), false);
+});
+
+test("retry in progress takes precedence over an earlier failure", () => {
+  const saved = codingRun(["in_progress", "pending"], "failed", "running");
+  assert.equal(currentWorkspaceView(saved), "coding");
+  assert.equal(activeStageView(saved), "coding");
+  assert.equal(codingProgress(saved).status, "running");
+});
+
+test("preparation retry follows the active persisted stage rather than old errors", () => {
+  const saved = codingRun(["failed"], "failed", "running");
+  saved.stages.push({key: "repository_analysis", status: "running"});
+  assert.equal(currentWorkspaceView(saved), "repository");
+  assert.equal(activeStageView(saved), "repository");
+  assert.equal(nextWorkflowTask(saved), undefined);
+});
+
+test("terminal runs have no active stage or next executable action", () => {
+  for (const status of ["cancelled", "completed", "failed"]) {
+    const saved = codingRun(["ready", "pending"], "pending", status);
+    assert.equal(activeStageView(saved), null);
+    assert.equal(nextWorkflowTask(saved), undefined);
+  }
+});
+
+test("next action excludes unverified scope and unsatisfied dependencies", () => {
+  const saved = codingRun(["ready", "ready"]);
+  saved.tasks[0].related_files_verified = false;
+  assert.equal(nextWorkflowTask(saved), undefined);
+  saved.tasks[0].related_files_verified = true;
+  assert.equal(nextWorkflowTask(saved).id, "T1");
+  saved.tasks[0].status = "completed";
+  assert.equal(nextWorkflowTask(saved).id, "T2");
+});
+
+test("history navigation retains run identity, clears stale task/file and start flag", () => {
+  const original = new URLSearchParams("start=1&runId=old&view=diff&task=T1&file=old.kt");
+  const historical = workspaceSearch(original, "saved-run", "repository");
+  assert.equal(historical.toString(), "runId=saved-run&view=repository");
+  assert.equal(original.get("start"), "1");
+  const task = workspaceSearch(historical, "saved-run", "coding", { task: "T2" });
+  assert.equal(task.get("task"), "T2");
+  assert.equal(workspaceSearch(task, "saved-run").toString(), "runId=saved-run");
+  assert.equal(currentWorkspaceView(codingRun(["ready"])), "coding");
+});
+
+test("activity indicators do not invent successful completion", () => {
+  assert.equal(eventIndicator("completed"), "completed");
+  assert.equal(eventIndicator("running"), "running");
+  assert.equal(eventIndicator("failed"), "failed");
+  assert.equal(eventIndicator("cancelled"), "cancelled");
+  assert.equal(eventIndicator("unknown"), "pending");
 });

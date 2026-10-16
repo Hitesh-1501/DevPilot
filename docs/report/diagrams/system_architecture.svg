@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="910" viewBox="0 0 1500 910"><rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Developer browser</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">React + TypeScript</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">FastAPI routers</text>
+<text x="750.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Auth and ownership</text>
+<rect x="1040" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub REST API</text>
+<text x="1250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">OAuth / source / PR</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">PostgreSQL</text>
+<text x="250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">SQLAlchemy repositories</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Application services</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Plans / workflow /</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">publish</text>
+<rect x="1040" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Redis</text>
+<text x="1250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">OAuth state + handoff</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">LangGraph +</text>
+<text x="250.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">DevPilotState</text>
+<text x="250.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Specialized agents</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">LLMClient abstraction</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Gemini or labeled mock</text>
+<rect x="1040" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Human approval</text>
+<text x="1250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">boundaries</text>
+<text x="1250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Plan / review /</text>
+<text x="1250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">publication</text>
+<polyline points="460,135.0 540,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,135.0 526.1840850899567,140.84127513462977 526.1840850899567,129.15872486537023" fill="#475569"/>
+<text x="500.0" y="128.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">REST</text>
+<polyline points="750.0,235 750.0,315" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750.0,315 744.1587248653702,301.18408508995674 755.8412751346298,301.18408508995674" fill="#475569"/>
+<polyline points="540,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="960,135.0 1040,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1040,135.0 1026.1840850899566,140.84127513462977 1026.1840850899566,129.15872486537023" fill="#475569"/>
+<polyline points="750.0,235 750.0,270 1500,270 1500,415.0 1460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1460,415.0 1473.8159149100434,409.15872486537023 1473.8159149100434,420.84127513462977" fill="#475569"/>
+<polyline points="750.0,515 750.0,560 480,560 480,695.0 460,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,695.0 473.81591491004326,689.1587248653702 473.81591491004326,700.8412751346298" fill="#475569"/>
+<polyline points="460,695.0 540,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,695.0 526.1840850899567,700.8412751346298 526.1840850899567,689.1587248653702" fill="#475569"/>
+<polyline points="1250.0,595 1250.0,570 1000,570 1000,415.0 960,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="960,415.0 973.8159149100433,409.15872486537023 973.8159149100433,420.84127513462977" fill="#475569"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Developer browser</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">React + TypeScript</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">FastAPI routers</text>
+<text x="750.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Auth and ownership</text>
+<rect x="1040" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub REST API</text>
+<text x="1250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">OAuth / source / PR</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">PostgreSQL</text>
+<text x="250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">SQLAlchemy repositories</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Application services</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Plans / workflow /</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">publish</text>
+<rect x="1040" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Redis</text>
+<text x="1250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">OAuth state + handoff</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">LangGraph +</text>
+<text x="250.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">DevPilotState</text>
+<text x="250.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Specialized agents</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">LLMClient abstraction</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Gemini or labeled mock</text>
+<rect x="1040" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Human approval</text>
+<text x="1250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">boundaries</text>
+<text x="1250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Plan / review /</text>
+<text x="1250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">publication</text></svg>

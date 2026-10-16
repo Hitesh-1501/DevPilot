@@ -1,0 +1,930 @@
+[
+  {
+    "table": "engineering_plans",
+    "class": "EngineeringPlan",
+    "path": "backend\\app\\models\\engineering_plan.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "issue_id",
+        "fk": "issues.id",
+        "pk": false
+      },
+      {
+        "name": "analysis_id",
+        "fk": "issue_analyses.id",
+        "pk": false
+      },
+      {
+        "name": "status",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "approval_status",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "model_used",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "summary",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "approach",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "tasks",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "testing_strategy",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "review_details",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "error_message",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "github_accounts",
+    "class": "GitHubAccount",
+    "path": "backend\\app\\models\\github_account.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "user_id",
+        "fk": "users.id",
+        "pk": false
+      },
+      {
+        "name": "github_id",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "github_username",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "access_token",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "avatar_url",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "connected_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "issues",
+    "class": "Issue",
+    "path": "backend\\app\\models\\issue.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "repository_id",
+        "fk": "repositories.id",
+        "pk": false
+      },
+      {
+        "name": "github_id",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "number",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "title",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "body",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "state",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "html_url",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "labels",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "author_login",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "assignee_login",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "comments_count",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "github_created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "github_updated_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "closed_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "synced_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "issue_analyses",
+    "class": "IssueAnalysis",
+    "path": "backend\\app\\models\\issue_analysis.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "issue_id",
+        "fk": "issues.id",
+        "pk": false
+      },
+      {
+        "name": "status",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "model_used",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "problem_summary",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "possible_cause",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "severity",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "affected_areas",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "recommendations",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "confidence",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "error_message",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "notifications",
+    "class": "Notification",
+    "path": "backend\\app\\models\\notification.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "user_id",
+        "fk": "users.id",
+        "pk": false
+      },
+      {
+        "name": "event_key",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "kind",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "title",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "message",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "resource_url",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "is_read",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "read_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "project_configurations",
+    "class": "ProjectConfiguration",
+    "path": "backend\\app\\models\\project_configuration.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "repository_id",
+        "fk": "repositories.id",
+        "pk": false
+      },
+      {
+        "name": "configured_branch",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "ai_analysis_enabled",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "automatic_issue_analysis_enabled",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "draft_pull_requests_enabled",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "workflow_notifications_enabled",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "workflow_review_decisions",
+    "class": "WorkflowReviewDecision",
+    "path": "backend\\app\\models\\publication.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "workflow_id",
+        "fk": "workflow_runs.id",
+        "pk": false
+      },
+      {
+        "name": "reviewer_user_id",
+        "fk": "users.id",
+        "pk": false
+      },
+      {
+        "name": "decision",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "rationale",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "proposal_digest",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "workflow_documentation_drafts",
+    "class": "WorkflowDocumentationDraft",
+    "path": "backend\\app\\models\\publication.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "workflow_id",
+        "fk": "workflow_runs.id",
+        "pk": false
+      },
+      {
+        "name": "repository_id",
+        "fk": "repositories.id",
+        "pk": false
+      },
+      {
+        "name": "issue_id",
+        "fk": "issues.id",
+        "pk": false
+      },
+      {
+        "name": "plan_id",
+        "fk": "engineering_plans.id",
+        "pk": false
+      },
+      {
+        "name": "proposal_digest",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "version",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "pr_title",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "pr_description",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "changelog",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "implementation_notes",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "testing_summary",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "review_summary",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "known_limitations",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "workflow_publications",
+    "class": "WorkflowPublication",
+    "path": "backend\\app\\models\\publication.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "workflow_id",
+        "fk": "workflow_runs.id",
+        "pk": false
+      },
+      {
+        "name": "requested_by_user_id",
+        "fk": "users.id",
+        "pk": false
+      },
+      {
+        "name": "status",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "proposal_digest",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "approval_digest",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "documentation_version",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "source_repository",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "base_branch",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "base_sha",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "head_branch",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "commit_message",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "tests_not_run_acknowledged",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "approved_by_user_id",
+        "fk": "users.id",
+        "pk": false
+      },
+      {
+        "name": "approved_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "commit_sha",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "branch_sha",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "pr_number",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "pr_url",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "remote_state",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "error_code",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "error_message",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "repositories",
+    "class": "Repository",
+    "path": "backend\\app\\models\\repository.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "github_account_id",
+        "fk": "github_accounts.id",
+        "pk": false
+      },
+      {
+        "name": "github_id",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "name",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "full_name",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "description",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "owner",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "visibility",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "default_branch",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "html_url",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "language",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "github_updated_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "users",
+    "class": "User",
+    "path": "backend\\app\\models\\user.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "email",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "username",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "avatar_url",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "last_login",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "user_sessions",
+    "class": "UserSession",
+    "path": "backend\\app\\models\\user_session.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "user_id",
+        "fk": "users.id",
+        "pk": false
+      },
+      {
+        "name": "refresh_token",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "expires_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "workflow_runs",
+    "class": "WorkflowRun",
+    "path": "backend\\app\\models\\workflow.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "repository_id",
+        "fk": "repositories.id",
+        "pk": false
+      },
+      {
+        "name": "issue_id",
+        "fk": "issues.id",
+        "pk": false
+      },
+      {
+        "name": "plan_id",
+        "fk": "engineering_plans.id",
+        "pk": false
+      },
+      {
+        "name": "status",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "current_stage",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "current_task_id",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "stage_status",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "tasks",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "context",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "errors",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "updated_at",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "completed_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  },
+  {
+    "table": "workflow_events",
+    "class": "WorkflowEvent",
+    "path": "backend\\app\\models\\workflow.py",
+    "fields": [
+      {
+        "name": "id",
+        "fk": null,
+        "pk": true
+      },
+      {
+        "name": "run_id",
+        "fk": "workflow_runs.id",
+        "pk": false
+      },
+      {
+        "name": "sequence",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "stage",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "agent",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "status",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "message",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "data",
+        "fk": null,
+        "pk": false
+      },
+      {
+        "name": "created_at",
+        "fk": null,
+        "pk": false
+      }
+    ]
+  }
+]

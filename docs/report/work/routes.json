@@ -1,0 +1,290 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboard",
+    "function": "get_dashboard",
+    "source": "backend\\app\\api\\v1\\application.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports",
+    "function": "list_reports",
+    "source": "backend\\app\\api\\v1\\application.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications",
+    "function": "list_notifications",
+    "source": "backend\\app\\api\\v1\\application.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/{notification_id}/read",
+    "function": "mark_notification_read",
+    "source": "backend\\app\\api\\v1\\application.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/read-all",
+    "function": "mark_all_notifications_read",
+    "source": "backend\\app\\api\\v1\\application.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/settings",
+    "function": "get_settings",
+    "source": "backend\\app\\api\\v1\\application.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/me",
+    "function": "get_current_user_profile",
+    "source": "backend\\app\\api\\v1\\auth.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh",
+    "function": "refresh_access_token",
+    "source": "backend\\app\\api\\v1\\auth.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/logout",
+    "function": "logout",
+    "source": "backend\\app\\api\\v1\\auth.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/github",
+    "function": "github_login",
+    "source": "backend\\app\\api\\v1\\auth.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/github/callback",
+    "function": "github_callback",
+    "source": "backend\\app\\api\\v1\\auth.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/github/exchange",
+    "function": "github_oauth_exchange",
+    "source": "backend\\app\\api\\v1\\auth.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/sync",
+    "function": "sync_github_repositories",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories",
+    "function": "list_github_repositories",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/branches",
+    "function": "list_repository_branches",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}",
+    "function": "get_github_repository",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/permissions",
+    "function": "get_repository_permissions",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/configuration",
+    "function": "get_repository_configuration",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/{repository_id}/configuration/validate",
+    "function": "validate_repository_configuration",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/{repository_id}/configuration",
+    "function": "save_repository_configuration",
+    "source": "backend\\app\\api\\v1\\github.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/health",
+    "function": "health_check",
+    "source": "backend\\app\\api\\v1\\health.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/issues",
+    "function": "list_account_issues",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/sync",
+    "function": "sync_repository_issues",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/issues",
+    "function": "list_repository_issues",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}",
+    "function": "get_repository_issue",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/comments",
+    "function": "list_issue_comments",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/analyze",
+    "function": "analyze_repository_issue",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/analysis",
+    "function": "get_latest_issue_analysis",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/analyses",
+    "function": "list_issue_analyses",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/engineering-plan",
+    "function": "generate_engineering_plan",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/engineering-plan",
+    "function": "get_latest_engineering_plan",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/engineering-plans",
+    "function": "list_engineering_plans",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/engineering-plan/{plan_id}/approve",
+    "function": "approve_engineering_plan",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/github/repositories/{repository_id}/issues/{issue_number}/engineering-plan/{plan_id}/reject",
+    "function": "reject_engineering_plan",
+    "source": "backend\\app\\api\\v1\\issues.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows",
+    "function": "start_workflow",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows",
+    "function": "list_workflows",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/{run_id}",
+    "function": "get_workflow",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/cancel",
+    "function": "cancel_workflow",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/tasks/{task_id}/execute",
+    "function": "execute_workflow_task",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/tasks/{task_id}/review-findings",
+    "function": "review_inspection_findings",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/post-change",
+    "function": "run_post_change_agents",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/{run_id}/publication",
+    "function": "get_publication_lifecycle",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflows/{run_id}/publication/review",
+    "function": "save_publication_review",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflows/{run_id}/publication/documentation",
+    "function": "save_publication_documentation",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/publication/prepare",
+    "function": "prepare_publication",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/publication/approve",
+    "function": "approve_publication",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/publication/execute",
+    "function": "execute_publication",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/{run_id}/publication/reconcile",
+    "function": "reconcile_publication",
+    "source": "backend\\app\\api\\v1\\workflows.py"
+  }
+]

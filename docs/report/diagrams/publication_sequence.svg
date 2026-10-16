@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1110" viewBox="0 0 1500 1110"><rect width="100%" height="100%" fill="white"/>
+<rect x="25" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="150.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Developer</text>
+<polyline points="150,120 150,1050" fill="none" stroke="#475569" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="325" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="450.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">React UI</text>
+<polyline points="450,120 450,1050" fill="none" stroke="#475569" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="625" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="66.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">FastAPI</text>
+<text x="750.0" y="103.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">service</text>
+<polyline points="750,120 750,1050" fill="none" stroke="#475569" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="925" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1050.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">PostgreSQL</text>
+<polyline points="1050,120 1050,1050" fill="none" stroke="#475569" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="1225" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1350.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub</text>
+<polyline points="1350,120 1350,1050" fill="none" stroke="#475569" stroke-width="3" stroke-dasharray="8 6"/>
+<polyline points="150,160 450,160" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="450,160 436.18408508995674,165.84127513462977 436.18408508995674,154.15872486537023" fill="#475569"/>
+<text x="300.0" y="151.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Approve engineering plan</text>
+<polyline points="450,213 750,213" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750,213 736.1840850899567,218.84127513462977 736.1840850899567,207.15872486537023" fill="#475569"/>
+<text x="600.0" y="204.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Approve plan API</text>
+<polyline points="750,266 1050,266" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1050,266 1036.1840850899566,271.84127513462977 1036.1840850899566,260.15872486537023" fill="#475569"/>
+<text x="900.0" y="257.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Save approved plan version</text>
+<polyline points="150,319 450,319" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="450,319 436.18408508995674,324.84127513462977 436.18408508995674,313.15872486537023" fill="#475569"/>
+<text x="300.0" y="310.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Execute task; inspect proposal</text>
+<polyline points="450,372 750,372" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750,372 736.1840850899567,377.84127513462977 736.1840850899567,366.15872486537023" fill="#475569"/>
+<text x="600.0" y="363.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Execute / post-change APIs</text>
+<polyline points="750,425 1050,425" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1050,425 1036.1840850899566,430.84127513462977 1036.1840850899566,419.15872486537023" fill="#475569"/>
+<text x="900.0" y="416.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Persist proposal and review data</text>
+<polyline points="150,478 450,478" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="450,478 436.18408508995674,483.84127513462977 436.18408508995674,472.15872486537023" fill="#475569"/>
+<text x="300.0" y="469.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Review decision + documentation</text>
+<polyline points="450,531 750,531" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750,531 736.1840850899567,536.8412751346298 736.1840850899567,525.1587248653702" fill="#475569"/>
+<text x="600.0" y="522.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Prepare publication intent</text>
+<polyline points="750,584 1350,584" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1350,584 1336.1840850899566,589.8412751346298 1336.1840850899566,578.1587248653702" fill="#475569"/>
+<text x="1050.0" y="575.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Read permissions / pinned base</text>
+<polyline points="750,637 1050,637" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1050,637 1036.1840850899566,642.8412751346298 1036.1840850899566,631.1587248653702" fill="#475569"/>
+<text x="900.0" y="628.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Bind digest and draft version</text>
+<polyline points="150,690 450,690" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="450,690 436.18408508995674,695.8412751346298 436.18408508995674,684.1587248653702" fill="#475569"/>
+<text x="300.0" y="681.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Separate final approval</text>
+<polyline points="450,743 750,743" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750,743 736.1840850899567,748.8412751346298 736.1840850899567,737.1587248653702" fill="#475569"/>
+<text x="600.0" y="734.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Approve then execute publication</text>
+<polyline points="750,796 1350,796" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1350,796 1336.1840850899566,801.8412751346298 1336.1840850899566,790.1587248653702" fill="#475569"/>
+<text x="1050.0" y="787.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Create blobs / tree / commit / ref</text>
+<polyline points="750,849 1350,849" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1350,849 1336.1840850899566,854.8412751346298 1336.1840850899566,843.1587248653702" fill="#475569"/>
+<text x="1050.0" y="840.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Create PR on isolated branch</text>
+<polyline points="750,902 1050,902" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1050,902 1036.1840850899566,907.8412751346298 1036.1840850899566,896.1587248653702" fill="#475569"/>
+<text x="900.0" y="893.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Save commit SHA + PR URL</text>
+<polyline points="750,955 450,955" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="450,955 463.81591491004326,949.1587248653702 463.81591491004326,960.8412751346298" fill="#475569"/>
+<text x="600.0" y="946.96" text-anchor="middle" font-family="Arial" font-size="28" font-weight="400">Return truthful saved outcome</text>
+<rect x="25" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="150.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Developer</text>
+<rect x="325" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="450.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">React UI</text>
+<rect x="625" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="66.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">FastAPI</text>
+<text x="750.0" y="103.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">service</text>
+<rect x="925" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1050.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">PostgreSQL</text>
+<rect x="1225" y="30" width="250" height="90" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1350.0" y="84.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub</text></svg>

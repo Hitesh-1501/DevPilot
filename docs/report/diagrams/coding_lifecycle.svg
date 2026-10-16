@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1190" viewBox="0 0 1500 1190"><rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Owner + current approved</text>
+<text x="250.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">plan</text>
+<text x="250.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Lock eligible task</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Verify scope and pinned</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">SHA</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Fetch trusted originals</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Coding Agent</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Bounded structured</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">proposal</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="369.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Validate syntax / paths</text>
+<text x="750.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">/ patch</text>
+<text x="750.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Reject non-</text>
+<text x="750.0" y="480.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">implementation</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Persist proposal +</text>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">verification</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Acceptance review</text>
+<text x="250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">required</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Human inspects unified</text>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">diff</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Original / proposed line</text>
+<text x="750.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">numbers</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="929.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Missing specifications</text>
+<text x="250.0" y="966.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">or scope</text>
+<text x="250.0" y="1003.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Clarify; never force</text>
+<text x="250.0" y="1040.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">edits</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Explicit post-change</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">review</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">No automatic publication</text>
+<polyline points="460,135.0 540,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,135.0 526.1840850899567,140.84127513462977 526.1840850899567,129.15872486537023" fill="#475569"/>
+<polyline points="750.0,235 750.0,280 500,280 500,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="460,415.0 540,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,415.0 526.1840850899567,420.84127513462977 526.1840850899567,409.15872486537023" fill="#475569"/>
+<polyline points="750.0,515 750.0,540 490,540 490,695.0 460,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,695.0 473.81591491004326,689.1587248653702 473.81591491004326,700.8412751346298" fill="#475569"/>
+<polyline points="460,695.0 540,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,695.0 526.1840850899567,700.8412751346298 526.1840850899567,689.1587248653702" fill="#475569"/>
+<polyline points="750.0,235 750.0,280 480,280 480,975.0 460,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,975.0 473.81591491004326,969.1587248653702 473.81591491004326,980.8412751346298" fill="#475569"/>
+<polyline points="250.0,515 250.0,570 490,570 490,975.0 460,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,975.0 473.81591491004326,969.1587248653702 473.81591491004326,980.8412751346298" fill="#475569"/>
+<polyline points="750.0,795 750.0,875" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750.0,875 744.1587248653702,861.1840850899567 755.8412751346298,861.1840850899567" fill="#475569"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Owner + current approved</text>
+<text x="250.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">plan</text>
+<text x="250.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Lock eligible task</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Verify scope and pinned</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">SHA</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Fetch trusted originals</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Coding Agent</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Bounded structured</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">proposal</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="369.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Validate syntax / paths</text>
+<text x="750.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">/ patch</text>
+<text x="750.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Reject non-</text>
+<text x="750.0" y="480.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">implementation</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Persist proposal +</text>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">verification</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Acceptance review</text>
+<text x="250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">required</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Human inspects unified</text>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">diff</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Original / proposed line</text>
+<text x="750.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">numbers</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="929.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Missing specifications</text>
+<text x="250.0" y="966.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">or scope</text>
+<text x="250.0" y="1003.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Clarify; never force</text>
+<text x="250.0" y="1040.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">edits</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Explicit post-change</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">review</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">No automatic publication</text></svg>

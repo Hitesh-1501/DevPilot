@@ -25,6 +25,10 @@ export function AppSidebar({ mobileOpen = false, onNavigate }: { mobileOpen?: bo
   const location = useLocation();
   const profile = useProfileStore((state) => state.profile);
   const current = activeNavigation(location.pathname);
+  const workflowContext = /^\/issues\/([^/]+)\/(\d+)\/(workflow|engineering-plan)$/.exec(location.pathname);
+  const workflowTarget = workflowContext
+    ? `/issues/${workflowContext[1]}/${workflowContext[2]}/workflow${workflowContext[3] === "workflow" ? location.search : "?view=overview"}`
+    : "/engineering-plan";
 
   return (
     <aside className={`app-sidebar${mobileOpen ? " is-mobile-open" : ""}`} id="app-navigation" aria-label="Main navigation">
@@ -35,7 +39,7 @@ export function AppSidebar({ mobileOpen = false, onNavigate }: { mobileOpen?: bo
 
       <nav className="app-sidebar__nav" aria-label="Workspace">
         {navigation.map(({ label, to, icon: Icon }) => (
-          <Link key={to} to={to} className={`app-sidebar__link${current === to ? " is-active" : ""}`} aria-current={current === to ? "page" : undefined} title={label} onClick={onNavigate}>
+          <Link key={to} to={to === "/engineering-plan" ? workflowTarget : to} className={`app-sidebar__link${current === to ? " is-active" : ""}`} aria-current={current === to ? "page" : undefined} title={label} onClick={onNavigate}>
             <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
             <span>{label}</span>
           </Link>

@@ -24,6 +24,15 @@ export function currentWorkspaceView(run: WorkflowRun): WorkflowWorkspaceView {
   // A terminal cancellation remains authoritative even if an earlier task failed.
   if (run.status === "cancelled") return "overview";
   if (run.status === "completed") return "completed";
+  if (run.status === "running" && run.tasks.some((task) => task.status === "in_progress")) return "coding";
+  if (run.status === "running") {
+    const stage = run.stages.find((item) => item.status === "running")?.key ?? run.current_stage;
+    if (stage === "repository_analysis") return "repository";
+    if (stage === "task_breakdown") return "tasks";
+    if (stage === "coordinator") return "coordinator";
+    if (stage === "coding") return "coding";
+    return "overview";
+  }
   if (
     run.status === "failed" ||
     run.tasks.some((task) => task.status === "failed") ||
@@ -37,6 +46,39 @@ export function currentWorkspaceView(run: WorkflowRun): WorkflowWorkspaceView {
   return "overview";
 }
 
+/** Navigation only: retains the exact run and never invokes execution. */
+export function workspaceSearch(params: URLSearchParams, runId: string, view?: WorkflowWorkspaceView, extras?: { task?: string; file?: string }) {
+  const next = new URLSearchParams(params);
+  next.delete("start");
+  next.set("runId", runId);
+  if (view) next.set("view", view); else next.delete("view");
+  for (const key of ["task", "file"] as const) {
+    if (extras?.[key]) next.set(key, extras[key]); else next.delete(key);
+  }
+  return next;
+}
+
+export function activeStageView(run: WorkflowRun): WorkflowWorkspaceView | null {
+  if (["cancelled", "completed", "failed"].includes(run.status)) return null;
+  const view = currentWorkspaceView(run);
+  return view === "failed" || view === "overview" ? null : view;
+}
+
+export function nextWorkflowTask(run: WorkflowRun): WorkflowTask | undefined {
+  if (run.status !== "ready_for_execution") return undefined;
+  return run.tasks.find((task) => task.findings_artifact?.status === "review_required"
+      && task.dependencies.every((id) => run.tasks.some((dependency) => dependency.id === id && dependency.status === "completed")))
+    ?? run.tasks.find((task) => isTaskEligible(run, task));
+}
+
+export function eventIndicator(status: string): "completed" | "running" | "failed" | "cancelled" | "pending" {
+  if (["completed", "success"].includes(status)) return "completed";
+  if (["running", "in_progress"].includes(status)) return "running";
+  if (status === "failed") return "failed";
+  if (status === "cancelled") return "cancelled";
+  return "pending";
+}
+
 export function codingProgress(run: WorkflowRun): { status: StageStatus; label: string; completed: number; total: number; active: boolean } {
   const total = run.tasks.length;
   const completed = run.tasks.filter((task) => task.status === "completed").length;
@@ -44,6 +86,7 @@ export function codingProgress(run: WorkflowRun): { status: StageStatus; label: 
   const base = { total, completed, active };
   if (run.status === "cancelled") return { ...base, status: "skipped", label: "Cancelled" };
   if (total > 0 && completed === total) return { ...base, status: "completed", label: "Completed" };
+  if (active) return { ...base, status: "running", label: `In Progress (${completed}/${total})` };
   if (run.tasks.some((task) => task.status === "failed") || run.stages.some((stage) => stage.key === "coding" && stage.status === "failed")) return { ...base, status: "failed", label: "Failed" };
   if (completed > 0 || active) return { ...base, status: "running", label: `In Progress (${completed}/${total})` };
   const ready = run.tasks.some((task) => isTaskEligible(run, task));

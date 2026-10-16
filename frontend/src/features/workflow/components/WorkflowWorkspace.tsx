@@ -32,7 +32,7 @@ import type {
   WorkflowTask,
 } from "../api/workflowApi";
 import { RepositoryUnderstandingCard } from "./RepositoryUnderstandingCard";
-import { codingProgress, currentWorkspaceView, isTaskEligible, proposalProgress, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
+import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, isTaskEligible, nextWorkflowTask, proposalProgress, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
 import { diffCounts, parseUnifiedDiff } from "../utils/unifiedDiff";
 
 const STATUS_TONE: Record<WorkflowTask["status"], BadgeTone> = {
@@ -78,12 +78,13 @@ export function WorkflowStageRail({
   onSelect: (view: WorkflowWorkspaceView) => void;
 }) {
   const coding = codingProgress(run);
+  const activeView = activeStageView(run);
   const proposals = proposalProgress(run);
   const stages: Array<{ view: WorkflowWorkspaceView; label: string; stage?: WorkflowStage }> = [
     { view: "overview", label: "Overview" },
-    { view: "repository", label: "Repository Context", stage: run.stages.find((item) => item.key === "repository_analysis") },
-    { view: "coordinator", label: "Coordinator", stage: run.stages.find((item) => item.key === "coordinator") },
+    { view: "repository", label: "Repository Understanding", stage: run.stages.find((item) => item.key === "repository_analysis") },
     { view: "tasks", label: "Task Breakdown", stage: run.stages.find((item) => item.key === "task_breakdown") },
+    { view: "coordinator", label: "Coordinator Execution", stage: run.stages.find((item) => item.key === "coordinator") },
     { view: "coding", label: "Coding Agent", stage: run.stages.find((item) => item.key === "coding") },
     { view: "changes", label: "Code Changes", stage: run.stages.find((item) => item.key === "coding") },
   ];
@@ -92,18 +93,19 @@ export function WorkflowStageRail({
     <aside className="workflow-workspace__rail" aria-label="Workflow views">
       <div className="workflow-workspace__rail-title"><GitBranch size={17} /><span>Execution stages</span></div>
       <ol>
-        {stages.map((item, index) => {
+        {stages.map((item) => {
           const status = item.view === "coding" ? coding.status : item.view === "changes"
             ? proposals.status
-            : item.stage?.status ?? (item.view === "overview" ? "completed" : "pending");
-          const label = item.view === "coding" ? coding.label : item.view === "changes" ? proposals.label : status.replaceAll("_", " ");
+            : item.stage?.status ?? "pending";
+          const cancelled = run.status === "cancelled" && status !== "completed" && item.view !== "changes";
+          const label = item.view === "overview" ? "Saved run" : cancelled ? "Cancelled" : item.view === "coding" ? coding.label : item.view === "changes" ? proposals.label : status.replaceAll("_", " ");
           return (
             <li key={item.view}>
-              <button type="button" className={view === item.view ? "is-active" : ""} onClick={() => onSelect(item.view)}>
-                <span className={`workflow-stage-mark workflow-stage-mark--${status}`}>
-                  {item.view === "overview" ? <span>{index + 1}</span> : <StageMark status={status} active={item.view === "coding" ? coding.active : item.view !== "changes"} />}
+              <button type="button" aria-current={view === item.view ? "page" : undefined} className={`${view === item.view ? "is-selected" : ""} ${activeView === item.view ? "is-current" : ""}`} onClick={() => onSelect(item.view)}>
+                <span className={`workflow-stage-mark workflow-stage-mark--${cancelled ? "skipped" : status}`}>
+                  {cancelled ? <XCircle size={14} /> : item.view === "overview" ? <Bot size={15} /> : <StageMark status={status} active={item.view === "coding" ? coding.active : item.view !== "changes"} />}
                 </span>
-                <span><strong>{item.label}</strong><small>{label}</small></span>
+                <span><strong>{item.label}</strong><small>{label}{activeView === item.view ? " · Current" : ""}</small></span>
               </button>
             </li>
           );
@@ -118,7 +120,7 @@ export function WorkflowActivityPanel({ run }: { run: WorkflowRun }) {
   const contentId = useId();
   const completed = run.tasks.filter((task) => task.status === "completed").length;
   const currentTask = run.tasks.find((task) => task.id === run.current_task_id);
-  const events = [...run.events].reverse();
+  const events = [...run.events].sort((a, b) => b.sequence - a.sequence);
 
   return (
     <aside className="workflow-activity" aria-label="Workflow activity">
@@ -127,7 +129,7 @@ export function WorkflowActivityPanel({ run }: { run: WorkflowRun }) {
       <div id={contentId} className={`workflow-activity__content${mobileOpen ? " is-open" : ""}`}>
       <div className="workflow-activity__summary">
         <div><span>{run.status === "cancelled" ? "Last recorded stage" : "Recorded stage"}</span><strong>{stageLabel(run, run.current_stage)}</strong></div>
-        <div><span>Coding tasks</span><strong>{completed} / {run.tasks.length}</strong></div>
+        <div><span>Tasks prepared</span><strong>{completed} / {run.tasks.length}</strong></div>
         {currentTask && <div><span>{run.status === "cancelled" ? "Last selected task" : "Current task"}</span><strong>{currentTask.id}</strong></div>}
       </div>
       <ol className="workflow-activity__events">
@@ -139,40 +141,31 @@ export function WorkflowActivityPanel({ run }: { run: WorkflowRun }) {
 }
 
 function ActivityEvent({ event }: { event: WorkflowEvent }) {
-  const failed = event.status === "failed";
+  const status = eventIndicator(event.status);
   return (
-    <li className={failed ? "is-failed" : ""}>
-      <span className="workflow-activity__dot">{failed ? <XCircle size={13} /> : <Check size={12} />}</span>
-      <div><strong>{event.agent}</strong><p>{readableFailure(event.message)}</p><time dateTime={event.created_at}>{eventTime(event.created_at)} · {event.stage.replaceAll("_", " ")}</time></div>
+    <li className={`is-${status}`}>
+      <span className="workflow-activity__dot">{status === "completed" ? <Check size={12} /> : status === "failed" || status === "cancelled" ? <XCircle size={13} /> : status === "running" ? <Clock3 size={12} /> : <Circle size={9} />}</span>
+      <div><strong>{event.agent}</strong><p>{readableFailure(event.message)}</p><time dateTime={event.created_at} title={new Date(event.created_at).toLocaleString()}>{eventTime(event.created_at)} · {event.stage.replaceAll("_", " ")} · {event.status.replaceAll("_", " ")}</time></div>
     </li>
   );
 }
 
-export function WorkflowOverview({ run, onSelect }: { run: WorkflowRun; onSelect: (view: WorkflowWorkspaceView) => void }) {
-  const nextTask = run.tasks.find((task) => task.id === run.current_task_id) ?? run.tasks.find((task) => task.status === "ready");
-  return (
-    <div className="workflow-view-grid">
-      <section className="workflow-panel workflow-panel--hero">
-        <div className="workflow-panel__icon"><Bot size={22} /></div>
-        <div><span className="workflow-kicker">AI engineering workflow</span><h2>{run.status === "cancelled" ? "Cancelled workflow" : "Execution overview"}</h2><p>{run.status === "cancelled" ? "This run stopped before coding completed. The saved tasks and activity remain available for inspection." : "Review the saved run, its approved task scope, and the next eligible action."}</p></div>
-        {run.status !== "cancelled" && <button type="button" className="workflow-button workflow-button--primary" onClick={() => onSelect(currentWorkspaceView(run))}>Open current stage <ArrowRight size={15} /></button>}
-      </section>
-      <section className="workflow-panel">
-        <div className="workflow-panel__heading"><div><ListChecks size={18} /><span><strong>Approved task snapshot</strong><small>{run.tasks.length} persisted coding {run.tasks.length === 1 ? "task" : "tasks"}</small></span></div><button type="button" onClick={() => onSelect("tasks")}>View tasks <ChevronRight size={15} /></button></div>
-        <div className="workflow-overview-tasks">
-          {run.tasks.slice(0, 4).map((task) => <div key={task.id}><span>{task.order}</span><div><strong>{task.title}</strong><small>{task.id} · {task.dependencies.length ? `Depends on ${task.dependencies.join(", ")}` : "No prerequisites"}</small></div><Badge tone={STATUS_TONE[task.status]}>{task.findings_artifact?.status === "review_required" ? "Review required" : task.diagnostic?.blocked ? "Clarification required" : STATUS_LABEL[task.status]}</Badge></div>)}
-        </div>
-      </section>
-      <section className="workflow-panel workflow-overview-rules">
-        <div className="workflow-panel__heading"><div><ShieldCheck size={18} /><span><strong>Execution rules</strong><small>Enforced by the workflow service</small></span></div></div>
-        <ul><li>Only an approved, current engineering plan can start coding.</li><li>Dependencies unlock tasks in order.</li><li>File scope must be verified or explicitly authorized.</li><li>Generated changes remain proposals until separate publication approval.</li></ul>
-      </section>
-      <section className="workflow-panel workflow-overview-next">
-        <div className="workflow-panel__heading"><div><Clock3 size={18} /><span><strong>{run.status === "cancelled" ? "Last selected task" : "Next eligible action"}</strong><small>{nextTask ? nextTask.id : "No pending coding task"}</small></span></div></div>
-        {nextTask ? <><h3>{nextTask.title}</h3><p>{nextTask.description}</p><button type="button" className="workflow-button" onClick={() => onSelect("coding")}>{run.status === "cancelled" ? "Inspect saved task" : "Open Coding Agent"} <ArrowRight size={15} /></button></> : <p>All tasks in this run have reached a terminal state.</p>}
-      </section>
-    </div>
-  );
+export function WorkflowOverview({ run, onSelect, onOpen }: { run: WorkflowRun; onSelect: (view: WorkflowWorkspaceView) => void; onOpen: (task: WorkflowTask) => void }) {
+  const nextTask = nextWorkflowTask(run);
+  const completed = run.tasks.filter((task) => task.status === "completed").length;
+  const terminal = ["cancelled", "completed", "failed"].includes(run.status);
+  return <div className="workflow-overview-v3">
+    <section className="workflow-panel workflow-v3-hero">
+      <div className="workflow-v3-hero__title"><span className="workflow-panel__icon"><Bot size={25} /></span><div><span className="workflow-kicker">Approved plan execution</span><h2>{run.status === "cancelled" ? "Workflow cancelled" : run.status === "failed" ? "Workflow needs attention" : run.status === "completed" ? "Task preparation complete" : "Execution overview"}</h2><p>{terminal ? "Saved tasks, repository context and activity remain available for inspection." : "Follow the saved task graph and choose the next execution action."}</p></div></div>
+      <div className="workflow-v3-progress"><div><strong>{completed}<span> / {run.tasks.length}</span></strong><span>tasks prepared</span></div><div><strong>{run.tasks.length - completed}</strong><span>remaining</span></div>{run.status !== "cancelled" && <button type="button" className="workflow-button workflow-button--primary" onClick={() => onSelect(currentWorkspaceView(run))}>{terminal ? "Inspect run outcome" : "Open current stage"}<ArrowRight size={16} /></button>}</div>
+    </section>
+    <section className="workflow-panel workflow-v3-snapshot">
+      <div className="workflow-panel__heading"><div><ListChecks size={20} /><span><strong>Approved task snapshot</strong><small>{run.tasks.length} saved tasks · exact workflow run</small></span></div><button type="button" onClick={() => onSelect("tasks")}>View all <ChevronRight size={15} /></button></div>
+      {run.tasks.length ? <ol className="workflow-v3-task-list">{[...run.tasks].sort((a,b) => a.order - b.order).slice(0,4).map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task)}><span className={`workflow-v3-task-number ${task.status === "completed" ? "is-complete" : ""}`}>{task.status === "completed" ? <Check size={14} /> : task.order}</span><span><strong>{task.title}</strong><small>{task.id} · {task.dependencies.length ? `Depends on ${task.dependencies.join(", ")}` : "No prerequisites"}</small></span><Badge tone={STATUS_TONE[task.status]}>{task.findings_artifact?.status === "review_required" ? "Review required" : task.diagnostic?.blocked ? "Clarification required" : STATUS_LABEL[task.status]}</Badge><ChevronRight size={15} /></button></li>)}</ol> : <p>No runtime tasks have been saved yet.</p>}
+    </section>
+    <section className="workflow-panel workflow-v3-next"><div className="workflow-panel__heading"><div><Clock3 size={20} /><span><strong>{terminal ? "Saved run" : "Next eligible action"}</strong><small>{terminal ? "Execution is stopped" : "Dependencies and scope checked"}</small></span></div></div>{nextTask ? <><h3>{nextTask.title}</h3><p>{nextTask.description}</p><button type="button" className="workflow-button" onClick={() => onOpen(nextTask)}>{nextTask.findings_artifact ? "Review saved findings" : "Inspect task"}<ArrowRight size={15} /></button></> : <><h3>{terminal ? "Inspect the saved task graph" : "No executable task is ready"}</h3><p>{terminal ? "Viewing this run does not restart agents or publish changes." : "Review pending preparation, required clarification or failed dependencies."}</p><button type="button" className="workflow-button" onClick={() => onSelect("tasks")}>View tasks<ChevronRight size={15} /></button></>}</section>
+    <section className="workflow-panel workflow-v3-rules"><div className="workflow-panel__heading"><div><ShieldCheck size={20} /><span><strong>Execution rules</strong><small>You control every handoff</small></span></div></div><ul><li><CheckCircle2 size={16} /><span><strong>Approved scope only</strong>Tasks follow the saved plan and dependency order.</span></li><li><Files size={16} /><span><strong>Verify before coding</strong>Repository evidence and authorized file scope are checked independently.</span></li><li><ShieldCheck size={16} /><span><strong>Separate publication approval</strong>Prepared patches remain proposals until reviewed and approved.</span></li></ul></section>
+  </div>;
 }
 
 export function RepositoryView({ run }: { run: WorkflowRun }) {
@@ -180,16 +173,16 @@ export function RepositoryView({ run }: { run: WorkflowRun }) {
   return <RepositoryUnderstandingCard understanding={run.repository_understanding} />;
 }
 
-export function CoordinatorView({ run }: { run: WorkflowRun }) {
+export function CoordinatorView({ run, onOpen, onSelect }: { run: WorkflowRun; onOpen: (task: WorkflowTask) => void; onSelect: (view: WorkflowWorkspaceView) => void }) {
   const ready = run.tasks.filter((task) => task.status === "ready").length;
   const blocked = run.tasks.filter((task) => task.status === "pending").length;
-  return (
-    <div className="workflow-view-grid">
-      <section className="workflow-panel workflow-panel--hero"><div className="workflow-panel__icon"><Braces size={21} /></div><div><span className="workflow-kicker">Coordinator</span><h2>Execution coordination</h2><p>Task order and agent ownership from the persisted workflow state.</p></div></section>
-      <section className="workflow-panel workflow-coordinator-status"><div><span>{run.status === "cancelled" ? "Ready when cancelled" : "Ready now"}</span><strong>{ready}</strong></div><div><span>Waiting on dependencies</span><strong>{blocked}</strong></div><div><span>Completed</span><strong>{run.tasks.filter((task) => task.status === "completed").length}</strong></div></section>
-      <section className="workflow-panel workflow-panel--wide"><div className="workflow-panel__heading"><div><ListChecks size={18} /><span><strong>Coordinator queue</strong><small>Ordered by the saved task graph</small></span></div></div><TaskRows tasks={run.tasks} compact /></section>
-    </div>
-  );
+  const completed = run.tasks.filter((task) => task.status === "completed").length;
+  return <div className="workflow-coordinator-v3">
+    <section className="workflow-panel workflow-v3-hero"><div className="workflow-v3-hero__title"><span className="workflow-panel__icon"><Braces size={25} /></span><div><span className="workflow-kicker">Workflow coordinator</span><h2>Coordinator Execution</h2><p>Saved execution order, task dependencies and agent ownership.</p></div></div><div className="workflow-v3-progress"><div><strong>{completed}<span> / {run.tasks.length}</span></strong><span>tasks prepared</span></div><button type="button" className="workflow-button" onClick={() => onSelect("repository")}>Repository context<ChevronRight size={15} /></button></div></section>
+    <section className="workflow-panel workflow-coordinator-status"><div><span>{run.status === "cancelled" ? "Ready when cancelled" : "Ready tasks"}</span><strong>{ready}</strong></div><div><span>Waiting on dependencies</span><strong>{blocked}</strong></div><div><span>Prepared tasks</span><strong>{completed}</strong></div></section>
+    <section className="workflow-panel workflow-v3-queue"><div className="workflow-panel__heading"><div><ListChecks size={20} /><span><strong>Execution queue</strong><small>Ordered by the saved task graph</small></span></div><Badge tone="purple">{run.tasks.length} tasks</Badge></div>{run.tasks.length ? <TaskRows tasks={[...run.tasks].sort((a,b) => a.order - b.order)} compact onOpen={onOpen} /> : <p>No runtime tasks have been saved for this run.</p>}</section>
+    <div className="workflow-v3-footnote"><ShieldCheck size={16} /><span>Inspecting a task does not execute it. Prepared proposals still require implementation review and separate publication approval.</span></div>
+  </div>;
 }
 
 function TaskRows({ tasks, compact = false, onOpen }: { tasks: WorkflowTask[]; compact?: boolean; onOpen?: (task: WorkflowTask) => void }) {
@@ -233,8 +226,8 @@ export function CodingView({
       <section className="workflow-panel workflow-panel--hero"><div className="workflow-panel__icon"><Code2 size={22} /></div><div><span className="workflow-kicker">Coding Agent · {task.id}</span><h2>{task.title}</h2><p>{task.description}</p></div><Badge tone={STATUS_TONE[task.status]}>{active ? "In progress" : task.findings_artifact?.status === "review_required" ? "Review required" : task.diagnostic?.blocked ? "Clarification required" : STATUS_LABEL[task.status]}</Badge></section>
       {active && <div className="workflow-running-notice"><Loader2 className="workflow-spin" size={18} /><div><strong>Coding Agent request is running</strong><span>Waiting for a validated proposal. DevPilot does not report a percentage because the provider does not expose measurable progress.</span></div></div>}
       {requestError && <div className="workflow-running-notice workflow-running-notice--error"><AlertTriangle size={18} /><div><strong>This Coding Agent request did not complete</strong><span>Refresh to read the saved task outcome. If the request failed before execution, no proposal was saved.</span></div></div>}
-      {task.findings_artifact && <section className="workflow-panel"><h3>Repository inspection findings</h3><p>{task.findings_artifact.limitations}</p><code>{task.findings_artifact.source_revision}</code><ul>{task.findings_artifact.findings.map((finding) => <li key={finding.path}><code>{finding.path}</code><p>{finding.observation}</p><small>Saved AI inference � content fetched at pinned revision</small></li>)}</ul>{task.findings_artifact.status === "review_required" && run.status === "ready_for_execution" && <button className="workflow-button" disabled={isExecuting} onClick={() => onExecute(task.id, true)}>Confirm findings reviewed</button>}</section>}
-      {task.verification && <section className="workflow-panel"><h3>Proposal verification</h3><p>Proposal generated � patch validated � implementation acceptance requires human review � tests not run � human review pending.</p></section>}
+      {task.findings_artifact && <section className="workflow-panel"><h3>Repository inspection findings</h3><p>{task.findings_artifact.limitations}</p><code>{task.findings_artifact.source_revision}</code><ul>{task.findings_artifact.findings.map((finding) => <li key={finding.path}><code>{finding.path}</code><p>{finding.observation}</p><small>Saved AI inference · content fetched at pinned revision</small></li>)}</ul>{task.findings_artifact.status === "review_required" && run.status === "ready_for_execution" && <button className="workflow-button" disabled={isExecuting} onClick={() => onExecute(task.id, true)}>Confirm findings reviewed</button>}</section>}
+      {task.verification && <section className="workflow-panel"><h3>Proposal verification</h3><p>Proposal generated · patch validated · implementation acceptance requires human review · tests not run · human review pending.</p></section>}
       {task.diagnostic && <div className="workflow-running-notice workflow-running-notice--error"><AlertTriangle size={18} /><div><strong>{task.findings_artifact?.status === "review_required" ? "Findings await your review" : task.diagnostic.blocked ? "Clarification or repair required" : task.diagnostic.code}</strong><span>{task.diagnostic.message} ({task.diagnostic.phase})</span></div></div>}
       {run.status === "cancelled" && <div className="workflow-running-notice workflow-running-notice--cancelled"><XCircle size={18} /><div><strong>This workflow was cancelled</strong><span>The selected task is a saved snapshot. Start a new approved run to execute it.</span></div></div>}
       <section className="workflow-panel workflow-coding-scope"><div className="workflow-panel__heading"><div><Files size={18} /><span><strong>Authorized file scope</strong><small>{task.related_files_verified ? "Existing paths checked at the pinned revision" : "Create paths authorized by the approved plan"}</small></span></div></div>{task.related_files.length ? <ul>{task.related_files.map((path) => <li key={path}><FileCode2 size={14} /><code>{path}</code>{task.authorized_create_files.includes(path) ? <Badge tone="purple">Authorized create</Badge> : <Badge tone="green">Repository verified</Badge>}</li>)}</ul> : <p>No verified or authorized file scope is recorded.</p>}</section>
