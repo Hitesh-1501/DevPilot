@@ -15,6 +15,7 @@ from app.models.issue_analysis import IssueAnalysis
 from app.models.repository import Repository
 from app.models.user import User
 from app.models.workflow import WorkflowRun
+from app.services.workflow_service import task_snapshot_digest
 from app.tests.plan_fixtures import REVIEW_DETAILS
 from ai.agents.coding_agent.schemas import CodeChangeResult
 from ai.agents.post_change_schemas import (
@@ -134,13 +135,18 @@ def _patch_github(files=None):
     )
 
 
-async def _start(client: AsyncClient, seed, files=None):
+async def _start(client: AsyncClient, seed, files=None, *, plan_id=None, request_id=None):
     client_patch, tree_patch = _patch_github(files)
+    payload = {"repository_id": str(seed["repository"]), "issue_number": 5}
+    if plan_id is not None:
+        payload["plan_id"] = str(plan_id)
+    if request_id is not None:
+        payload["request_id"] = str(request_id)
 
     with client_patch, tree_patch:
         return await client.post(
             "/api/v1/workflows",
-            json={"repository_id": str(seed["repository"]), "issue_number": 5},
+            json=payload,
             headers=_auth(seed),
         )
 
@@ -242,9 +248,11 @@ async def test_start_runs_workflow_and_returns_timeline(client: AsyncClient):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ready_for_execution"
-    assert body["current_task_id"] == "T1"
+    assert body["current_task_id"] is None
     assert [t["id"] for t in body["tasks"]] == ["T1", "T2"]
-    assert body["tasks"][0]["status"] == "ready"
+    assert body["tasks"][0]["status"] == "pending"
+    assert body["tasks"][0]["diagnostic"]["code"] == "TASK_SCOPE_UNVERIFIED"
+    assert body["tasks"][0]["diagnostic"]["blocked"] is True
     assert body["repository_understanding"]["total_files"] == 2
 
     stages = {s["key"]: s["status"] for s in body["stages"]}
@@ -252,6 +260,7 @@ async def test_start_runs_workflow_and_returns_timeline(client: AsyncClient):
     assert stages["coordinator"] == "completed"
     assert stages["coding"] == "pending"
     assert body["events"][-1]["stage"] == "coordinator"
+    assert body["events"][-1]["status"] == "blocked"
 
 
 @pytest.mark.asyncio
@@ -436,6 +445,11 @@ async def test_execute_coding_task_persists_trusted_diff_and_proposed_branch(cli
     assert task["code_change"]["files"][0]["original_content"] == FILES[AUTH_FORM]
     assert "--- a/src/components/AuthForm.tsx" in task["code_change"]["files"][0]["patch"]
     assert FILES[AUTH_FORM] in llm.prompts[0]
+    task_events = [event for event in response.json()["events"] if event["task_id"] == "T1"]
+    assert {event["status"] for event in task_events} >= {"running", "completed"}
+    assert all("data" not in event for event in response.json()["events"])
+    restored = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert restored.json()["events"] == response.json()["events"]
 
 
 @pytest.mark.asyncio
@@ -452,7 +466,8 @@ async def test_file_actions_and_server_patches_survive_api_readback(client: Asyn
             await db.commit()
     run = await _start_verified(client, seed)
     class ActionLLM(CodingLLM):
-        async def generate_structured(self, *, response_model, **kwargs):
+        async def generate_structured(self, *, response_model, user_prompt, **kwargs):
+            self.prompts.append(user_prompt)
             return response_model.model_validate({
                 "task_id": "T1", "summary": "Propose the approved file action.",
                 "files": [{"path": path, "action": action, "explanation": "Perform the requested file action.", "new_content": "export const hasPassword = (value: string) => value.trim().length > 0;\n" if action == "create" else None}],
@@ -514,6 +529,103 @@ async def test_later_task_uses_prior_validated_change_as_its_baseline(client: As
     assert "// validated proposal" in second_llm.prompts[0]
     assert second.json()["status"] == "completed"
     assert {stage["key"]: stage["status"] for stage in second.json()["stages"]}["coding"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_dependent_task_can_modify_file_created_by_completed_task(client: AsyncClient):
+    path = "src/generated/MinuteFormatter.kt"
+    first_title = "Create minute formatter"
+    second_title = "Add negative-minute handling to formatter"
+    tasks = [
+        {**TASKS[0], "title": first_title, "description": "Create the approved Kotlin formatter.", "proposed_files": [path]},
+        {**TASKS[0], "id": "T2", "title": second_title, "description": "Reject negative minute values in the formatter.", "dependencies": ["T1"], "proposed_files": [path]},
+    ]
+    seed = await _seed(tasks=tasks)
+    async with AsyncSessionLocal() as db:
+        plan = await db.get(EngineeringPlan, seed["plan"])
+        plan.review_details = {
+            **plan.review_details,
+            "required_files": [{
+                "path": path,
+                "action": "create",
+                "provenance": "ai_suggestion",
+                "rationale": "Approved shared implementation file.",
+            }],
+        }
+        await db.commit()
+    run = await _start_verified(client, seed)
+    created = "fun formatMinutes(value: Long) = \"$value minutes\"\n"
+    updated = "fun formatMinutes(value: Long): String {\n    require(value >= 0)\n    return \"$value minutes\"\n}\n"
+
+    class FileLLM(CodingLLM):
+        def __init__(self, task_id, title, action, content):
+            super().__init__(task_id=task_id, path=path, new_content=content)
+            self.title = title
+            self.action = action
+
+        async def generate_structured(self, *, response_model, user_prompt, **kwargs):
+            self.prompts.append(user_prompt)
+            return response_model.model_validate({
+                "task_id": self.task_id,
+                "summary": "Implement the approved formatter behavior.",
+                "files": [{
+                    "path": path,
+                    "action": self.action,
+                    "explanation": "Implement the assigned Kotlin behavior.",
+                    "new_content": self.new_content,
+                }],
+                "requirement_evidence": [{
+                    "requirement": self.title,
+                    "paths": [path],
+                    "explanation": "The scoped formatter implements the approved task.",
+                }],
+            })
+
+    first_patches = _execution_patches(FileLLM("T1", first_title, "create", created))
+    with first_patches[0], first_patches[1], first_patches[2], first_patches[3]:
+        first = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert first.status_code == 200
+    assert first.json()["tasks"][1]["status"] == "ready"
+
+    second_llm = FileLLM("T2", second_title, "modify", updated)
+    second_patches = _execution_patches(second_llm)
+    with second_patches[0], second_patches[1], second_patches[2], second_patches[3]:
+        second = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed))
+    assert second.status_code == 200, second.text
+    second_task = second.json()["tasks"][1]
+    assert second_task["status"] == "completed"
+    changed = second_task["code_change"]["files"][0]
+    assert changed["action"] == "modify"
+    assert changed["original_content"] == created
+    assert "-fun formatMinutes(value: Long)" in changed["patch"]
+    assert "+    require(value >= 0)" in changed["patch"]
+    assert created in second_llm.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_execution_rejects_tampered_saved_task_snapshot_before_provider_call(client: AsyncClient):
+    seed = await _seed()
+    run = await _start_verified(client, seed)
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        tasks = [dict(item) for item in stored.tasks]
+        tasks[0]["dependencies"] = ["T2"]
+        stored.tasks = tasks
+        flag_modified(stored, "tasks")
+        await db.commit()
+
+    with patch("app.services.workflow_service.get_llm_client") as provider:
+        rejected = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute",
+            headers=_auth(seed),
+        )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "WORKFLOW_TASK_SNAPSHOT_INVALID"
+    provider.assert_not_called()
+    restored = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
+    assert restored["tasks"][0]["status"] == "pending"
+    assert restored["tasks"][0]["diagnostic"]["code"] == "WORKFLOW_TASK_SNAPSHOT_INVALID"
+    assert restored["tasks"][0]["code_change"] is None
 
 
 @pytest.mark.asyncio
@@ -850,7 +962,12 @@ async def test_legacy_testing_task_can_finish_as_repository_implementation_work(
         tasks[1]["related_files"] = [AUTH_FORM]
         tasks[1]["related_files_verified"] = True
         stored.tasks = tasks
+        stored.context = {
+            **stored.context,
+            "task_snapshot_sha256": task_snapshot_digest(tasks),
+        }
         flag_modified(stored, "tasks")
+        flag_modified(stored, "context")
         await db.commit()
 
     first_patches = _execution_patches(CodingLLM())
@@ -922,6 +1039,83 @@ async def test_concurrent_starts_reuse_one_persisted_run(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_regenerated_approved_plan_starts_new_bound_run_and_preserves_v1(client: AsyncClient):
+    v1_tasks = [{**TASKS[0], "title": "V1 task snapshot"}]
+    v2_tasks = [{**TASKS[0], "title": "V2 regenerated task snapshot"}, TASKS[1]]
+    seed = await _seed(tasks=v1_tasks)
+
+    first = await _start(client, seed, plan_id=seed["plan"], request_id=uuid4())
+    assert first.status_code == 200, first.text
+    v1_run = first.json()
+
+    async with AsyncSessionLocal() as db:
+        v1_plan = await db.get(EngineeringPlan, seed["plan"])
+        v2_plan = EngineeringPlan(
+            issue_id=v1_plan.issue_id,
+            analysis_id=v1_plan.analysis_id,
+            status="completed",
+            approval_status="awaiting_approval",
+            model_used="mock-v2",
+            summary="Regenerated V2",
+            approach="Use the regenerated task snapshot.",
+            tasks=v2_tasks,
+            testing_strategy=["Verify V2."],
+            review_details=REVIEW_DETAILS,
+        )
+        db.add(v2_plan)
+        await db.commit()
+        await db.refresh(v2_plan)
+        v2_plan_id = v2_plan.id
+
+    blocked = await _start(client, seed, plan_id=v2_plan_id, request_id=uuid4())
+    assert blocked.status_code == 400
+
+    approved = await client.post(
+        f"/api/v1/github/repositories/{seed['repository']}/issues/5/engineering-plan/{v2_plan_id}/approve",
+        headers=_auth(seed),
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["id"] == str(v2_plan_id)
+    assert approved.json()["approval_status"] == "approved"
+
+    second = await _start(client, seed, plan_id=v2_plan_id, request_id=uuid4())
+    assert second.status_code == 200, second.text
+    v2_run = second.json()
+
+    assert v2_run["id"] != v1_run["id"]
+    assert v1_run["plan_id"] == str(seed["plan"])
+    assert v2_run["plan_id"] == str(v2_plan_id)
+    assert [task["title"] for task in v1_run["tasks"]] == ["V1 task snapshot"]
+    assert [task["title"] for task in v2_run["tasks"]] == [
+        "V2 regenerated task snapshot", "Add tests",
+    ]
+
+    repeated = await _start(client, seed, plan_id=v2_plan_id, request_id=uuid4())
+    assert repeated.status_code == 200
+    assert repeated.json()["id"] == v2_run["id"]
+
+    restored_v1 = await client.get(f"/api/v1/workflows/{v1_run['id']}", headers=_auth(seed))
+    assert restored_v1.status_code == 200
+    assert restored_v1.json()["plan_id"] == str(seed["plan"])
+    assert [task["title"] for task in restored_v1.json()["tasks"]] == ["V1 task snapshot"]
+
+    async with AsyncSessionLocal() as db:
+        saved_v1 = await db.get(WorkflowRun, v1_run["id"])
+        saved_v2 = await db.get(WorkflowRun, v2_run["id"])
+        assert saved_v1.issue_id == saved_v2.issue_id
+        assert saved_v1.plan_id == seed["plan"]
+        assert saved_v2.plan_id == v2_plan_id
+        assert [task["title"] for task in saved_v1.tasks] == ["V1 task snapshot"]
+        assert [task["title"] for task in saved_v2.tasks] == [
+            "V2 regenerated task snapshot", "Add tests",
+        ]
+
+    stale_start = await _start(client, seed, plan_id=seed["plan"], request_id=uuid4())
+    assert stale_start.status_code == 400
+    assert stale_start.json()["error"]["code"] == "WORKFLOW_PLAN_NOT_APPROVED"
+
+
+@pytest.mark.asyncio
 async def test_legacy_inspection_repair_does_not_change_approved_plan(client: AsyncClient):
     original_tasks = [{**TASKS[0], "title": "Review existing Kotlin codebase and layout structure"}]
     seed = await _seed(tasks=original_tasks)
@@ -961,6 +1155,7 @@ async def test_kotlin_multi_file_replacement_and_deletion_persist_trusted_diff(c
         stored = await db.get(WorkflowRun, run["id"])
         stored.tasks[0].update(related_files=list(originals), related_files_verified=True)
         stored.context["repository_understanding"]["relevant_files"] = [{"path": path, "role": "Age calculation", "reason": "Approved task", "relevance": "high", "confidence": .8} for path in originals]
+        stored.context["task_snapshot_sha256"] = task_snapshot_digest(stored.tasks)
         flag_modified(stored, "tasks")
         flag_modified(stored, "context")
         await db.commit()
@@ -981,7 +1176,16 @@ async def test_kotlin_multi_file_replacement_and_deletion_persist_trusted_diff(c
     assert "-    val unused = 0" in files[0]["patch"]
     assert "+    require(days >= 0)" in files[0]["patch"]
     assert "+++ /dev/null" in files[1]["patch"]
-    assert task["verification"] == {"proposal": "generated", "patch": "validated", "implementation_acceptance": "review_required", "tests": "not_run", "human_review": "pending"}
+    assert task["verification"]["proposal"] == "generated"
+    assert task["verification"]["patch"] == "validated"
+    assert task["verification"]["implementation_acceptance"] == "review_required"
+    assert task["verification"]["tests"] == "not_run"
+    assert task["verification"]["human_review"] == "pending"
+    assert task["verification"]["source_revision"] == "a" * 40
+    assert task["verification"]["model_used"] == "deterministic-coding"
+    assert task["verification"]["validated_files"] == list(originals)
+    assert task["verification"]["validation_warnings"] == []
+    assert len(task["verification"]["task_snapshot_sha256"]) == 64
     saved = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
     assert saved["tasks"][0]["code_change"] == task["code_change"]
     assert saved["tasks"][0]["verification"] == task["verification"]

@@ -150,3 +150,33 @@ async def test_valid_source_change_cannot_mask_a_second_comment_only_source_edit
     with pytest.raises(CodingAcceptanceError) as caught:
         await CodingAgent(CodingLLM(output)).generate_code_change(inputs)
     assert caught.value.code == "PROPOSAL_NON_IMPLEMENTATION"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path,original,proposed", [
+    ("MainActivity.kt", 'val label = "Age in minutes"\n', 'val label = "Age  in minutes"\n'),
+    ("src/view.ts", 'export const label = "Age in minutes";\n', 'export const label = "Age  in minutes";\n'),
+    ("res/layout/view.xml", '<TextView text="Age in minutes" />\n', '<TextView text="Age  in minutes" />\n'),
+    ("src/helper.py", 'def helper():\n    return "Age in minutes"\n', 'def helper():\n    return "Age  in minutes"\n'),
+    ("src/helper.py", 'def helper(value):\n    if value:\n        return 1\n    return 0\n', 'def helper(value):\n    if value:\n        return 1\n        return 0\n'),
+])
+async def test_significant_string_whitespace_and_python_indentation_are_not_filler(path, original, proposed):
+    inputs = context()
+    inputs["files"][0].update(path=path, content=original)
+    output = payload()
+    output["files"][0].update(path=path, new_content=proposed)
+    output["requirement_evidence"][0]["paths"] = [path]
+    result = await CodingAgent(CodingLLM(output)).generate_code_change(inputs)
+    assert result.files[0].original_content == original
+    assert result.files[0].new_content == proposed
+
+
+@pytest.mark.asyncio
+async def test_documentation_whitespace_only_still_rejected():
+    inputs = context()
+    inputs["task"].update(type="documentation", title="Document helper input")
+    output = payload()
+    output["files"][0]["new_content"] = "\n" + inputs["files"][0]["content"]
+    with pytest.raises(CodingAcceptanceError) as caught:
+        await CodingAgent(CodingLLM(output)).generate_code_change(inputs)
+    assert caught.value.code == "PROPOSAL_NON_IMPLEMENTATION"

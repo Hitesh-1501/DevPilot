@@ -19,6 +19,7 @@ MESSAGES = {
     "TASK_CLARIFICATION_REQUIRED": "Clarification required: provide target behavior or UI specifications, acceptance checks and sufficient repository context in a revised approved plan.",
     "NON_CODE_TASK_UNSUPPORTED": "This inspection or requirements-gathering task cannot be completed by a file-change agent. Record findings and revise the approved plan into a specific implementation or documentation task.",
     "WORKFLOW_PLAN_STALE": "The saved plan is no longer current and approved. Review the current plan and start a new workflow.",
+    "WORKFLOW_TASK_SNAPSHOT_INVALID": "The saved task identity, dependencies or authorized file scope no longer match this workflow. Start a new workflow from the approved plan.",
     "TASK_SCOPE_UNVERIFIED": "The task has no verified or explicitly authorized file scope. Revise the plan and repository context.",
     "SOURCE_REVISION_MISSING": "The run has no valid pinned repository revision. Start a new workflow from the approved plan.",
     "SOURCE_CONTENT_UNAVAILABLE": "An authorized source file is unavailable at the pinned revision. Refresh repository evidence before coding.",

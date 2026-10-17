@@ -83,6 +83,39 @@ def test_empty_file_edges_require_a_real_diff():
     assert "diff" in " ".join(result.errors)
 
 
+def test_rejects_malformed_xml_content():
+    original = '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" />\n'
+    change = CodeChangeResult.model_validate({
+        "task_id": "T1",
+        "summary": "Update the approved layout.",
+        "files": [{
+            "path": "res/layout/main.xml",
+            "action": "modify",
+            "explanation": "Add the required view.",
+            "original_content": original,
+            "new_content": "<LinearLayout><TextView></LinearLayout>",
+            "patch": generate_unified_diff(
+                "res/layout/main.xml",
+                original,
+                "<LinearLayout><TextView></LinearLayout>",
+            ),
+        }],
+        "requirement_evidence": [{
+            "requirement": "Update layout",
+            "paths": ["res/layout/main.xml"],
+            "explanation": "Updates the approved layout.",
+        }],
+    })
+    result = PatchValidator().validate_code_change(
+        change,
+        expected_task_id="T1",
+        allowed_files={"res/layout/main.xml"},
+        trusted_originals={"res/layout/main.xml": original},
+    )
+    assert not result.is_valid
+    assert any("Invalid supported syntax" in error for error in result.errors)
+
+
 def test_explicit_create_scope_is_supported_but_configuration_is_still_protected():
     created = change(path="src/new_helper.py", action="create", original=None, proposed="x = 1\n")
     result = PatchValidator().validate_code_change(

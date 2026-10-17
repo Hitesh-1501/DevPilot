@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import uuid
 import asyncio
+import hashlib
+import hmac
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +50,22 @@ from github.repositories.contents import RepositoryContentFetcher
 from github.utils.exceptions import GitHubConnectionError, GitHubNotFoundError, GitHubPermissionError, GitHubRateLimitError, GitHubValidationError
 
 CANCELLABLE = (WorkflowStatus.RUNNING.value, WorkflowStatus.READY_FOR_EXECUTION.value)
+
+TASK_IDENTITY_FIELDS = (
+    "id", "title", "description", "type", "priority", "dependencies",
+    "estimated_complexity", "related_files", "related_files_verified",
+    "authorized_create_files", "expected_outcome", "order",
+)
+
+
+def task_snapshot_digest(tasks: list[dict]) -> str:
+    """Fingerprint immutable execution inputs without mutable status/results."""
+    snapshot = [
+        {field: task.get(field) for field in TASK_IDENTITY_FIELDS}
+        for task in sorted(tasks, key=lambda item: (int(item.get("order", 0)), str(item.get("id", ""))))
+    ]
+    payload = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 class WorkflowStartError(Exception):
@@ -179,9 +198,6 @@ class WorkflowService:
         status = final.get("status", WorkflowStatus.FAILED.value)
         finished = status in (WorkflowStatus.FAILED.value, WorkflowStatus.READY_FOR_EXECUTION.value)
 
-        await self._repository.append_events(
-            run, [event.model_dump(mode="json") for event in final.get("events", [])]
-        )
         verified_contents: dict[str, str] = {}
         remaining_chars = 40_000
         relevant = {
@@ -198,19 +214,74 @@ class WorkflowService:
                 task["status"] = "pending"
                 task["diagnostic"] = diagnostic("TASK_CLARIFICATION_REQUIRED", phase="task_acceptance", retryable=False, blocked=True)
             authorized_creates = set(task.get("authorized_create_files") or [])
-            verified = [p for p in task.get("related_files", []) if p in verified_contents]
-            task["related_files"] = list(dict.fromkeys([*verified, *authorized_creates]))
-            task["related_files_verified"] = bool(verified)
+            declared = list(dict.fromkeys(task.get("related_files", [])))
+            existing = [path for path in declared if path not in authorized_creates]
+            missing_evidence = [path for path in existing if path not in verified_contents]
+            task["related_files"] = declared
+            task["related_files_verified"] = bool(existing) and not missing_evidence
+            if missing_evidence and task.get("agent") != "clarification":
+                task["status"] = TaskStatus.PENDING.value
+                task["diagnostic"] = diagnostic(
+                    "TASK_SCOPE_UNVERIFIED",
+                    phase="repository_verification",
+                    retryable=False,
+                    blocked=True,
+                )
+        next_task = next(
+            (
+                task
+                for task in sorted(tasks, key=lambda item: int(item.get("order", 0)))
+                if task.get("status") == TaskStatus.READY.value
+                and not (task.get("diagnostic") or {}).get("blocked")
+            ),
+            None,
+        )
+        final_events = [event.model_dump(mode="json") for event in final.get("events", [])]
+        graph_task_id = final.get("current_task_id")
+        next_task_id = next_task.get("id") if next_task else None
+        if graph_task_id != next_task_id:
+            final_events = [
+                event
+                for event in final_events
+                if not (
+                    event.get("stage") == WorkflowStage.COORDINATOR.value
+                    and event.get("data", {}).get("task_id") == graph_task_id
+                )
+            ]
+            if next_task_id:
+                final_events.append(
+                    ExecutionEvent(
+                        stage=WorkflowStage.COORDINATOR.value,
+                        agent="Coordinator Agent",
+                        status="completed",
+                        message=f"Task {next_task_id} is ready for its supported executor.",
+                        data={"task_id": next_task_id},
+                    ).model_dump(mode="json")
+                )
+            else:
+                final_events.append(
+                    ExecutionEvent(
+                        stage=WorkflowStage.COORDINATOR.value,
+                        agent="Coordinator Agent",
+                        status="blocked",
+                        message=(
+                            "No task has repository-verified or explicitly authorized file scope. "
+                            "Approve a corrected plan before implementation."
+                        ),
+                    ).model_dump(mode="json")
+                )
+        await self._repository.append_events(run, final_events)
         context = ContextManager().snapshot(final)
         if request_id:
             context["start_request_id"] = request_id
         context["verified_file_contents"] = verified_contents
+        context["task_snapshot_sha256"] = task_snapshot_digest(tasks)
 
         await self._repository.save_result(
             run,
             status=status,
             current_stage=final.get("current_stage"),
-            current_task_id=final.get("current_task_id"),
+            current_task_id=next_task_id,
             stage_status=final.get("stage_status", {}),
             tasks=tasks,
             context=context,
@@ -282,6 +353,16 @@ class WorkflowService:
             raise WorkflowTaskError("Repository ownership does not match this workflow.", status_code=403)
         if run.status != WorkflowStatus.READY_FOR_EXECUTION.value:
             raise WorkflowTaskError(f"Workflow cannot execute tasks in '{run.status}' state.")
+        saved_digest = (run.context or {}).get("task_snapshot_sha256")
+        if saved_digest is not None and (
+            not isinstance(saved_digest, str)
+            or not hmac.compare_digest(saved_digest, task_snapshot_digest(run.tasks or []))
+        ):
+            raise WorkflowTaskError(
+                "The saved task snapshot no longer matches this workflow.",
+                code="WORKFLOW_TASK_SNAPSHOT_INVALID",
+                status_code=409,
+            )
 
         matches = [(index, item) for index, item in enumerate(run.tasks or []) if item.get("id") == task_id]
         if len(matches) != 1:
@@ -376,7 +457,9 @@ class WorkflowService:
                     raise WorkflowTaskError("Verified coding context exceeds the 40,000-character limit.", code="CODING_CONTEXT_INVALID")
                 originals[path] = fetched.text
 
-            # Earlier validated proposals form the in-memory baseline for later tasks.
+            # Earlier validated proposals form the in-memory baseline for later
+            # tasks, including files that did not exist at the pinned revision.
+            target_scope = set(target.get("related_files") or [])
             for prior in sorted(tasks, key=lambda item: int(item.get("order", 0))):
                 if prior.get("id") == task_id:
                     break
@@ -384,18 +467,21 @@ class WorkflowService:
                     continue
                 for changed in (prior.get("code_change") or {}).get("files", []):
                     path = changed.get("path")
-                    if path not in originals:
+                    if path not in target_scope:
                         continue
                     if changed.get("action") == "delete":
                         originals.pop(path, None)
                     elif isinstance(changed.get("new_content"), str):
                         originals[path] = changed["new_content"]
+                        authorized_creates.discard(path)
 
             analysis = await IssueAnalysisRepository(self._repository.db).get_by_id(plan.analysis_id)
             state = self._build_state(
                 run, run.repository, run.issue, plan, analysis, source_revision=source_revision
             )
-            state["tasks"] = [ExecutableTask.model_validate(item) for item in tasks]
+            execution_tasks = [dict(item) for item in tasks]
+            execution_tasks[task_index]["authorized_create_files"] = sorted(authorized_creates)
+            state["tasks"] = [ExecutableTask.model_validate(item) for item in execution_tasks]
             state["current_task_id"] = task_id
             state["file_contents"] = originals
             state["repository_understanding"] = RepositoryUnderstanding.model_validate(
@@ -457,6 +543,11 @@ class WorkflowService:
             "proposal": "generated", "patch": "validated",
             "implementation_acceptance": "review_required",
             "tests": "not_run", "human_review": "pending",
+            "source_revision": source_revision,
+            "task_snapshot_sha256": (run.context or {}).get("task_snapshot_sha256"),
+            "model_used": llm_client.model_name,
+            "validated_files": validation.validated_files,
+            "validation_warnings": validation.warnings,
         }
         tasks[task_index] = target
         completed_ids = {item["id"] for item in tasks if item.get("status") == TaskStatus.COMPLETED.value}
@@ -719,7 +810,10 @@ class WorkflowService:
 
     async def record_task_rejection(self, run_id, task_id, github_account, code: str) -> None:
         """Retain safe pre-claim diagnostics without turning a rejection into execution."""
-        if code not in {"WORKFLOW_PLAN_STALE", "TASK_SCOPE_UNVERIFIED", "SOURCE_REVISION_MISSING"}:
+        if code not in {
+            "WORKFLOW_PLAN_STALE", "WORKFLOW_TASK_SNAPSHOT_INVALID",
+            "TASK_SCOPE_UNVERIFIED", "SOURCE_REVISION_MISSING",
+        }:
             return
         try:
             run = await self._repository.get_by_id_for_update(run_id)
