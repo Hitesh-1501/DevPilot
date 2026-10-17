@@ -119,3 +119,34 @@ async def test_kotlin_import_only_does_not_satisfy_functional_task():
     with pytest.raises(CodingAcceptanceError) as caught:
         await CodingAgent(CodingLLM(output)).generate_code_change(inputs)
     assert caught.value.code == "PROPOSAL_NON_IMPLEMENTATION"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path,original,commented,changed", [
+    ("src/view.ts", "export const minutes = (days: number) => days * 24;\n", "// Convert days\nexport const minutes = (days: number) => days * 24;\n", "export const minutes = (days: number) => days * 24 * 60;\n"),
+    ("res/layout/view.xml", '<TextView text="Hours" />\n', '<!-- Convert label -->\n<TextView text="Hours" />\n', '<TextView text="Minutes" />\n'),
+])
+async def test_typescript_and_xml_reject_filler_but_accept_source_changes(path, original, commented, changed):
+    inputs = context()
+    inputs["task"]["type"] = "frontend"
+    inputs["files"][0].update(path=path, content=original)
+    output = payload()
+    output["files"][0].update(path=path, new_content=commented)
+    output["requirement_evidence"][0]["paths"] = [path]
+    with pytest.raises(CodingAcceptanceError) as caught:
+        await CodingAgent(CodingLLM(output)).generate_code_change(inputs)
+    assert caught.value.code == "PROPOSAL_NON_IMPLEMENTATION"
+    output["files"][0]["new_content"] = changed
+    assert (await CodingAgent(CodingLLM(output)).generate_code_change(inputs)).files
+
+
+@pytest.mark.asyncio
+async def test_valid_source_change_cannot_mask_a_second_comment_only_source_edit():
+    inputs = context()
+    inputs["files"].append({"path": "src/other.py", "content": "def other():\n    return 1\n"})
+    output = payload()
+    output["files"].append({"path": "src/other.py", "action": "modify", "explanation": "Filler", "new_content": "# Filler comment\ndef other():\n    return 1\n"})
+    output["requirement_evidence"][0]["paths"].append("src/other.py")
+    with pytest.raises(CodingAcceptanceError) as caught:
+        await CodingAgent(CodingLLM(output)).generate_code_change(inputs)
+    assert caught.value.code == "PROPOSAL_NON_IMPLEMENTATION"

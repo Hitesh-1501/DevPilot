@@ -16,7 +16,7 @@ def generate_unified_diff(path: str, original_content: str | None, new_content: 
         for line in difflib.unified_diff(
             (original_content or "").splitlines(keepends=True),
             (new_content or "").splitlines(keepends=True),
-            fromfile=f"a/{path}",
+            fromfile="/dev/null" if original_content is None else f"a/{path}",
             tofile="/dev/null" if new_content is None and original_content is not None else f"b/{path}",
         )
     )

@@ -8,6 +8,9 @@ from ai.agents.task_breakdown.findings import saved_inspection
     ("Review existing Kotlin codebase and layout structure", "repository_inspection"),
     ("Define UI requirements and design specifications", "clarification"),
     ("Research user preferences", "clarification"),
+    ("Prepare design specifications", "clarification"),
+    ("Document implementation requirements", "clarification"),
+    ("Inspect repository structure", "repository_inspection"),
     ("Implement empty date validation", "coding_agent"),
     ("Document date input requirements in README", "coding_agent"),
 ])

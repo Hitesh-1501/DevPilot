@@ -95,4 +95,4 @@ async def test_agent_can_create_an_explicit_context_file():
     result = await CodingAgent(CodingLLM(create)).generate_code_change(create_context)
 
     assert result.files[0].original_content is None
-    assert result.files[0].patch.startswith("--- a/devpilot-publication-smoke.md")
+    assert result.files[0].patch.startswith("--- /dev/null\n+++ b/devpilot-publication-smoke.md\n")

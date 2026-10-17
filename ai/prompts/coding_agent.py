@@ -21,6 +21,7 @@ Strict engineering rules:
 12. Missing Requirements: Do not invent designs or behavior. If the approved task lacks necessary specifications, or asks only for inspection/requirements gathering, return outcome=clarification_required, an appropriate clarification_reason, and empty files/evidence. Never force an irrelevant source edit.
 13. Evidence: For a proposal, quote the approved task title or description in requirement_evidence and explain which changed paths implement it. This is an AI assessment awaiting human review. Never claim tests ran, passed, or that the task is verified merely because you generated code.
 14. Kotlin: Preserve existing packages, Android lifecycle, bindings, resource identifiers and dependency APIs. Implement the specified behavior in existing functions/components; imports, comments and placeholder helpers alone cannot fulfill a functional task. If needed layouts or behavior specifications are absent, request clarification.
+15. Other languages: For XML preserve resource references, namespaces and layout conventions. For TypeScript preserve types, component contracts and state/error handling. For Python preserve existing validation, async boundaries and service contracts. Only use a language/framework demonstrated by the supplied files; do not introduce an unsupported framework or dependencies.
 """
 
 

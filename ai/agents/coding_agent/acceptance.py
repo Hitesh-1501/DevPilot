@@ -19,7 +19,11 @@ class CodingAcceptanceError(LLMGenerationError):
 def inspection_only(task: dict) -> bool:
     title = str(task.get("title", "")).casefold()
     inspection = re.match(r"^(inspect|investigate|analyse|analyze|audit|review|research|explore|understand)\b", title)
-    gathering = re.match(r"^(define|gather|collect|clarify|finalize|finalise)\b", title) and re.search(r"requirements?|specifications?|wireframes?|mockups?", title)
+    gathering = re.match(r"^(define|gather|collect|clarify|finalize|finalise|prepare)\b", title) and re.search(r"requirements?|specifications?|wireframes?|mockups?", title)
+    # Producing a named documentation file is an implementation task; an
+    # unspecified request to document requirements is a clarification handoff.
+    if re.match(r"^document\b", title) and re.search(r"requirements?|specifications?", title):
+        gathering = not re.search(r"\b(readme|changelog|markdown)\b|\.[a-z0-9]{1,8}\b", title)
     implementation = re.search(r"\b(implement|fix|add|create|modify|update|remove|refactor|write)\b", title)
     return bool((inspection or gathering) and not implementation)
 
@@ -27,7 +31,7 @@ def inspection_only(task: dict) -> bool:
 def require_code_task(task: dict) -> None:
     if inspection_only(task):
         raise CodingAcceptanceError(
-            "This task requests inspection or requirements gathering. Record the findings and revise the approved plan into a specific implementation or documentation task; this workflow has no non-code completion contract.",
+            "This task requests inspection or requirements gathering. Use the inspection findings workflow when repository evidence is available; otherwise revise and approve the plan with explicit requirements before coding.",
             code="NON_CODE_TASK_UNSUPPORTED", blocked=True,
         )
     description = str(task.get("description", "")).strip().casefold()
@@ -128,6 +132,15 @@ def validate_acceptance(result, context: dict) -> None:
     changed = [file for file in result.files if "".join((file.original_content or "").split()) != "".join((file.new_content or "").split())]
     if not changed:
         raise CodingAcceptanceError("Whitespace-only changes do not fulfill this task.", code="PROPOSAL_NON_IMPLEMENTATION")
+    if not _documentation_task(task):
+        for file in changed:
+            original_tokens = _code_tokens(file.path, file.original_content)
+            proposed_tokens = _code_tokens(file.path, file.new_content)
+            if original_tokens is not None and proposed_tokens is not None and original_tokens == proposed_tokens:
+                raise CodingAcceptanceError(
+                    "A functional proposal requires a substantive change in each source file. This file changes only comments or formatting; remove filler edits or revise the approved documentation scope.",
+                    code="PROPOSAL_NON_IMPLEMENTATION",
+                )
     if not _documentation_task(task) and not any(
         (old := _code_tokens(file.path, file.original_content)) is not None
         and (new := _code_tokens(file.path, file.new_content)) is not None and old != new
