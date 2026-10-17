@@ -24,3 +24,8 @@ Render/state tests use the same deterministic data:
 Fixture observations are not evidence of live AI generation or real repository
 execution. The four saved file proposals include real create/modify/delete diff
 structures solely for browser and renderer verification.
+
+Task 05 also uses this harness. `scenario=versions` includes two task versions of
+one path, `invalid` has a mismatched patch path, and `long` contains long lines,
+multiple hunks and a missing-final-newline notice. Explicit unknown task/file
+selectors show recovery instead of falling back to another saved proposal.
