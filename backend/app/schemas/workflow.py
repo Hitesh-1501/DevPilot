@@ -49,10 +49,11 @@ class WorkflowTaskResponse(BaseModel):
     code_change: dict[str, Any] | None = None
     diagnostic: dict[str, Any] | None = None
     findings_artifact: InspectionArtifact | None = None
-    verification: dict[str, str] | None = None
+    verification: dict[str, Any] | None = None
 
 
 class WorkflowEventResponse(BaseModel):
+    task_id: str | None = None
     sequence: int
     stage: str
     agent: str

@@ -170,17 +170,21 @@ class ContextManager:
         if understanding:
             wanted = set(task.related_files)
             file_contents = state.get("file_contents", {})
-            context["files"] = [
-                {
-                    "path": f.path,
-                    "role": f.role,
-                    "reason": f.reason,
-                    "relevance": f.relevance.value,
-                    "content": file_contents.get(f.path),
-                }
-                for f in understanding.relevant_files
-                if f.path in wanted
-            ]
+            relevant = {item.path: item for item in understanding.relevant_files}
+            context["files"] = []
+            for path in task.related_files:
+                item = relevant.get(path)
+                if item is None and path not in file_contents:
+                    continue
+                context["files"].append(
+                    {
+                        "path": path,
+                        "role": item.role if item else "validated prior-task baseline",
+                        "reason": item.reason if item else "Produced by a completed dependency in this exact saved workflow.",
+                        "relevance": item.relevance.value if item else "high",
+                        "content": file_contents.get(path),
+                    }
+                )
             context["files"].extend(
                 {
                     "path": path,

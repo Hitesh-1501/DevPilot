@@ -129,8 +129,10 @@ def validate_acceptance(result, context: dict) -> None:
         evidence_paths.update(evidence.paths)
     if evidence_paths != paths:
         raise CodingAcceptanceError("The proposal must explain how each changed file addresses a quoted approved task requirement.", code="PROPOSAL_EVIDENCE_MISSING")
-    changed = [file for file in result.files if "".join((file.original_content or "").split()) != "".join((file.new_content or "").split())]
-    if not changed:
+    # Preserve whitespace inside strings and Python block structure. The token/AST
+    # comparison below rejects formatting and comment-only functional edits.
+    changed = [file for file in result.files if (file.original_content or "") != (file.new_content or "")]
+    if not changed or (_documentation_task(task) and all("".join((file.original_content or "").split()) == "".join((file.new_content or "").split()) for file in changed)):
         raise CodingAcceptanceError("Whitespace-only changes do not fulfill this task.", code="PROPOSAL_NON_IMPLEMENTATION")
     if not _documentation_task(task):
         for file in changed:

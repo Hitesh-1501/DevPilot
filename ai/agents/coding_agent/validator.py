@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import posixpath
+import xml.etree.ElementTree as ElementTree
 from collections.abc import Collection, Mapping
 
 from ai.agents.coding_agent.main import generate_unified_diff
@@ -56,7 +57,9 @@ class PatchValidator:
                 ast.parse(content, filename=path)
             elif path.lower().endswith(".json"):
                 json.loads(content)
-        except (SyntaxError, ValueError) as error:
+            elif path.lower().endswith(".xml"):
+                ElementTree.fromstring(content)
+        except (SyntaxError, ValueError, ElementTree.ParseError) as error:
             return [f"Invalid supported syntax for '{path}': {error}"]
         return []
 

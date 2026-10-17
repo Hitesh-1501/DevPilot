@@ -117,6 +117,7 @@ def _task_to_response(task: dict[str, Any]) -> WorkflowTaskResponse:
 
 def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
     stages = []
+    task_ids = {task.get("id") for task in run.tasks}
 
     for stage, label, agent in STAGE_DEFINITIONS:
         stage_events = [e for e in run.events if e.stage == stage.value]
@@ -153,6 +154,11 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         events=[
             WorkflowEventResponse(
                 sequence=e.sequence,
+                task_id=(
+                    e.data["task_id"]
+                    if isinstance((e.data or {}).get("task_id"), str)
+                    and e.data["task_id"] in task_ids else None
+                ),
                 stage=e.stage,
                 agent=e.agent,
                 status=e.status,

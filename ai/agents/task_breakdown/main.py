@@ -9,7 +9,7 @@ from ai.graph.state import ExecutableTask, RepositoryUnderstanding, TaskStatus
 from ai.tools.tokens import tokenize, tokens_match
 from ai.agents.task_breakdown.execution import execution_method
 
-MAX_RELATED_FILES = 5
+MAX_RELATED_FILES = 12
 PRIORITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 PATH_HINTS = {
@@ -49,6 +49,12 @@ class TaskBreakdownAgent:
             scoped_required = list(task.proposed_files) or [
                 path for path in required_paths if path.casefold() in task_text
             ]
+            if len(scoped_required) > MAX_RELATED_FILES:
+                raise ValueError(
+                    f"Task {task.id} authorizes {len(scoped_required)} files; "
+                    f"the bounded Coding Agent limit is {MAX_RELATED_FILES}. "
+                    "Split the approved task into smaller dependency-ordered tasks."
+                )
             authorized_creates = [
                 path for path in scoped_required
                 if path not in source_paths
