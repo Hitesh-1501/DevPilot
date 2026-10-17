@@ -11,10 +11,11 @@ import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
 import { PostChangePanel } from "../components/PostChangePanel";
 import { PublicationPanel } from "../components/PublicationPanel";
 import {
-  CodingView, CompletedView, CoordinatorView,
+  CompletedView, CoordinatorView,
   FailedView, RepositoryView, TasksView,
   WorkflowActivityPanel, WorkflowOverview, WorkflowStageRail,
 } from "../components/WorkflowWorkspace";
+import { CodingView } from "../components/WorkflowCoding";
 import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
 import { currentWorkspaceView, isWorkspaceView, workspaceSearch, shouldShowCodingRequestError, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
 import type { FileChange, WorkflowTask } from "../api/workflowApi";
@@ -30,6 +31,7 @@ import "../styles/workflow.css";
 import "../styles/section-06.css";
 import "../styles/section-06-1.css";
 import "../styles/workflow-workspace.css";
+import "../styles/workflow-coding.css";
 
 const VIEW_TITLES: Record<WorkflowWorkspaceView, string> = {
   overview: "Workflow Overview", repository: "Repository Understanding",
@@ -52,6 +54,7 @@ export default function WorkflowPage() {
   const planQuery = useLatestPlan(repositoryId, issueNo);
   const selectedRunQuery = useWorkflowById(selectedRunId);
   const startLock = useRef(false);
+  const taskLock = useRef(false);
   const start = useStartWorkflow(repositoryId, issueNo);
   const cancel = useCancelWorkflow(repositoryId, issueNo);
   const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
@@ -90,6 +93,8 @@ export default function WorkflowPage() {
   if (planQuery.isError) return <ErrorState message={getApiErrorMessage(planQuery.error, "Couldn't load the current plan.")} onRetry={() => void planQuery.refetch()} />;
   if (runsQuery.isError || (selectedRunId && selectedRunQuery.isError)) return <ErrorState message={getApiErrorMessage(selectedRunId ? selectedRunQuery.error : runsQuery.error, "Couldn't load the AI workflow. Try again in a moment.")} onRetry={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())} />;
   if (selectedRunId && run && (run.repository_id !== repositoryId || run.issue_number !== issueNo)) return <ErrorState message="This workflow run does not belong to the repository and issue in the current route." onRetry={() => setSearchParams({})} />;
+  if (run && selectedTaskId && !run.tasks.some((task) => task.id === selectedTaskId)) return <ErrorState message="This task was not found in the selected saved workflow run." onRetry={() => setSearchParams(workspaceSearch(searchParams, run.id, "tasks"))} />;
+  if (run && view === "diff" && selectedFilePath && !selectedTask?.code_change?.files.some((file) => file.path === selectedFilePath)) return <ErrorState message="This file was not found in the selected task's saved proposal." onRetry={() => setSearchParams(workspaceSearch(searchParams, run.id, "changes", selectedTask ? {task: selectedTask.id} : undefined))} />;
 
   const actionError = start.isError ? getApiErrorMessage(start.error, "Couldn't start the AI workflow. Try again.")
     : cancel.isError ? "Couldn't cancel this workflow. Refresh before trying again."
@@ -105,12 +110,13 @@ export default function WorkflowPage() {
     start.mutate(plan?.id, { onSuccess: (created) => setSearchParams({ runId: created.id }), onSettled: () => { startLock.current = false; } });
   };
   const handleExecuteTask = (taskId: string, review = false) => {
-    if (!run) return;
+    if (!run || taskLock.current || executeTask.isPending) return;
+    taskLock.current = true;
     setExecutingTaskId(taskId);
     executeTask.reset();
     executeTask.mutate({ runId: run.id, taskId, review }, {
       onSuccess: (updated) => { const task = updated.tasks.find((item) => item.id === taskId); setView(task?.status === "failed" ? "failed" : updated.status === "completed" ? "completed" : "coding", { task: taskId }); },
-      onSettled: () => setExecutingTaskId(null),
+      onSettled: () => { taskLock.current = false; setExecutingTaskId(null); },
     });
   };
   const openTask = (task: WorkflowTask) => setView("coding", { task: task.id });
@@ -128,7 +134,7 @@ export default function WorkflowPage() {
         {canCancel && <button type="button" className="workflow-button workflow-button--danger" onClick={() => run && cancel.mutate(run.id)} disabled={cancel.isPending}><XCircle size={14} />{cancel.isPending ? "Cancelling…" : "Cancel run"}</button>}
       </div>
     </header>
-    {isManualView && run && <div className="workflow-inspection-banner"><span><Bot size={16} />You are inspecting a saved view. <strong>{run.status === "cancelled" ? "This workflow was cancelled." : `The current view is ${VIEW_TITLES[currentWorkspaceView(run)]}.`}</strong></span><button type="button" onClick={returnToCurrent}>{run.status === "cancelled" ? "Return to Run Overview" : "Return to Current View"} <ChevronRight size={14} /></button></div>}
+    {isManualView && run && <div className="workflow-inspection-banner"><span><Bot size={16} />You are inspecting a saved view. <strong>{run.status === "cancelled" ? "This workflow was cancelled." : `The current view is ${VIEW_TITLES[currentWorkspaceView(run)]}.`}</strong></span><button type="button" onClick={returnToCurrent}>{run.status === "cancelled" ? "Return to Run Overview" : "Return to Current Stage"} <ChevronRight size={14} /></button></div>}
     {actionError && <div className="ai-analysis-alert"><AlertCircle size={16} /><span>{actionError}</span></div>}
 
     {!run && <WorkflowStart plan={plan} repositoryId={repositoryId} issueNo={issueNo} pending={start.isPending} onStart={handleStart} onPlan={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan`)} />}
@@ -140,9 +146,9 @@ export default function WorkflowPage() {
         {view === "repository" && <RepositoryView run={run} />}
         {view === "coordinator" && <CoordinatorView run={run} onOpen={openTask} onSelect={setView} />}
         {view === "tasks" && <TasksView run={run} onOpen={openTask} />}
-        {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && shouldShowCodingRequestError(run, selectedTask?.id)} onExecute={handleExecuteTask} />}
-        {view === "changes" && <ChangesView run={run} onDiff={openDiff} />}
-        {view === "diff" && <DiffView run={run} task={selectedTask} file={selectedFile} onSelect={openDiff} />}
+        {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && shouldShowCodingRequestError(run, selectedTask?.id) ? getApiErrorMessage(executeTask.error, "Unable to prepare this task.") : null} onExecute={handleExecuteTask} onSelect={setView} onPlan={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan?plan=${encodeURIComponent(run.plan_id)}`)} onRefresh={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())} />}
+        {view === "changes" && <ChangesView run={run} taskId={selectedTaskId} onDiff={openDiff} onAll={() => setView("changes")} />}
+        {view === "diff" && <DiffView run={run} task={selectedTask} file={selectedFile} onSelect={openDiff} onBack={() => setView("changes", selectedTask ? {task: selectedTask.id} : undefined)} />}
         {view === "completed" && <CompletedView run={run} onSelect={setView} onContinue={() => setShowPostCodingRunId(run.id)} />}
         {view === "failed" && <FailedView run={run} task={run.tasks.find((task) => task.status === "failed") ?? null} canRetry={Boolean(canRetryRun)} isRetrying={start.isPending || executeTask.isPending} onRetryTask={handleExecuteTask} onRetryRun={handleStart} />}
         {showPostCodingRunId === run.id && view === "completed" && <section className="workflow-panel workflow-post-coding" id="post-coding"><div className="workflow-panel__heading"><div><ShieldCheck size={18} /><span><strong>Post-coding review handoff</strong><small>Separate impact, testing, review, and documentation stage</small></span></div></div>{run.post_change ? <PostChangePanel result={run.post_change} /> : <><p>Coding is complete. Running these agents does not publish or create a pull request. Executable tests remain opt-in and use the existing allowlisted isolated runner.</p><label><input type="checkbox" checked={executeIsolatedTests} onChange={(event) => setExecuteIsolatedTests(event.target.checked)} />Execute applicable allowlisted tests in the isolated runner</label><button type="button" className="workflow-button workflow-button--primary" onClick={() => postChange.mutate({ runId: run.id, executeTests: executeIsolatedTests })} disabled={postChange.isPending}><ShieldCheck size={15} />{postChange.isPending ? "Running post-coding agents…" : "Run post-coding review agents"}</button></>}</section>}

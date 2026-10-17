@@ -10,6 +10,20 @@ const compiled = buildSync({
     contents: `import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
       import { WorkflowStageRail, WorkflowActivityPanel, WorkflowOverview, CoordinatorView } from "../components/WorkflowWorkspace";
+      import { CodingView } from "../components/WorkflowCoding";
+      import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
+      import { workflowFixture } from "../../../../qa/workflowFixtures";
+      export { workflowFixture };
+      export function renderCoding(run, taskId = "T3") {
+        return renderToStaticMarkup(React.createElement(CodingView, {run, task: run.tasks.find(task => task.id === taskId), onExecute() {}, onSelect() {}, onPlan() {}, onRefresh() {}, isExecuting: false, requestError: null}));
+      }
+      export function renderChanges(run, taskId) {
+        return renderToStaticMarkup(React.createElement(ChangesView, {run, taskId, onDiff() {}, onAll() {}}));
+      }
+      export function renderDiff(run, index = 0) {
+        const task = run.tasks[1];
+        return renderToStaticMarkup(React.createElement(DiffView, {run, task, file: task.code_change.files[index], onSelect() {}, onBack() {}}));
+      }
       export function render(view, run, selected = "overview") {
         const Component = { rail: WorkflowStageRail, activity: WorkflowActivityPanel, overview: WorkflowOverview, coordinator: CoordinatorView }[view];
         return renderToStaticMarkup(React.createElement(Component, { run, view: selected, onSelect() {}, onOpen() {} }));
@@ -19,7 +33,7 @@ const compiled = buildSync({
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
   banner: { js: `import { createRequire } from "node:module"; const require = createRequire(${JSON.stringify(fileURLToPath(new URL("../../../../package.json", import.meta.url)))});` },
 });
-const { render } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
+const { render, renderCoding, renderChanges, renderDiff, workflowFixture } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
 
 function fixture(status = "ready_for_execution") {
   return {
@@ -74,4 +88,56 @@ test("activity rendering reflects persisted event status and missing history", (
   assert.match(render("activity", saved), /class="is-running"/);
   saved.events = [];
   assert.match(render("activity", saved), /No events have been persisted/);
+});
+
+test("diff inspection selects Code Changes without moving the actual current stage", () => {
+  const markup = render("rail", fixture(), "diff");
+  assert.match(markup, /aria-current="page" class="is-selected "/);
+  assert.match(markup, /class=" is-current"/);
+  assert.match(markup, /Code Changes/);
+});
+
+
+test("coding separates task preparation from proposals and reviewed inspections", () => {
+  const markup = renderCoding(workflowFixture());
+  assert.match(markup, /2\/3 tasks prepared/);
+  assert.match(markup, /code proposals/);
+  assert.match(markup, /Run Coding Agent/);
+  assert.doesNotMatch(markup, /Tests passed|60%/);
+});
+
+test("unverified blocked failed cancelled tasks show correct recovery", () => {
+  assert.match(renderCoding(workflowFixture("unverified")), /Unverified candidate/);
+  assert.doesNotMatch(renderCoding(workflowFixture("unverified")), /Run Coding Agent/);
+  assert.match(renderCoding(workflowFixture("blocked")), /Review \/ revise engineering plan/);
+  assert.doesNotMatch(renderCoding(workflowFixture("blocked")), /Run Coding Agent|Retry Coding Agent/);
+  assert.match(renderCoding(workflowFixture("failed")), /Retry Coding Agent/);
+  assert.doesNotMatch(renderCoding(workflowFixture("cancelled")), /Run Coding Agent|Retry Coding Agent/);
+});
+
+test("inspection findings require review without a code proposal", () => {
+  const markup = renderCoding(workflowFixture("inspection"), "T1");
+  assert.match(markup, /Confirm findings reviewed/);
+  assert.doesNotMatch(markup, /Run Coding Agent|Code proposal saved/);
+});
+
+test("proposal scope survives persisted read-back and excludes inspection output", () => {
+  const saved = JSON.parse(JSON.stringify(workflowFixture()));
+  assert.match(renderChanges(saved, "T2"), /4 unique files/);
+  assert.match(renderChanges(saved, "T1"), /No code proposal yet/);
+  assert.match(renderCoding(saved, "T2"), /View this task&#x27;s code changes/);
+});
+
+test("created modified deleted diffs retain markers and provenance", () => {
+  const saved = workflowFixture();
+  assert.match(renderDiff(saved), /workflow-diff__delete/);
+  assert.match(renderDiff(saved), /workflow-diff__add/);
+  assert.match(renderDiff(saved), /@@ -1,4 \+1,4 @@/);
+  assert.match(renderDiff(saved, 2), /\/dev\/null/);
+  assert.match(renderDiff(saved, 3), /workflow-diff__delete/);
+  assert.doesNotMatch(renderDiff(saved, 2), /workflow-diff__delete/);
+  assert.match(renderDiff(workflowFixture("historical")), /trusted baseline validation was not recorded/);
+  saved.tasks[1].code_change.files[0].patch = null;
+  assert.match(renderDiff(saved), /No unified patch was saved/);
+  assert.doesNotMatch(renderDiff(saved), /workflow-diff__add/);
 });

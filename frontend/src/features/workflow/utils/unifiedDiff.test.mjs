@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diffCounts, parseUnifiedDiff } from "./unifiedDiff.ts";
+import { diffCounts, inspectFilePatch, parseUnifiedDiff } from "./unifiedDiff.ts";
 
 const patch = (body, oldRange = "1,2", newRange = "1,2") =>
   `--- a/src/file.ts\n+++ b/src/file.ts\n@@ -${oldRange} +${newRange} @@\n${body}`;
@@ -48,4 +48,21 @@ test("Kotlin behavioral replacement and removed variable preserve both line numb
   assert.deepEqual(lines.filter(line => line.kind === "delete").map(line => [line.oldNumber, line.newNumber]), [[2, null], [3, null]]);
   assert.deepEqual(lines.filter(line => line.kind === "add").map(line => [line.oldNumber, line.newNumber]), [[null, 2], [null, 3]]);
   assert.deepEqual(diffCounts(fixturePatch), {added: 2, removed: 2});
+});
+
+
+test("source lines resembling file headers inside a hunk remain additions/removals", () => {
+  const saved = patch("--- old\n+++ new\n", "1", "1");
+  assert.deepEqual(diffCounts(saved), {added: 1, removed: 1});
+  assert.equal(inspectFilePatch(saved, "src/file.ts", "modify").valid, true);
+});
+
+test("display validation checks hunk counts, paths and actions", () => {
+  assert.equal(inspectFilePatch(patch("-old\n+new\n", "1", "1"), "src/file.ts", "modify").valid, true);
+  assert.equal(inspectFilePatch(patch("+new\n", "0,0", "1"), "src/file.ts", "create").valid, true);
+  assert.equal(inspectFilePatch("--- /dev/null\n+++ b/new.kt\n@@ -0,0 +1 @@\n+val answer = 42\n", "new.kt", "create").valid, true);
+  assert.equal(inspectFilePatch("--- a/old.kt\n+++ /dev/null\n@@ -1 +0,0 @@\n-val old = 0\n", "old.kt", "delete").valid, true);
+  assert.equal(inspectFilePatch(null, "src/file.ts", "modify").valid, false);
+  assert.equal(inspectFilePatch(patch("-old\n+new\n"), "src/file.ts", "modify").valid, false);
+  assert.equal(inspectFilePatch(patch("-old\n+new\n", "1", "1"), "different.ts", "modify").valid, false);
 });

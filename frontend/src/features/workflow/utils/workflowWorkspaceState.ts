@@ -124,3 +124,21 @@ export function proposalProgress(run: WorkflowRun): { status: StageStatus; label
     ? { status: "completed", label: "Completed" }
     : { status: "running", label: `Proposals available (${count}/${coding.total})` };
 }
+
+/** The persisted completed enum includes reviewed inspections, not only code. */
+export function taskProgress(run: WorkflowRun) {
+  return {
+    total: run.tasks.length,
+    prepared: run.tasks.filter((task) => task.status === "completed").length,
+    proposals: run.tasks.filter((task) => task.code_change?.files.length).length,
+    inspections: run.tasks.filter((task) => task.status === "completed" && task.findings_artifact?.status === "reviewed").length,
+  };
+}
+
+export function taskLabel(task: WorkflowTask): string {
+  if (task.status === "failed") return "Failed";
+  if (task.findings_artifact) return task.findings_artifact.status === "reviewed" ? "Findings reviewed" : "Findings await review";
+  if (task.diagnostic?.blocked) return "Clarification / repair required";
+  if (task.status === "completed" && task.code_change) return "Proposal saved";
+  return ({pending: "Waiting", ready: "Ready", in_progress: "Executing", failed: "Failed", completed: "Prepared"})[task.status];
+}

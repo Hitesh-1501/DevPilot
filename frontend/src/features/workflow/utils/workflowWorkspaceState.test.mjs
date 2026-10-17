@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { URLSearchParams } from "node:url";
-import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, workspaceSearch } from "./workflowWorkspaceState.ts";
+import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, taskLabel, taskProgress, workspaceSearch } from "./workflowWorkspaceState.ts";
 
 const run = (status, taskStatus = "ready", stageStatus = "completed") => ({
   status,
@@ -151,4 +151,16 @@ test("activity indicators do not invent successful completion", () => {
   assert.equal(eventIndicator("failed"), "failed");
   assert.equal(eventIndicator("cancelled"), "cancelled");
   assert.equal(eventIndicator("unknown"), "pending");
+});
+
+test("reviewed inspections are not counted as implementation proposals and failures remain visible", () => {
+  const saved = codingRun(["completed", "completed", "ready"]);
+  saved.tasks[0].findings_artifact = {status: "reviewed"};
+  saved.tasks[1].code_change = {files: [{path: "MainActivity.kt"}]};
+  assert.deepEqual(taskProgress(saved), {total: 3, prepared: 2, proposals: 1, inspections: 1});
+  assert.equal(taskLabel(saved.tasks[0]), "Findings reviewed");
+  assert.equal(taskLabel(saved.tasks[1]), "Proposal saved");
+  saved.tasks[0].status = "failed";
+  assert.equal(taskLabel(saved.tasks[0]), "Failed");
+  assert.equal(taskProgress(saved).inspections, 0);
 });
