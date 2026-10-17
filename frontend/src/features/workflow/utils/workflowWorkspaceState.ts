@@ -71,11 +71,12 @@ export function nextWorkflowTask(run: WorkflowRun): WorkflowTask | undefined {
     ?? run.tasks.find((task) => isTaskEligible(run, task));
 }
 
-export function eventIndicator(status: string): "completed" | "running" | "failed" | "cancelled" | "pending" {
+export function eventIndicator(status: string): "completed" | "running" | "failed" | "cancelled" | "blocked" | "pending" {
   if (["completed", "success"].includes(status)) return "completed";
   if (["running", "in_progress"].includes(status)) return "running";
   if (status === "failed") return "failed";
   if (status === "cancelled") return "cancelled";
+  if (["blocked", "review_required", "rejected"].includes(status)) return "blocked";
   return "pending";
 }
 
@@ -88,6 +89,7 @@ export function codingProgress(run: WorkflowRun): { status: StageStatus; label: 
   if (total > 0 && completed === total) return { ...base, status: "completed", label: "Completed" };
   if (active) return { ...base, status: "running", label: `In Progress (${completed}/${total})` };
   if (run.tasks.some((task) => task.status === "failed") || run.stages.some((stage) => stage.key === "coding" && stage.status === "failed")) return { ...base, status: "failed", label: "Failed" };
+  if (!run.tasks.some((task) => isTaskEligible(run, task)) && executionCounts(run).blocked > 0) return { ...base, status: "pending", label: run.tasks.some((task) => task.findings_artifact?.status === "review_required") ? "Findings await review" : "Clarification required" };
   if (completed > 0 || active) return { ...base, status: "running", label: `In Progress (${completed}/${total})` };
   const ready = run.tasks.some((task) => isTaskEligible(run, task));
   if (!ready && run.tasks.some((task) => task.diagnostic?.blocked)) return { ...base, status: "pending", label: "Clarification required" };
@@ -101,7 +103,7 @@ export function isTaskEligible(run: WorkflowRun, task: WorkflowTask): boolean {
   const inspection = task.agent === "repository_inspection";
   const repair = inspection && task.diagnostic?.code === "NON_CODE_TASK_UNSUPPORTED";
   const agent = inspection || task.agent === "coding_agent" || (["testing_agent", "documentation_agent"].includes(task.agent) && ["testing", "documentation"].includes(task.type));
-  return run.status === "ready_for_execution" && (repair || (task.diagnostic?.retryable !== false && !task.diagnostic?.blocked))
+  return !task.code_change && !task.findings_artifact && run.status === "ready_for_execution" && (repair || (task.diagnostic?.retryable !== false && !task.diagnostic?.blocked))
     && (repair || ["ready", "failed"].includes(task.status)) && agent && scope
     && task.dependencies.every((id) => run.tasks.some((dependency) => dependency.id === id && dependency.status === "completed"));
 }
@@ -139,6 +141,45 @@ export function taskLabel(task: WorkflowTask): string {
   if (task.status === "failed") return "Failed";
   if (task.findings_artifact) return task.findings_artifact.status === "reviewed" ? "Findings reviewed" : "Findings await review";
   if (task.diagnostic?.blocked) return "Clarification / repair required";
-  if (task.status === "completed" && task.code_change) return "Proposal saved";
+  if (task.code_change) return "Proposal saved";
   return ({pending: "Waiting", ready: "Ready", in_progress: "Executing", failed: "Failed", completed: "Prepared"})[task.status];
+}
+
+/** Mutually exclusive outstanding categories; terminal runs have no executable actions. */
+export function executionCounts(run: WorkflowRun) {
+  const counts = { ready: 0, waiting: 0, blocked: 0, running: 0, failed: 0 };
+  for (const task of run.tasks) {
+    if (task.status === "failed") { counts.failed++; continue; }
+    if (task.status === "completed" || task.code_change || task.findings_artifact?.status === "reviewed") continue;
+    if (run.status === "running" && task.status === "in_progress") counts.running++;
+    else if (isTaskEligible(run, task)) counts.ready++;
+    else if (task.diagnostic?.blocked || task.diagnostic?.retryable === false || task.findings_artifact?.status === "review_required") counts.blocked++;
+    else if (task.dependencies.some((id) => !run.tasks.some((dep) => dep.id === id && dep.status === "completed"))) counts.waiting++;
+  }
+  return counts;
+}
+
+
+export type TimelineState = "neutral" | "completed" | "running" | "pending" | "failed" | "blocked" | "cancelled" | "available";
+
+/** Presentation only: never advances a stage or upgrades a saved task result. */
+export function timelineStage(run: WorkflowRun, view: WorkflowWorkspaceView): { state: TimelineState; label: string; current: boolean } {
+  const current = activeStageView(run) === view;
+  if (view === "overview") return {state: "neutral", label: "Saved run", current: false};
+  if (view === "changes") {
+    const count = run.tasks.filter((task) => task.code_change?.files.length).length;
+    return {state: count ? "available" : "pending", label: count ? `${count} proposal${count === 1 ? "" : "s"} saved` : "No proposals yet", current: false};
+  }
+  const key = ({repository: "repository_analysis", tasks: "task_breakdown", coordinator: "coordinator", coding: "coding"} as Partial<Record<WorkflowWorkspaceView, string>>)[view];
+  const persisted = run.stages.find((stage) => stage.key === key)?.status ?? "pending";
+  const coding = view === "coding" ? codingProgress(run) : null;
+  if ((coding?.status ?? persisted) === "completed" || run.status === "cancelled" && view === "coding" && (persisted === "completed" || Boolean(coding?.total && coding.completed === coding.total))) return {state: "completed", label: "Completed", current};
+  if (run.status === "cancelled") {
+    return {state: run.current_stage === key ? "cancelled" : "pending", label: run.current_stage === key ? "Cancelled" : persisted === "running" ? "Stopped · run cancelled" : "Pending · run cancelled", current: false};
+  }
+  const status = coding?.status ?? persisted;
+  if (status === "failed") return {state: "failed", label: "Failed", current: false};
+  if (view === "coding" && status === "pending" && executionCounts(run).blocked > 0) return {state: "blocked", label: coding!.label, current};
+  if (status === "running") return {state: "running", label: coding?.label ?? "In progress", current};
+  return {state: "pending", label: coding?.label ?? (status === "skipped" ? "Skipped" : "Pending"), current};
 }

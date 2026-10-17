@@ -54,7 +54,9 @@ test("historical rail selection is distinct from current coding stage without ch
   const markup = render("rail", saved, "repository");
   assert.match(markup, /aria-current="page" class="is-selected "/);
   assert.match(markup, /class=" is-current"/);
-  assert.match(markup, /In Progress \(1\/3\) · Current/);
+  assert.match(markup, /In Progress \(1\/3\)/);
+  assert.match(markup, /workflow-stage-current/);
+  assert.match(markup, /workflow-stage-selected/);
   assert.equal(JSON.stringify(saved), before);
 });
 
@@ -140,4 +142,45 @@ test("created modified deleted diffs retain markers and provenance", () => {
   saved.tasks[1].code_change.files[0].patch = null;
   assert.match(renderDiff(saved), /No unified patch was saved/);
   assert.doesNotMatch(renderDiff(saved), /workflow-diff__add/);
+});
+
+
+test("saved proposal with stale ready status displays saved results without execution", () => {
+  const saved = workflowFixture();
+  saved.tasks[1].status = "ready";
+  const markup = renderCoding(saved, "T2");
+  assert.match(markup, /Proposal saved|Code proposal saved/);
+  assert.doesNotMatch(markup, /Run Coding Agent/);
+  assert.match(markup, /View unified diff/);
+});
+
+test("changes distinguish unique paths from multiple task versions and historical provenance", () => {
+  const saved = workflowFixture("historical");
+  saved.tasks[2].code_change = JSON.parse(JSON.stringify(saved.tasks[1].code_change));
+  saved.tasks[2].code_change.files = [saved.tasks[2].code_change.files[0]];
+  const markup = renderChanges(saved);
+  assert.match(markup, /4 unique files · 5 saved file versions/);
+  assert.match(markup, /Repository baseline validation was not recorded/);
+  assert.match(markup, /Search changed files/);
+});
+
+test("activity keeps newest sequence first, displays task reference and does not mutate records", () => {
+  const saved = fixture();
+  saved.events.push({...saved.events[0], sequence: 2, task_id: "T2", status: "blocked", message: "Latest clarification"});
+  const before = JSON.stringify(saved);
+  const markup = render("activity", saved);
+  assert.match(markup, /Coordinator · T2/);
+  assert.match(markup, /is-blocked/);
+  assert.ok(markup.indexOf("Latest clarification") < markup.indexOf("Saved running event"));
+  assert.equal(JSON.stringify(saved), before);
+});
+
+
+test("coding labels dependency waits and missing completed artifacts honestly", () => {
+  const saved = workflowFixture();
+  saved.tasks[1].status = "pending";
+  assert.match(renderCoding(saved), /Waiting on dependencies/);
+  assert.doesNotMatch(renderCoding(saved), /Run Coding Agent/);
+  saved.tasks[2].status = "completed";
+  assert.match(renderCoding(saved), /No result artifact recorded/);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { URLSearchParams } from "node:url";
-import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, taskLabel, taskProgress, workspaceSearch } from "./workflowWorkspaceState.ts";
+import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, taskLabel, taskProgress, timelineStage, workspaceSearch } from "./workflowWorkspaceState.ts";
 
 const run = (status, taskStatus = "ready", stageStatus = "completed") => ({
   status,
@@ -163,4 +163,73 @@ test("reviewed inspections are not counted as implementation proposals and failu
   saved.tasks[0].status = "failed";
   assert.equal(taskLabel(saved.tasks[0]), "Failed");
   assert.equal(taskProgress(saved).inspections, 0);
+});
+
+
+test("saved proposals cannot be regenerated even with an inconsistent historical ready status", () => {
+  const saved = codingRun(["ready"]);
+  saved.tasks[0].code_change = {files: [{path: "MainActivity.kt"}]};
+  assert.equal(taskLabel(saved.tasks[0]), "Proposal saved");
+  assert.equal(isTaskEligible(saved, saved.tasks[0]), false);
+  assert.equal(nextWorkflowTask(saved), undefined);
+});
+
+test("blocked history events are distinct from pending and failed events", () => {
+  assert.equal(eventIndicator("blocked"), "blocked");
+  assert.equal(eventIndicator("review_required"), "blocked");
+});
+
+
+test("dependency waits, blocked requirements, failures and running tasks count separately", () => {
+  const saved = codingRun(["completed", "pending", "pending", "failed", "in_progress"], "running", "running");
+  saved.tasks[1].diagnostic = {blocked: true};
+  saved.tasks[2].dependencies = ["T2"];
+  assert.deepEqual(executionCounts(saved), {ready: 0, waiting: 1, blocked: 1, running: 1, failed: 1});
+  saved.status = "cancelled";
+  assert.equal(executionCounts(saved).running, 0);
+  assert.equal(executionCounts(saved).ready, 0);
+});
+
+
+test("a failed task still counts as failed if an older proposal is present", () => {
+  const saved = codingRun(["failed"]);
+  saved.tasks[0].code_change = {files: [{path: "MainActivity.kt"}]};
+  assert.equal(executionCounts(saved).failed, 1);
+  assert.equal(taskLabel(saved.tasks[0]), "Failed");
+});
+
+
+test("timeline keeps current execution separate from proposal availability", () => {
+  const saved = codingRun(["completed", "ready"]);
+  saved.tasks[0].code_change = {files: [{path: "MainActivity.kt"}]};
+  assert.deepEqual(timelineStage(saved, "coding"), {state: "running", label: "In Progress (1/2)", current: true});
+  assert.deepEqual(timelineStage(saved, "changes"), {state: "available", label: "1 proposal saved", current: false});
+});
+
+test("cancelled timeline marks only the recorded stopping stage and preserves completed history", () => {
+  const saved = codingRun(["ready", "pending"], "pending", "cancelled");
+  saved.current_stage = "coordinator";
+  saved.stages.push({key: "repository_analysis", status: "completed"}, {key: "coordinator", status: "running"});
+  assert.deepEqual(timelineStage(saved, "repository"), {state: "completed", label: "Completed", current: false});
+  assert.equal(timelineStage(saved, "coordinator").state, "cancelled");
+  assert.equal(timelineStage(saved, "coding").state, "pending");
+  assert.equal(timelineStage(saved, "overview").state, "neutral");
+  assert.equal(timelineStage(saved, "coding").current, false);
+  saved.stages[0].status = "completed";
+  assert.equal(timelineStage(saved, "coding").state, "completed");
+});
+
+test("timeline distinguishes failed coding, blocked clarification and preparation in progress", () => {
+  const saved = codingRun(["pending"]);
+  saved.tasks[0].diagnostic = {blocked: true, retryable: false};
+  assert.equal(timelineStage(saved, "coding").state, "blocked");
+  assert.equal(timelineStage(saved, "coding").current, true);
+  saved.tasks[0].status = "failed";
+  assert.equal(timelineStage(saved, "coding").state, "failed");
+  assert.equal(timelineStage(saved, "coding").current, false);
+  saved.status = "running";
+  saved.stages.push({key: "repository_analysis", status: "running"});
+  assert.equal(timelineStage(saved, "repository").current, true);
+  assert.equal(timelineStage(saved, "repository").state, "running");
+  assert.equal(timelineStage(saved, "coding").current, false);
 });
