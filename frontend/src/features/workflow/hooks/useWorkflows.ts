@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import axios from "axios";
 import { useRef } from "react";
-import { getLatestEngineeringPlan } from "../../issues/api/engineeringPlanApi";
+import { listEngineeringPlans } from "../../issues/api/engineeringPlanApi";
 import {
   cancelWorkflow,
   reviewInspectionFindings,
@@ -21,6 +20,7 @@ import {
 } from "../api/workflowApi";
 
 import { isWorkflowExecuting } from "../utils/workflowWorkspaceState";
+import { selectWorkflowPlan } from "../utils/workflowBinding";
 
 const POLL_MS = 2000;
 
@@ -28,8 +28,8 @@ export const workflowKeys = {
   all: ["workflows"] as const,
   issue: (repositoryId: string, issueNumber: number) =>
     ["workflows", "issue", repositoryId, issueNumber] as const,
-  plan: (repositoryId: string, issueNumber: number) =>
-    ["workflows", "plan", repositoryId, issueNumber] as const,
+  plan: (repositoryId: string, issueNumber: number, planId?: string | null) =>
+    ["workflows", "plan", repositoryId, issueNumber, planId ?? "latest"] as const,
   mine: ["workflows", "mine"] as const,
   detail: (runId: string) => ["workflows", "detail", runId] as const,
   publication: (runId: string) => ["workflows", "publication", runId] as const,
@@ -71,15 +71,14 @@ export function usePublicationActions(runId: string) {
   };
 }
 
-/** The issue's latest engineering plan, or null if none exists yet. */
-export function useLatestPlan(repositoryId: string, issueNumber: number) {
+/** The explicitly requested saved plan plus the latest plan identity for gating. */
+export function useWorkflowPlan(repositoryId: string, issueNumber: number, planId: string | null) {
   return useQuery({
-    queryKey: workflowKeys.plan(repositoryId, issueNumber),
-    queryFn: () =>
-      getLatestEngineeringPlan(repositoryId, issueNumber).catch((error: unknown) => {
-        if (axios.isAxiosError(error) && error.response?.status === 404) return null;
-        throw error;
-      }),
+    queryKey: workflowKeys.plan(repositoryId, issueNumber, planId),
+    queryFn: async () => selectWorkflowPlan(
+      await listEngineeringPlans(repositoryId, issueNumber),
+      planId,
+    ),
   });
 }
 
