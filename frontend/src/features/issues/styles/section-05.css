@@ -49,6 +49,11 @@
 .section05-skeleton{display:grid;gap:12px;padding:10px 0}
 .section05-skeleton i{height:20px;border-radius:6px;background:linear-gradient(90deg,#17294d,#263896,#17294d);background-size:200% 100%;animation:section05-shimmer 1.8s ease-in-out infinite}
 .section05-skeleton i:nth-child(even){width:75%}
+.section05-plan-generation{display:grid;gap:14px;margin:16px 0}
+.section05-plan-generation .section05-running{margin:0}
+.section05-generation-skeleton{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.section05-generation-skeleton>.section05-skeleton{min-height:190px;padding:24px;border:1px solid #254366;border-radius:12px;background:linear-gradient(125deg,#07172b,#071321 85%);align-content:start}
+.section05-generation-skeleton i:first-child{height:28px;width:46%;margin-bottom:14px}
 @keyframes section05-shimmer{to{background-position:-200% 0}}
 .section05-error{border-color:#d43c50;background:linear-gradient(100deg,#30111e,#15111f);color:#ffc7cd}
 .section05-error h2{margin:0 0 5px;font-size:20px}
@@ -100,4 +105,5 @@
 @media(max-width:1100px){.section05-plan-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.section05-plan-strip>div{border-left:0;padding:0}.section05-plan-identity{grid-column:1/-1}.section05-review-grid{grid-template-columns:1fr}}
 @media(max-width:800px){.section05-page{padding:20px 16px 40px}.section05-analysis-grid,.section05-card-grid{grid-template-columns:1fr}.section05-task-card{flex-wrap:wrap}.section05-task-meta{border-left:0;border-top:1px solid #28466b;max-width:none;width:100%;padding:10px 0 0}.section05-task-summary{align-items:flex-start;flex-wrap:wrap}.section05-task-summary span{width:100%;margin-left:30px}.section05-files-panel li{align-items:flex-start;flex-direction:column}.section05-approved-task{flex-wrap:wrap}.section05-approved-task em{margin-left:43px}}
 @media(max-width:500px){.section05-toolbar{align-items:stretch}.section05-toolbar label,.section05-toolbar select,.section05-toolbar button{width:100%;max-width:none}.section05-signals,.section05-plan-strip{grid-template-columns:1fr}.section05-plan-identity{grid-column:auto}.section05-header .section05-actions,.section05-header .section05-button{width:100%}.section05-task-list{padding-left:15px}.section05-task-list li{margin-left:18px}.section05-task-number{left:-60px;width:34px;height:34px;font-size:13px}.section05-task-card .section05-icon{display:none}}
+@media(max-width:800px){.section05-generation-skeleton{grid-template-columns:1fr}.section05-generation-skeleton>.section05-skeleton{min-height:150px}}
 @media(prefers-reduced-motion:reduce){.section05-spinner,.section05-skeleton i{animation:none}.section05-button{transition:none}}

@@ -8,6 +8,7 @@ import { approveEngineeringPlan, generateEngineeringPlan, listEngineeringPlans, 
 import { ErrorState, LoadingState } from "../components/AsyncState";
 import { ConfirmDialog } from "../../onboarding/components/ConfirmDialog";
 import { aiError } from "../utils/aiError";
+import { workflowLaunchSearch } from "../../workflow/utils/workflowBinding";
 import "../styles/issues-shared.css";
 import "../styles/section-05.css";
 
@@ -44,6 +45,7 @@ export default function EngineeringPlanPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const planId = params.get("plan");
+  const fixtureMode = import.meta.env.DEV ? params.get("fixture") : null;
   const rawView = params.get("view");
   const view: PlanView = views.includes(rawView as PlanView) ? rawView as PlanView : "overview";
   const requestedAnalysisId = params.get("analysis");
@@ -58,13 +60,14 @@ export default function EngineeringPlanPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [generatedPlanId, setGeneratedPlanId] = useState<string | null>(null);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     const context = ++requestContext.current;
-    setLoading(true); setError(null);
+    setLoading(true); setError(null); setActionError(null);
     Promise.all([
       getIssue(repositoryId, Number(issueNumber)), getRepository(repositoryId).catch(() => null),
       listEngineeringPlans(repositoryId, Number(issueNumber)), listAnalyses(repositoryId, Number(issueNumber)),
@@ -90,24 +93,31 @@ export default function EngineeringPlanPage() {
   const plan = planId ? history.find((item) => item.id === planId) : history[0];
   const latestAnalysis = analyses[0];
   const planAnalysis = analyses.find((item) => item.id === plan?.analysis_id);
+  const operationBusy = busy || fixtureMode === "loading";
+  const displayedActionError = fixtureMode === "timeout"
+    ? "The request timed out. Check the saved plan history before retrying."
+    : fixtureMode === "error"
+      ? "The plan provider could not complete this request. Check the saved plan history before retrying."
+      : actionError;
   const isCurrent = Boolean(plan && plan.id === history[0]?.id && plan.analysis_id === latestAnalysis?.id && latestAnalysis.status === "completed");
-  const canGenerate = latestAnalysis?.status === "completed" && !busy;
+  const canGenerate = latestAnalysis?.status === "completed" && !operationBusy;
   const completed = plan?.status === "completed";
-  const canDecide = Boolean(completed && plan?.approval_status === "awaiting_approval" && isCurrent && plan?.review_details && !busy);
+  const canDecide = Boolean(completed && plan?.approval_status === "awaiting_approval" && isCurrent && plan?.review_details && !operationBusy);
   const canOpenWorkflow = Boolean(completed && plan?.approval_status === "approved" && isCurrent && plan?.review_details);
   const basePath = `/issues/${repositoryId}/${issueNumber}`;
 
   const generate = async (regenerate = false) => {
     if (mutationInFlight.current || !canGenerate) return;
-    mutationInFlight.current = true; setBusy(true); setActionError(null);
+    mutationInFlight.current = true; setBusy(true); setActionError(null); setGeneratedPlanId(null);
     const context = requestContext.current;
     try {
       const result = await generateEngineeringPlan(repositoryId, Number(issueNumber), requestedAnalysisId ?? latestAnalysis.id, regenerate);
       if (context !== requestContext.current) return;
       setHistory((previous) => [result, ...previous.filter((item) => item.id !== result.id)]);
+      if (result.status === "completed") setGeneratedPlanId(result.id);
       selectView("overview", result.id);
     } catch (err: unknown) {
-      if (context === requestContext.current) setActionError(aiError(err, "Plan generation failed. Refresh to check the saved result before retrying."));
+      if (context === requestContext.current) setActionError(aiError(err, "Plan generation failed. Check the saved plan history before retrying."));
     } finally {
       mutationInFlight.current = false;
       if (context === requestContext.current) setBusy(false);
@@ -170,17 +180,18 @@ export default function EngineeringPlanPage() {
   return <div className="section05-page section05-plan">
     <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb"><Link to={`/repositories/${repositoryId}/issues`}>Issues</Link><ChevronRight size={14} /><Link to={basePath}>#{issue.number}</Link><ChevronRight size={14} /><Link to={basePath + "/engineering-plan"}>Engineering Plan</Link>{view !== "overview" && <><ChevronRight size={14} /><span>{title}</span></>}</nav>
     <header className="section05-header"><div><h1>{title}</h1><p>{view === "tasks" ? "Detailed tasks, execution order and dependencies from the saved plan." : view === "review" ? "Review tasks, testing and risk before your decision." : view === "approved" && plan?.approval_status === "approved" ? "The saved plan is approved and ready for your next action." : "AI-generated implementation plan based on issue analysis."}</p></div>
-      <div className="section05-actions">{plan && <span className={`section05-pill section05-pill--${plan.approval_status}`}>{plan.approval_status.replace("_", " ")}</span>}<Link className="section05-button" to={basePath + "/analysis"}><Eye size={16} /> View Analysis</Link></div>
+      <div className="section05-actions">{operationBusy ? <span className="section05-pill section05-pill--running">Generating</span> : plan && <span className={`section05-pill section05-pill--${plan.approval_status}`}>{plan.approval_status.replace("_", " ")}</span>}<Link className="section05-button" to={basePath + "/analysis"}><Eye size={16} /> View Analysis</Link></div>
     </header>
-    <div className="section05-toolbar"><label htmlFor="plan-history">Plan history</label><select id="plan-history" value={plan?.id ?? ""} disabled={!history.length || busy} onChange={(event) => selectView("overview", event.target.value)}>{!history.length && <option value="">No plans yet</option>}{history.map((item, index) => <option key={item.id} value={item.id}>{index === 0 ? "Latest · " : ""}{new Date(item.created_at).toLocaleString()} · {item.status} · {item.approval_status}</option>)}</select><button className="section05-button" disabled={busy} onClick={() => setReload((value) => value + 1)}><RefreshCw size={16} /> Refresh</button>{plan && <button className="section05-button" disabled={!canGenerate} onClick={requestRegeneration}>Regenerate plan</button>}</div>
+    <div className="section05-toolbar"><label htmlFor="plan-history">Plan history</label><select id="plan-history" value={plan?.id ?? ""} disabled={!history.length || operationBusy} onChange={(event) => selectView("overview", event.target.value)}>{!history.length && <option value="">No plans yet</option>}{history.map((item, index) => <option key={item.id} value={item.id}>{index === 0 ? "Latest · " : ""}{new Date(item.created_at).toLocaleString()} · {item.status} · {item.approval_status}</option>)}</select><button className="section05-button" disabled={operationBusy} onClick={() => setReload((value) => value + 1)}><RefreshCw size={16} /> Refresh</button>{plan && <button className="section05-button" disabled={!canGenerate} onClick={requestRegeneration}>Regenerate plan</button>}</div>
     {requestedAnalysisId && !analyses.some((item) => item.id === requestedAnalysisId) && <div className="section05-error" role="alert"><AlertCircle /> The requested analysis is unavailable for this issue. Select a current analysis before generating.</div>}
-    {actionError && <div className="section05-error" role="alert"><AlertCircle /> {actionError}</div>}
+    {displayedActionError && <div className="section05-error" role="alert"><AlertCircle /><div><h2>Plan action could not be confirmed</h2><p>{displayedActionError}</p><button onClick={() => setReload((value) => value + 1)}>Check saved plan history</button></div></div>}
     {missingPlan && <div className="section05-error" role="alert"><AlertCircle /> This plan is not available for this issue. <button onClick={() => selectView("overview", null)}>View latest</button></div>}
-    {!plan && !missingPlan && !busy && <div className="section05-empty"><Sparkles /><h2>No engineering plan has been generated for this issue.</h2><p>A completed analysis is required before a plan can be generated.</p><button className="section05-button section05-button--primary" disabled={!canGenerate || Boolean(requestedAnalysisId && !analyses.some((item) => item.id === requestedAnalysisId))} onClick={() => void generate(false)}>Generate Engineering Plan</button></div>}
-    {busy && !plan && <div className="section05-running" role="status"><span className="section05-spinner" /> Generating and saving the engineering plan…</div>}
-    {plan?.status === "failed" && <div className="section05-error" role="alert"><AlertCircle /> {plan.error_message ?? "Plan generation failed."}</div>}
+    {!plan && !missingPlan && !operationBusy && <div className="section05-empty"><Sparkles /><h2>No engineering plan has been generated for this issue.</h2><p>A completed analysis is required before a plan can be generated.</p><button className="section05-button section05-button--primary" disabled={!canGenerate || Boolean(requestedAnalysisId && !analyses.some((item) => item.id === requestedAnalysisId))} onClick={() => void generate(false)}>Generate Engineering Plan</button></div>}
+    {operationBusy && <section className="section05-plan-generation" role="status" aria-live="polite" aria-label="Engineering plan generation in progress"><div className="section05-running"><span className="section05-spinner" /><div><strong>Generating and saving a new plan version…</strong><p>{fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "The current request is locked to prevent duplicate regeneration. This may take up to one minute."}</p></div></div><div className="section05-generation-skeleton" aria-hidden="true"><div className="section05-skeleton"><i /><i /><i /></div><div className="section05-skeleton"><i /><i /><i /><i /></div></div></section>}
+    {!operationBusy && generatedPlanId === plan?.id && <div className="section05-success" role="status"><Check size={26} /><div><h2>New plan version saved</h2><p>Review this exact version and approve it before starting a workflow.</p></div></div>}
+    {!operationBusy && plan?.status === "failed" && <div className="section05-error" role="alert"><AlertCircle /><div><h2>Plan generation failed</h2><p>{plan.error_message ?? "The AI provider did not return a usable plan."}</p><button disabled={!canGenerate} onClick={() => void generate(true)}>Retry generation</button></div></div>}
     {(plan?.status === "pending" || plan?.status === "in_progress") && <div className="section05-running" role="status"><span className="section05-spinner" /> Plan generation is still running. Refresh to check its saved result.</div>}
-    {plan && completed && <>
+    {!operationBusy && plan && completed && <>
       {view === "approved" && plan.approval_status === "approved" && <section className="section05-success"><Check size={30} /><div><h2>Plan approval has been saved</h2><p>The engineering plan is ready for execution. Workflow will not start automatically. Choose the next action below.</p></div></section>}
       <section className="section05-plan-strip"><div className="section05-plan-identity"><span className="section05-icon"><GitBranch /></span><div><strong>{issue.title}</strong><p>#{issue.number} · {repository?.full_name ?? (repository ? `${repository.owner}/${repository.name}` : "Repository unavailable")}</p><small>Source: {plan.model_used === "mock" ? "Deterministic mock" : plan.model_used}</small></div></div><div><span>Effort · AI guidance</span><strong title={plan.review_details?.estimated_effort ?? undefined}>{plan.review_details?.estimated_effort ?? "Not recorded"}</strong></div><div><span>Tasks</span><strong>{plan.tasks.length}</strong></div><div><span>Confidence · AI self-assessment</span><strong>{planAnalysis?.confidence == null ? "Not recorded" : `${Math.round(planAnalysis.confidence * 100)}%`}</strong></div><div><span>Risk · AI assessment</span><strong>{risk ?? "Unknown"}</strong></div></section>
       {!isCurrent && <div className="section05-notice"><ShieldCheck size={17} /> This historical or stale plan can be reviewed, but it cannot authorize the current workflow.</div>}
@@ -191,7 +202,7 @@ export default function EngineeringPlanPage() {
       {view === "testing" && <section className="section05-panel"><h2>Testing Strategy</h2>{plan.testing_strategy.length ? <ol>{plan.testing_strategy.map((item, index) => <li key={index}>{item}</li>)}</ol> : <p>No testing strategy recorded for this historical plan.</p>}</section>}
       {view === "implementation" && <div className="section05-card-grid"><section className="section05-panel"><h2>Implementation Approach</h2><p>{plan.approach ?? "Not recorded."}</p><h3>Business impact</h3><p>{plan.review_details?.business_impact ?? "Not recorded."}</p><h3>Estimated effort · AI guidance</h3><p>{plan.review_details?.estimated_effort ?? "Not recorded."}</p></section><section className="section05-panel"><h2>Recovery & File Scope</h2><p>{plan.review_details?.rollback_plan ?? "Rollback plan not recorded."}</p><p>Proposed file paths are AI suggestions until repository inspection verifies them.</p></section></div>}
       {view === "review" && <><div className="section05-review-grid"><section className="section05-panel"><h2>Implementation Tasks</h2><p>Review the saved tasks and their dependencies.</p><TaskList tasks={plan.tasks} files={plan.review_details?.required_files ?? []} compact /></section><div><section className="section05-panel"><h2>Testing Strategy</h2>{plan.testing_strategy.length ? <ol>{plan.testing_strategy.map((item, index) => <li key={index}>{item}</li>)}</ol> : <p>No strategy recorded.</p>}</section><section className="section05-panel"><h2>Business Impact & Risk</h2><p>{plan.review_details?.business_impact ?? "Not recorded."}</p><p>Implementation risk: {risk ?? "Unknown"}. {plan.review_details?.risk_rationale ?? "No rationale recorded."}</p></section><section className="section05-panel"><h2>Execution Notes</h2><p>Tasks must follow recorded dependencies. Code changes and GitHub publication keep separate authorization and review gates.</p><p>Rollback: {plan.review_details?.rollback_plan ?? "Not recorded."}</p></section></div></div><div className="section05-decision"><div><strong>Plan status: {plan.approval_status.replace("_", " ")}</strong><p>Only a current, completed plan with full review details may be approved.</p></div>{plan.approval_status === "awaiting_approval" ? <div className="section05-actions"><button className="section05-button section05-button--danger" disabled={!canDecide} onClick={() => setShowRejectConfirm(true)}><X size={16} /> Reject Plan</button><button className="section05-button section05-button--primary" disabled={!canDecide} onClick={approve}><Check size={16} /> Approve Plan</button></div> : plan.approval_status === "approved" ? <button className="section05-button section05-button--primary" onClick={() => selectView("approved")}>View Approved Plan</button> : <span>Rejected plans cannot execute. Generate a new plan from the latest analysis.</span>}</div></>}
-      {view === "approved" && plan.approval_status === "approved" && <div className="section05-review-grid"><section className="section05-panel"><h2>Approved Task Snapshot</h2><p>{plan.tasks.length} saved tasks included in this approved plan. They have not been executed yet.</p>{plan.tasks.map((task, index) => <div className="section05-approved-task" key={task.id}><span>{index + 1}</span><div><strong>{task.title}</strong><p>{task.description}</p></div><em>Included in plan</em></div>)}</section><section className="section05-panel"><h2>Next Step</h2><p>The approved plan is ready to move into AI Workflow. Opening it requires your explicit action.</p><ol><li>Plan approved</li><li>Open AI Workflow</li><li>Track task progress</li><li>Review code and test results</li></ol><button className="section05-button section05-button--primary section05-wide" disabled={!canOpenWorkflow} onClick={() => navigate(basePath + "/workflow")}><Bot size={18} /> Open AI Workflow</button><div className="section05-bottom-actions"><button className="section05-button" onClick={() => selectView("tasks")}>View Task Breakdown</button><button className="section05-button" onClick={() => selectView("overview")}>Back to Engineering Plan</button><Link className="section05-button" to={basePath + "/analysis"}>View Analysis</Link></div></section></div>}
+      {view === "approved" && plan.approval_status === "approved" && <div className="section05-review-grid"><section className="section05-panel"><h2>Approved Task Snapshot</h2><p>{plan.tasks.length} saved tasks included in this approved plan. They have not been executed yet.</p>{plan.tasks.map((task, index) => <div className="section05-approved-task" key={task.id}><span>{index + 1}</span><div><strong>{task.title}</strong><p>{task.description}</p></div><em>Included in plan</em></div>)}</section><section className="section05-panel"><h2>Next Step</h2><p>The approved plan is ready to move into AI Workflow. Opening it requires your explicit action.</p><ol><li>Plan approved</li><li>Open AI Workflow</li><li>Track task progress</li><li>Review code and test results</li></ol><button className="section05-button section05-button--primary section05-wide" disabled={!canOpenWorkflow} onClick={() => navigate(basePath + "/workflow" + workflowLaunchSearch(plan.id))}><Bot size={18} /> Open AI Workflow</button><div className="section05-bottom-actions"><button className="section05-button" onClick={() => selectView("tasks")}>View Task Breakdown</button><button className="section05-button" onClick={() => selectView("overview")}>Back to Engineering Plan</button><Link className="section05-button" to={basePath + "/analysis"}>View Analysis</Link></div></section></div>}
       {view === "approved" && plan.approval_status !== "approved" && <div className="section05-error" role="alert"><AlertCircle /> This plan has not been approved. <button onClick={() => selectView("review")}>Review plan</button></div>}
     </>}
     <ConfirmDialog open={showRejectConfirm} title="Reject Engineering Plan?" message="The plan will not be sent for execution. Its analysis and tasks remain in history." confirmLabel="Reject Plan" cancelLabel="Cancel" tone="danger" onConfirm={reject} onCancel={() => setShowRejectConfirm(false)} />

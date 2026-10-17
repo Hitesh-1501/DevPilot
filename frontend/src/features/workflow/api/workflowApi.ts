@@ -36,7 +36,18 @@ export interface WorkflowTask {
   branch: WorkflowBranch | null;
   code_change: CodeChange | null;
   findings_artifact?: { task_id: string; plan_id: string; source_revision: string; status: "review_required" | "reviewed"; findings: Array<{ path: string; observation: string; provenance: string }>; limitations: string; reviewed_at: string | null } | null;
-  verification?: Record<string, string> | null;
+  verification?: {
+    proposal?: string;
+    patch?: string;
+    implementation_acceptance?: string;
+    tests?: string;
+    human_review?: string;
+    source_revision?: string;
+    task_snapshot_sha256?: string;
+    model_used?: string;
+    validated_files?: string[];
+    validation_warnings?: string[];
+  } | null;
   diagnostic?: { code: string; message: string; phase: string; retryable: boolean; blocked: boolean } | null;
 }
 
@@ -70,6 +81,7 @@ export interface CodeChange {
 }
 
 export interface WorkflowEvent {
+  task_id?: string | null;
   sequence: number;
   stage: string;
   agent: string;

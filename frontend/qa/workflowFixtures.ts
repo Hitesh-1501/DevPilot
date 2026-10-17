@@ -32,5 +32,11 @@ export function workflowFixture(scenario = "ready"): WorkflowRun {
   if (scenario === "unverified") third.related_files_verified = false;
   if (scenario === "inspection") { first.status = "pending"; first.findings_artifact.status = "review_required"; second.status = "pending"; second.code_change = null; second.verification = null; third.status = "pending"; run.current_task_id = "T1"; }
   if (scenario === "historical") second.verification = null;
+  if (scenario === "versions") {
+    third.status = "completed";
+    third.code_change = {...second.code_change!, task_id: "T3", files: [{...second.code_change!.files[0], explanation: "Second saved version of the same file. Fixture only."}]};
+  }
+  if (scenario === "invalid") second.code_change!.files[0].patch = "--- a/wrong.kt\n+++ b/wrong.kt\n@@ -1 +1 @@\n-old\n+new\n";
+  if (scenario === "long") second.code_change!.files[0].patch = `--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${"oldValue ".repeat(60)}\n+${"newValue ".repeat(60)}\n@@ -20 +20 @@\n-old\n+new\n\\ No newline at end of file\n`;
   return run;
 }
