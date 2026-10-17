@@ -999,3 +999,22 @@ async def test_start_request_id_reuses_saved_failure_without_another_provider_ca
     assert first.json()["status"] == "failed"
     assert first.json()["id"] == second.json()["id"]
     assert factory.call_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("title", ["Prepare design specifications", "Document implementation requirements"])
+async def test_unspecified_specifications_persist_clarification_without_coding(client: AsyncClient, title):
+    seed = await _seed(tasks=[{**TASKS[0], "title": title}])
+    run = await _start_verified(client, seed)
+    saved_task = run["tasks"][0]
+    assert saved_task["agent"] == "clarification"
+    assert saved_task["status"] == "pending"
+    assert saved_task["diagnostic"]["blocked"] is True
+    assert saved_task["code_change"] is None
+    with patch("app.services.workflow_service.get_llm_client") as provider:
+        response = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert response.status_code == 409
+    provider.assert_not_called()
+    restored = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
+    assert restored["tasks"][0]["diagnostic"] == saved_task["diagnostic"]
+    assert restored["tasks"][0]["code_change"] is None
