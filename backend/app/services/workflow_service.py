@@ -711,6 +711,19 @@ class WorkflowService:
                     data={"model_used": review.model_used, "findings": len(review.findings)},
                 )
             )
+        except LLMGenerationError as error:
+            return await self._persist_post_change_failure(
+                run,
+                context,
+                stage_status,
+                events,
+                stage=WorkflowStage.REVIEW,
+                impact=impact.model_dump(mode="json"),
+                testing=testing.model_dump(mode="json"),
+                message=str(error),
+            )
+
+        try:
             documentation = await DocumentationAgent(client).generate(
                 issue={"number": run.issue.number, "title": run.issue.title},
                 changes=changes,
@@ -724,8 +737,10 @@ class WorkflowService:
                 context,
                 stage_status,
                 events,
+                stage=WorkflowStage.DOCUMENTATION,
                 impact=impact.model_dump(mode="json"),
                 testing=testing.model_dump(mode="json"),
+                review=review.model_dump(mode="json"),
                 message=str(error),
             )
 
@@ -770,17 +785,19 @@ class WorkflowService:
         stage_status: dict[str, str],
         events: list[ExecutionEvent],
         *,
+        stage: WorkflowStage = WorkflowStage.REVIEW,
         impact: dict,
         testing: dict,
+        review: dict | None = None,
         message: str,
     ) -> WorkflowRun:
-        stage = WorkflowStage.REVIEW
         stage_status[stage.value] = StageStatus.FAILED.value
-        safe_message = message or "Post-change review failed safely."
+        agent = "Documentation Agent" if stage == WorkflowStage.DOCUMENTATION else "Review Agent"
+        safe_message = message or f"{agent} failed safely."
         events.append(
             ExecutionEvent(
                 stage=stage.value,
-                agent="Review Agent",
+                agent=agent,
                 status="failed",
                 message=safe_message,
             )
@@ -789,6 +806,7 @@ class WorkflowService:
             status="failed",
             impact=impact,
             testing=testing,
+            review=review,
             error=safe_message,
         ).model_dump(mode="json")
         await self._repository.append_events(

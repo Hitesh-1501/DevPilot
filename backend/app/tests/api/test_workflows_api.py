@@ -204,6 +204,17 @@ class PostChangeLLM(LLMClient):
         raise NotImplementedError(response_model)
 
 
+class DocumentationFailureLLM(PostChangeLLM):
+    async def generate_structured(self, *, system_prompt, user_prompt, response_model):
+        if response_model is DocumentationAgentOutput:
+            raise LLMGenerationError("Documentation generation failed safely.")
+        return await super().generate_structured(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            response_model=response_model,
+        )
+
+
 async def _start_verified(client, seed, *, tasks_files=FILES):
     llm = ScriptedLLM(good_selection(), good_analysis())
     with patch("app.services.workflow_service.get_llm_client", return_value=llm):
@@ -254,6 +265,7 @@ async def test_start_runs_workflow_and_returns_timeline(client: AsyncClient):
     assert body["tasks"][0]["diagnostic"]["code"] == "TASK_SCOPE_UNVERIFIED"
     assert body["tasks"][0]["diagnostic"]["blocked"] is True
     assert body["repository_understanding"]["total_files"] == 2
+    assert body["source_revision"] == "a" * 40
 
     stages = {s["key"]: s["status"] for s in body["stages"]}
     assert stages["plan_approval"] == "completed"
@@ -860,6 +872,18 @@ async def test_post_change_agents_require_completed_owned_run_and_persist_result
     assert result["testing"]["coverage_percent"] is None
     assert result["review"]["model_used"] == "deterministic-post-change"
     assert result["documentation"]["publication_status"] == "preview_only"
+    stage_status = {stage["key"]: stage["status"] for stage in response.json()["stages"]}
+    assert stage_status["impact_analysis"] == "completed"
+    assert stage_status["testing"] == "skipped"
+    assert stage_status["review"] == "completed"
+    assert stage_status["documentation"] == "completed"
+    downstream_events = [event for event in response.json()["events"] if event["stage"] in {"impact_analysis", "testing", "review", "documentation"}]
+    assert [(event["stage"], event["status"]) for event in downstream_events[-4:]] == [
+        ("impact_analysis", "completed"),
+        ("testing", "skipped"),
+        ("review", "completed"),
+        ("documentation", "completed"),
+    ]
 
     fetched = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
     assert fetched.status_code == 200
@@ -949,6 +973,35 @@ async def test_post_change_provider_failure_persists_and_can_retry(client: Async
     assert retried.status_code == 200
     assert retried.json()["post_change"]["status"] == "completed"
     assert all(not item.startswith("post_change:") for item in retried.json()["errors"])
+
+
+@pytest.mark.asyncio
+async def test_documentation_failure_preserves_review_and_is_attributed_to_documentation(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        completed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert completed.status_code == 200
+
+    with patch("app.services.workflow_service.get_llm_client", return_value=DocumentationFailureLLM()):
+        failed = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert failed.status_code == 200
+    body = failed.json()
+    assert body["post_change"]["status"] == "failed"
+    assert body["post_change"]["review"]["model_used"] == "deterministic-post-change"
+    assert body["post_change"]["documentation"] is None
+    stage_status = {stage["key"]: stage["status"] for stage in body["stages"]}
+    assert stage_status["review"] == "completed"
+    assert stage_status["documentation"] == "failed"
+    assert body["current_stage"] == "documentation"
+    assert body["events"][-1]["agent"] == "Documentation Agent"
+    assert body["events"][-1]["stage"] == "documentation"
+    assert body["events"][-1]["status"] == "failed"
 
 
 @pytest.mark.asyncio

@@ -143,6 +143,7 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         issue_number=run.issue.number,
         issue_title=run.issue.title,
         plan_id=run.plan_id,
+        source_revision=(run.context or {}).get("source_revision"),
         status=run.status,
         current_stage=run.current_stage,
         current_task_id=run.current_task_id,
