@@ -165,7 +165,7 @@ export function taskProgress(run: WorkflowRun) {
 }
 
 export function taskLabel(task: WorkflowTask): string {
-  if (task.status === "failed") return "Failed";
+  if (task.status === "failed") return task.diagnostic?.retryable ? "Retryable failure" : "Failed";
   if (task.findings_artifact) return task.findings_artifact.status === "reviewed" ? "Findings reviewed" : "Findings await review";
   if (task.diagnostic?.blocked) return "Clarification / repair required";
   if (task.code_change) return "Proposal saved";

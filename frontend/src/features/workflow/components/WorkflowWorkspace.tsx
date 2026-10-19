@@ -185,7 +185,7 @@ function TaskRows({ run, tasks, compact = false, onOpen }: { run: WorkflowRun; t
     {tasks.map((task) => { const state = taskExecutionState(run, task); return <li key={task.id} className={`is-${state}`}>
       <span className="workflow-task-rows__order">{task.order}</span>
       <div className="workflow-task-rows__body">
-        <div><span className="workflow-task-rows__eyebrow">{task.id} · {task.type.replaceAll("_", " ")}</span><strong>{task.title}</strong><Badge tone={TASK_STATE_TONE[state]}>{TASK_STATE_LABEL[state]}</Badge></div>
+        <div><span className="workflow-task-rows__eyebrow">{task.id} · {task.type.replaceAll("_", " ")}</span><strong>{task.title}</strong><Badge tone={TASK_STATE_TONE[state]}>{state === "failed" && task.diagnostic?.retryable ? "Retryable failure" : TASK_STATE_LABEL[state]}</Badge></div>
         {!compact && <p>{task.description}</p>}
         <small>{task.agent.replaceAll("_", " ")}{task.dependencies.length ? ` · Depends on ${task.dependencies.join(", ")}` : " · No prerequisites"}</small>
         {!compact && <div className="workflow-task-rows__files"><Files size={14} />{task.related_files.length ? `${task.related_files.length} scoped ${task.related_files.length === 1 ? "file" : "files"} · ${task.related_files_verified ? "repository evidence available" : task.authorized_create_files.length ? "approved create scope" : "unverified scope"}` : "No saved file scope"}</div>}

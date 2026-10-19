@@ -68,6 +68,29 @@ def task_snapshot_digest(tasks: list[dict]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def dependency_task_ids(tasks: list[dict], task: dict) -> set[str]:
+    """Return the exact transitive prerequisite set for one saved task.
+
+    Proposed content is a valid baseline only when it came from a completed
+    dependency. Task display order alone must not make unrelated proposals part
+    of another task's trusted source context.
+    """
+
+    by_id = {item.get("id"): item for item in tasks if isinstance(item.get("id"), str)}
+    pending = list(task.get("dependencies") or [])
+    result: set[str] = set()
+    while pending:
+        dependency_id = pending.pop()
+        if dependency_id in result:
+            continue
+        dependency = by_id.get(dependency_id)
+        if dependency is None:
+            continue
+        result.add(dependency_id)
+        pending.extend(dependency.get("dependencies") or [])
+    return result
+
+
 class WorkflowStartError(Exception):
     """The workflow can't be started (e.g. plan not approved)."""
 
@@ -457,13 +480,14 @@ class WorkflowService:
                     raise WorkflowTaskError("Verified coding context exceeds the 40,000-character limit.", code="CODING_CONTEXT_INVALID")
                 originals[path] = fetched.text
 
-            # Earlier validated proposals form the in-memory baseline for later
-            # tasks, including files that did not exist at the pinned revision.
+            # Validated prerequisite proposals form the in-memory baseline for
+            # dependent tasks, including files absent at the pinned revision.
+            # Unrelated completed tasks are deliberately excluded: display
+            # order is not authorization or a dependency relationship.
             target_scope = set(target.get("related_files") or [])
+            prerequisite_ids = dependency_task_ids(tasks, target)
             for prior in sorted(tasks, key=lambda item: int(item.get("order", 0))):
-                if prior.get("id") == task_id:
-                    break
-                if prior.get("status") != TaskStatus.COMPLETED.value:
+                if prior.get("id") not in prerequisite_ids or prior.get("status") != TaskStatus.COMPLETED.value:
                     continue
                 for changed in (prior.get("code_change") or {}).get("files", []):
                     path = changed.get("path")

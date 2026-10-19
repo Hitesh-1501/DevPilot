@@ -151,6 +151,7 @@ test("unverified blocked failed cancelled tasks show correct recovery", () => {
   assert.match(renderCoding(workflowFixture("blocked")), /Review \/ revise engineering plan/);
   assert.doesNotMatch(renderCoding(workflowFixture("blocked")), /Run Coding Agent|Retry Coding Agent/);
   assert.match(renderCoding(workflowFixture("failed")), /Retry Coding Agent/);
+  assert.match(renderCoding(workflowFixture("failed")), /Retryable failure/);
   assert.doesNotMatch(renderCoding(workflowFixture("cancelled")), /Run Coding Agent|Retry Coding Agent/);
 });
 

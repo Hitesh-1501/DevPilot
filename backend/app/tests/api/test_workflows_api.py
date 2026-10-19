@@ -544,6 +544,36 @@ async def test_later_task_uses_prior_validated_change_as_its_baseline(client: As
 
 
 @pytest.mark.asyncio
+async def test_unrelated_completed_proposal_is_not_used_as_an_execution_baseline(client: AsyncClient):
+    seed = await _seed(tasks=[
+        {**TASKS[0]},
+        {**TASKS[0], "id": "T2", "title": "Add independent login telemetry", "dependencies": []},
+    ])
+    run = await _start_verified(client, seed)
+
+    first_patches = _execution_patches(CodingLLM())
+    with first_patches[0], first_patches[1], first_patches[2], first_patches[3]:
+        first = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed))
+    assert first.status_code == 200
+    assert first.json()["tasks"][1]["status"] == "ready"
+
+    independent_proposal = FILES[AUTH_FORM] + "\nexport const loginTelemetryEnabled = true;\n"
+    second_llm = CodingLLM(task_id="T2", new_content=independent_proposal)
+    second_patches = _execution_patches(second_llm)
+    with second_patches[0], second_patches[1], second_patches[2], second_patches[3]:
+        second = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed))
+
+    assert second.status_code == 200, second.text
+    changed = second.json()["tasks"][1]["code_change"]["files"][0]
+    assert changed["original_content"] == FILES[AUTH_FORM]
+    assert "// validated proposal" not in second_llm.prompts[0]
+    restored = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert restored.json()["tasks"][1]["code_change"]["files"][0] == changed
+
+
+@pytest.mark.asyncio
 async def test_dependent_task_can_modify_file_created_by_completed_task(client: AsyncClient):
     path = "src/generated/MinuteFormatter.kt"
     first_title = "Create minute formatter"

@@ -15,7 +15,11 @@ test("cancelled workflow remains an overview even with historical task failure",
 });
 
 test("a retryable saved task failure is a failure view", () => {
-  assert.equal(currentWorkspaceView(run("ready_for_execution", "failed", "failed")), "failed");
+  const saved = run("ready_for_execution", "failed", "failed");
+  saved.tasks[0].diagnostic = { retryable: true, blocked: false };
+  assert.equal(currentWorkspaceView(saved), "failed");
+  assert.equal(taskExecutionState(saved, saved.tasks[0]), "failed");
+  assert.equal(taskLabel(saved.tasks[0]), "Retryable failure");
 });
 
 test("completed coding run opens completion", () => {
