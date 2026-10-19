@@ -29,6 +29,15 @@
 .workflow-coding__branch { font-size: 11px !important; color: var(--text-muted); overflow-wrap: anywhere; }
 .workflow-coding__requirements p { margin: 0 0 10px; font-size: 13px; }
 .workflow-coding__requirements small { color: var(--text-muted); font-size: 12px; }
+.workflow-coding__task-state ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.workflow-coding__task-state li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid var(--workflow-line); border-radius: 7px; background: var(--workflow-panel-soft); }
+.workflow-coding__task-state li > span { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; min-width: 0; color: var(--text-muted); font-size: 12px; }
+.workflow-coding__task-state li strong { color: var(--secondary); }
+.workflow-coding__next-action { display: flex; align-items: center; gap: 11px; margin-top: 14px; padding: 13px; border: 1px solid color-mix(in srgb, var(--primary) 50%, var(--workflow-line)); border-radius: 8px; background: color-mix(in srgb, var(--primary) 9%, var(--workflow-panel)); }
+.workflow-coding__next-action > svg { flex-shrink: 0; color: var(--secondary); }
+.workflow-coding__next-action small, .workflow-coding__next-action strong { display: block; }
+.workflow-coding__next-action small { margin-bottom: 3px; color: var(--text-muted); font-size: 10px; text-transform: uppercase; }
+.workflow-coding__next-action strong { color: var(--text-secondary); font-size: 13px; }
 .workflow-coding__result { border-left: 2px solid #3f976b; }
 .workflow-coding__result p { font-size: 13px; overflow-wrap: anywhere; }
 .workflow-coding__result ul { display: grid; gap: 10px; list-style: none; padding: 0; }

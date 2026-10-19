@@ -7,14 +7,35 @@ export type WorkflowWorkspaceView =
   | "tasks"
   | "coding"
   | "changes"
+  | "impact"
+  | "testing"
+  | "review"
+  | "documentation"
   | "diff"
   | "completed"
   | "failed";
 
 const WORKSPACE_VIEWS: WorkflowWorkspaceView[] = [
   "overview", "repository", "coordinator", "tasks", "coding", "changes",
-  "diff", "completed", "failed",
+  "impact", "testing", "review", "documentation", "diff", "completed", "failed",
 ];
+
+export const VIEW_STAGE_KEY: Partial<Record<WorkflowWorkspaceView, string>> = {
+  repository: "repository_analysis",
+  tasks: "task_breakdown",
+  coordinator: "coordinator",
+  coding: "coding",
+  impact: "impact_analysis",
+  testing: "testing",
+  review: "review",
+  documentation: "documentation",
+};
+
+const DOWNSTREAM_VIEWS: WorkflowWorkspaceView[] = ["impact", "testing", "review", "documentation"];
+
+function viewForStage(key: string | null): WorkflowWorkspaceView | null {
+  return (Object.entries(VIEW_STAGE_KEY).find(([, stage]) => stage === key)?.[0] as WorkflowWorkspaceView | undefined) ?? null;
+}
 
 export function isWorkspaceView(value: string | null): value is WorkflowWorkspaceView {
   return Boolean(value && WORKSPACE_VIEWS.includes(value as WorkflowWorkspaceView));
@@ -23,14 +44,17 @@ export function isWorkspaceView(value: string | null): value is WorkflowWorkspac
 export function currentWorkspaceView(run: WorkflowRun): WorkflowWorkspaceView {
   // A terminal cancellation remains authoritative even if an earlier task failed.
   if (run.status === "cancelled") return "overview";
+  const downstreamFailure = DOWNSTREAM_VIEWS.find((view) =>
+    run.stages.some((stage) => stage.key === VIEW_STAGE_KEY[view] && stage.status === "failed"));
+  if (downstreamFailure) return downstreamFailure;
+  const currentStageView = viewForStage(run.current_stage);
+  if (run.post_change?.status === "completed" && currentStageView && DOWNSTREAM_VIEWS.includes(currentStageView)) return currentStageView;
   if (run.status === "completed") return "completed";
   if (run.status === "running" && run.tasks.some((task) => task.status === "in_progress")) return "coding";
   if (run.status === "running") {
     const stage = run.stages.find((item) => item.status === "running")?.key ?? run.current_stage;
-    if (stage === "repository_analysis") return "repository";
-    if (stage === "task_breakdown") return "tasks";
-    if (stage === "coordinator") return "coordinator";
-    if (stage === "coding") return "coding";
+    const stageView = viewForStage(stage);
+    if (stageView) return stageView;
     return "overview";
   }
   if (
@@ -60,6 +84,9 @@ export function workspaceSearch(params: URLSearchParams, runId: string, view?: W
 
 export function activeStageView(run: WorkflowRun): WorkflowWorkspaceView | null {
   if (["cancelled", "completed", "failed"].includes(run.status)) return null;
+  const running = run.stages.find((stage) => stage.status === "running");
+  const runningView = viewForStage(running?.key ?? null);
+  if (runningView) return runningView;
   const view = currentWorkspaceView(run);
   return view === "failed" || view === "overview" ? null : view;
 }
@@ -145,16 +172,30 @@ export function taskLabel(task: WorkflowTask): string {
   return ({pending: "Waiting", ready: "Ready", in_progress: "Executing", failed: "Failed", completed: "Prepared"})[task.status];
 }
 
+export type TaskExecutionState = "completed" | "executing" | "ready" | "waiting" | "blocked" | "failed" | "cancelled";
+
+/** One truthful display category per task, derived from the saved run and task records. */
+export function taskExecutionState(run: WorkflowRun, task: WorkflowTask): TaskExecutionState {
+  if (task.status === "failed") return "failed";
+  if (task.status === "completed" || task.code_change || task.findings_artifact?.status === "reviewed") return "completed";
+  if (run.status === "cancelled") return "cancelled";
+  if (run.status === "running" && task.status === "in_progress") return "executing";
+  if (task.diagnostic?.blocked || task.diagnostic?.retryable === false || task.findings_artifact?.status === "review_required") return "blocked";
+  if (task.dependencies.some((id) => !run.tasks.some((dependency) => dependency.id === id && dependency.status === "completed"))) return "waiting";
+  if (isTaskEligible(run, task)) return "ready";
+  return "blocked";
+}
+
 /** Mutually exclusive outstanding categories; terminal runs have no executable actions. */
 export function executionCounts(run: WorkflowRun) {
   const counts = { ready: 0, waiting: 0, blocked: 0, running: 0, failed: 0 };
   for (const task of run.tasks) {
-    if (task.status === "failed") { counts.failed++; continue; }
-    if (task.status === "completed" || task.code_change || task.findings_artifact?.status === "reviewed") continue;
-    if (run.status === "running" && task.status === "in_progress") counts.running++;
-    else if (isTaskEligible(run, task)) counts.ready++;
-    else if (task.diagnostic?.blocked || task.diagnostic?.retryable === false || task.findings_artifact?.status === "review_required") counts.blocked++;
-    else if (task.dependencies.some((id) => !run.tasks.some((dep) => dep.id === id && dep.status === "completed"))) counts.waiting++;
+    const state = taskExecutionState(run, task);
+    if (state === "failed") counts.failed++;
+    else if (state === "executing") counts.running++;
+    else if (state === "ready") counts.ready++;
+    else if (state === "waiting") counts.waiting++;
+    else if (state === "blocked") counts.blocked++;
   }
   return counts;
 }
@@ -170,15 +211,23 @@ export function timelineStage(run: WorkflowRun, view: WorkflowWorkspaceView): { 
     const count = run.tasks.filter((task) => task.code_change?.files.length).length;
     return {state: count ? "available" : "pending", label: count ? `${count} proposal${count === 1 ? "" : "s"} saved` : "No proposals yet", current: false};
   }
-  const key = ({repository: "repository_analysis", tasks: "task_breakdown", coordinator: "coordinator", coding: "coding"} as Partial<Record<WorkflowWorkspaceView, string>>)[view];
+  const key = VIEW_STAGE_KEY[view];
   const persisted = run.stages.find((stage) => stage.key === key)?.status ?? "pending";
   const coding = view === "coding" ? codingProgress(run) : null;
   if ((coding?.status ?? persisted) === "completed" || run.status === "cancelled" && view === "coding" && (persisted === "completed" || Boolean(coding?.total && coding.completed === coding.total))) return {state: "completed", label: "Completed", current};
   if (run.status === "cancelled") {
-    return {state: run.current_stage === key ? "cancelled" : "pending", label: run.current_stage === key ? "Cancelled" : persisted === "running" ? "Stopped · run cancelled" : "Pending · run cancelled", current: false};
+    return {state: run.current_stage === key ? "cancelled" : "pending", label: run.current_stage === key ? "Cancelled" : persisted === "running" ? "Stopped · run cancelled" : "Not started", current: false};
   }
   const status = coding?.status ?? persisted;
   if (status === "failed") return {state: "failed", label: "Failed", current: false};
+  if (DOWNSTREAM_VIEWS.includes(view)) {
+    const index = DOWNSTREAM_VIEWS.indexOf(view);
+    const failedPrerequisite = DOWNSTREAM_VIEWS.slice(0, index).find((candidate) =>
+      run.stages.some((stage) => stage.key === VIEW_STAGE_KEY[candidate] && stage.status === "failed"));
+    if (failedPrerequisite) return {state: "blocked", label: `Blocked by ${failedPrerequisite === "impact" ? "Impact Analysis" : failedPrerequisite === "testing" ? "Testing Agent" : failedPrerequisite === "review" ? "Review Agent" : "Documentation Agent"}`, current: false};
+    if (status === "skipped") return {state: "pending", label: "Not run", current: false};
+    if (status === "pending") return {state: "pending", label: view === "impact" && run.status === "completed" ? "Not started · manual action" : "Not started", current: false};
+  }
   if (view === "coding" && status === "pending" && executionCounts(run).blocked > 0) return {state: "blocked", label: coding!.label, current};
   if (status === "running") return {state: "running", label: coding?.label ?? "In progress", current};
   return {state: "pending", label: coding?.label ?? (status === "skipped" ? "Skipped" : "Pending"), current};

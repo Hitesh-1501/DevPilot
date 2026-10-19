@@ -9,7 +9,7 @@ const compiled = buildSync({
   stdin: {
     contents: `import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
-      import { WorkflowStageRail, WorkflowActivityPanel, WorkflowOverview, CoordinatorView } from "../components/WorkflowWorkspace";
+      import { WorkflowStageRail, WorkflowActivityPanel, WorkflowOverview, CoordinatorView, RepositoryView, TasksView } from "../components/WorkflowWorkspace";
       import { CodingView } from "../components/WorkflowCoding";
       import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
       import { workflowFixture } from "../../../../qa/workflowFixtures";
@@ -25,7 +25,7 @@ const compiled = buildSync({
         return renderToStaticMarkup(React.createElement(DiffView, {run, task, file: task.code_change.files[index], onSelect() {}, onBack() {}}));
       }
       export function render(view, run, selected = "overview") {
-        const Component = { rail: WorkflowStageRail, activity: WorkflowActivityPanel, overview: WorkflowOverview, coordinator: CoordinatorView }[view];
+        const Component = { rail: WorkflowStageRail, activity: WorkflowActivityPanel, overview: WorkflowOverview, coordinator: CoordinatorView, repository: RepositoryView, tasks: TasksView }[view];
         return renderToStaticMarkup(React.createElement(Component, { run, view: selected, onSelect() {}, onOpen() {} }));
       }`,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)), loader: "tsx",
@@ -60,6 +60,23 @@ test("historical rail selection is distinct from current coding stage without ch
   assert.equal(JSON.stringify(saved), before);
 });
 
+test("execution rail renders every supported downstream agent without inventing reporting", () => {
+  const saved = fixture("completed");
+  saved.current_stage = "documentation";
+  saved.post_change = { status: "completed", impact: {}, testing: { status: "not_run" }, review: {}, documentation: {} };
+  saved.stages.push(
+    { key: "coding", status: "completed" },
+    { key: "impact_analysis", status: "completed" },
+    { key: "testing", status: "skipped" },
+    { key: "review", status: "completed" },
+    { key: "documentation", status: "completed" },
+  );
+  const markup = render("rail", saved, "testing");
+  for (const label of ["Impact Analysis", "Testing Agent", "Review Agent", "Documentation Agent"]) assert.match(markup, new RegExp(label));
+  assert.match(markup, /Not run/);
+  assert.doesNotMatch(markup, /Reporting Agent|Publication Agent/);
+});
+
 test("overview shows aggregate task progress and an eligible saved task", () => {
   const markup = render("overview", fixture());
   assert.match(markup, /1<span> \/ 3/);
@@ -81,8 +98,28 @@ test("coordinator queue is ordered and every task has an inspection action", () 
   saved.tasks.reverse();
   const markup = render("coordinator", saved);
   assert.ok(markup.indexOf("Saved task 1") < markup.indexOf("Saved task 2"));
-  assert.equal((markup.match(/Inspect task/g) ?? []).length, 3);
+  assert.equal((markup.match(/>Inspect task /g) ?? []).length, 3);
   assert.match(markup, /Depends on T1/);
+});
+
+test("repository view separates pinned evidence from saved AI findings", () => {
+  const markup = render("repository", workflowFixture());
+  assert.match(markup, /Pinned source revision/);
+  assert.match(markup, /aaaaaaaaaaaa/);
+  assert.match(markup, /Content read/);
+  assert.match(markup, /Saved AI finding/);
+  assert.match(markup, /Evidence boundary/);
+  assert.doesNotMatch(markup, /AI-verified/);
+});
+
+test("task breakdown shows persisted dependency readiness and stable task inspection identity", () => {
+  const saved = workflowFixture();
+  const markup = render("tasks", saved);
+  assert.match(markup, /Ready now/);
+  assert.match(markup, /Depends on T2/);
+  assert.match(markup, /aria-label="Inspect task T3:/);
+  saved.tasks[2].related_files_verified = false;
+  assert.match(render("tasks", saved), /Blocked/);
 });
 
 test("activity rendering reflects persisted event status and missing history", () => {
@@ -183,4 +220,13 @@ test("coding labels dependency waits and missing completed artifacts honestly", 
   assert.doesNotMatch(renderCoding(saved), /Run Coding Agent/);
   saved.tasks[2].status = "completed";
   assert.match(renderCoding(saved), /No result artifact recorded/);
+});
+
+test("task detail includes saved acceptance, dependency state and next permitted action", () => {
+  const saved = workflowFixture();
+  const markup = renderCoding(saved, "T3");
+  assert.match(markup, /Task objective &amp; acceptance/);
+  assert.match(markup, /Dependency status &amp; next action/);
+  assert.match(markup, /T2/);
+  assert.match(markup, /Run the Coding Agent for this task/);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { URLSearchParams } from "node:url";
-import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, taskLabel, taskProgress, timelineStage, workspaceSearch } from "./workflowWorkspaceState.ts";
+import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, taskExecutionState, taskLabel, taskProgress, timelineStage, workspaceSearch } from "./workflowWorkspaceState.ts";
 
 const run = (status, taskStatus = "ready", stageStatus = "completed") => ({
   status,
@@ -80,7 +80,7 @@ test("Run eligibility requires dependencies and complete verified or approved sc
   saved.tasks[0].related_files_verified = false;
   saved.tasks[0].authorized_create_files = ["other.kt"];
   assert.equal(isTaskEligible(saved, saved.tasks[0]), false);
-  assert.equal(codingProgress(saved).label, "Pending");
+  assert.equal(codingProgress(saved).label, "Clarification required");
   saved.tasks[0].authorized_create_files = ["MainActivity.kt"];
   assert.equal(isTaskEligible(saved, saved.tasks[0]), true);
   saved.tasks[0].status = "completed";
@@ -190,6 +190,21 @@ test("dependency waits, blocked requirements, failures and running tasks count s
   assert.equal(executionCounts(saved).ready, 0);
 });
 
+test("task execution state and coordinator counts use one mutually exclusive classification", () => {
+  const saved = codingRun(["completed", "ready", "pending", "pending", "failed"], "running", "ready_for_execution");
+  saved.tasks[1].dependencies = ["T1"];
+  saved.tasks[2].dependencies = ["missing"];
+  saved.tasks[3].dependencies = [];
+  saved.tasks[3].diagnostic = {blocked: true, retryable: false};
+  assert.deepEqual(saved.tasks.map((task) => taskExecutionState(saved, task)), ["completed", "ready", "waiting", "blocked", "failed"]);
+  assert.deepEqual(executionCounts(saved), {ready: 1, waiting: 1, blocked: 1, running: 0, failed: 1});
+  saved.status = "cancelled";
+  assert.equal(taskExecutionState(saved, saved.tasks[1]), "cancelled");
+  assert.equal(taskExecutionState(saved, saved.tasks[0]), "completed");
+  assert.equal(taskExecutionState(saved, saved.tasks[4]), "failed");
+  assert.deepEqual(executionCounts(saved), {ready: 0, waiting: 0, blocked: 0, running: 0, failed: 1});
+});
+
 
 test("a failed task still counts as failed if an older proposal is present", () => {
   const saved = codingRun(["failed"]);
@@ -232,4 +247,60 @@ test("timeline distinguishes failed coding, blocked clarification and preparatio
   assert.equal(timelineStage(saved, "repository").current, true);
   assert.equal(timelineStage(saved, "repository").state, "running");
   assert.equal(timelineStage(saved, "coding").current, false);
+});
+
+const downstreamRun = (overrides = {}) => ({
+  status: "completed",
+  current_stage: "documentation",
+  tasks: [{ id: "T1", status: "completed", dependencies: [], agent: "coding_agent", type: "frontend", related_files: ["Main.tsx"], related_files_verified: true, authorized_create_files: [], code_change: { files: [{ path: "Main.tsx" }] } }],
+  stages: [
+    { key: "coding", status: "completed" },
+    { key: "impact_analysis", status: "completed" },
+    { key: "testing", status: "skipped" },
+    { key: "review", status: "completed" },
+    { key: "documentation", status: "completed" },
+  ],
+  post_change: { status: "completed", impact: {}, testing: { status: "not_run" }, review: {}, documentation: {} },
+  ...overrides,
+});
+
+test("complete post-change history exposes every persisted downstream stage", () => {
+  const saved = downstreamRun();
+  assert.deepEqual(timelineStage(saved, "impact"), {state: "completed", label: "Completed", current: false});
+  assert.deepEqual(timelineStage(saved, "testing"), {state: "pending", label: "Not run", current: false});
+  assert.deepEqual(timelineStage(saved, "review"), {state: "completed", label: "Completed", current: false});
+  assert.deepEqual(timelineStage(saved, "documentation"), {state: "completed", label: "Completed", current: false});
+  assert.equal(currentWorkspaceView(saved), "documentation");
+});
+
+test("coding completion leaves downstream work not started until explicit handoff", () => {
+  const saved = downstreamRun({ current_stage: "coding", post_change: undefined, stages: [{ key: "coding", status: "completed" }] });
+  assert.equal(currentWorkspaceView(saved), "completed");
+  assert.deepEqual(timelineStage(saved, "impact"), {state: "pending", label: "Not started · manual action", current: false});
+  assert.equal(timelineStage(saved, "testing").label, "Not started");
+});
+
+test("a persisted downstream failure blocks later stages without fabricating completion", () => {
+  const saved = downstreamRun({
+    current_stage: "review",
+    post_change: { status: "failed", impact: {}, testing: { status: "not_run" }, error: "Review failed" },
+    stages: [
+      { key: "coding", status: "completed" },
+      { key: "impact_analysis", status: "completed" },
+      { key: "testing", status: "skipped" },
+      { key: "review", status: "failed" },
+      { key: "documentation", status: "pending" },
+    ],
+  });
+  assert.equal(currentWorkspaceView(saved), "review");
+  assert.equal(timelineStage(saved, "review").state, "failed");
+  assert.deepEqual(timelineStage(saved, "documentation"), {state: "blocked", label: "Blocked by Review Agent", current: false});
+});
+
+test("historical and cancelled runs show missing downstream records as not started", () => {
+  const historical = downstreamRun({ current_stage: "coding", post_change: undefined, stages: [{ key: "coding", status: "completed" }] });
+  assert.equal(timelineStage(historical, "documentation").label, "Not started");
+  const cancelled = downstreamRun({ status: "cancelled", current_stage: "coordinator", post_change: undefined, stages: [{ key: "coordinator", status: "running" }] });
+  assert.equal(timelineStage(cancelled, "impact").label, "Not started");
+  assert.equal(timelineStage(cancelled, "impact").state, "pending");
 });
