@@ -1,10 +1,11 @@
 import "../src/styles/globals.css";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Bot, GitBranch, ListChecks } from "lucide-react";
+import { Bot, GitBranch, ListChecks, ShieldCheck } from "lucide-react";
 import { CodingView } from "../src/features/workflow/components/WorkflowCoding";
 import { ChangesView, DiffView } from "../src/features/workflow/components/WorkflowCodeReview";
-import { CoordinatorView, TasksView, WorkflowActivityPanel, WorkflowOverview, WorkflowStageRail } from "../src/features/workflow/components/WorkflowWorkspace";
+import { PostChangePanel } from "../src/features/workflow/components/PostChangePanel";
+import { CoordinatorView, RepositoryView, TasksView, WorkflowActivityPanel, WorkflowOverview, WorkflowStageRail } from "../src/features/workflow/components/WorkflowWorkspace";
 import { workspaceSearch, type WorkflowWorkspaceView } from "../src/features/workflow/utils/workflowWorkspaceState";
 import { workflowFixture } from "./workflowFixtures";
 import "../src/styles/theme.css";
@@ -34,7 +35,9 @@ export default function FixturePage() {
     {view === "tasks" && <TasksView run={run} onOpen={(task) => navigate("coding", {task: task.id})} />}
     {view === "overview" && <WorkflowOverview run={run} onSelect={navigate} onOpen={(task) => navigate("coding", {task: task.id})} />}
     {view === "coordinator" && <CoordinatorView run={run} onSelect={navigate} onOpen={(task) => navigate("coding", {task: task.id})} />}
-    {view === "repository" && <section className="workflow-panel">Fixture repository evidence is represented by the saved task file scope.</section>}
+    {view === "repository" && <RepositoryView run={run} />}
+    {["impact", "testing", "review", "documentation"].includes(view) && run.post_change && <PostChangePanel result={run.post_change} focus={view as "impact" | "testing" | "review" | "documentation"} />}
+    {["impact", "testing", "review", "documentation"].includes(view) && !run.post_change && <section className="workflow-empty-panel"><ShieldCheck /><h2>Not started</h2><p>No saved result exists for this fixture stage. Visiting it does not start an agent.</p></section>}
     </div><WorkflowActivityPanel run={run} /></div></div></main></div></div>;
 }
 createRoot(document.getElementById("root")!).render(<FixturePage />);

@@ -3,6 +3,9 @@
 Run the existing Vite development server in `frontend` with `npm.cmd run dev`.
 Open `/qa/workflow-task4.html?view=coding` or
 `/qa/workflow-task4.html?view=diff&task=T2` on its reported localhost port.
+Fix 04 repository/task checks use `/qa/workflow-task4.html?view=repository`,
+`?view=tasks`, and `?view=coding&task=T3`. The repository fixture includes a
+pinned revision, content-read evidence and explicitly labelled saved AI findings.
 
 This development-only HTML entry imports the production workflow components.
 The default production build still uses the normal application entry. Fixture
@@ -11,9 +14,10 @@ branch, test-execution or publication operations occur. Execution/review buttons
 display an explicit fixture notice instead of mutating a real workflow.
 
 Supported `scenario` values are `ready`, `running`, `failed`, `blocked`,
-`cancelled`, `inspection`, `unverified` and `historical`. Use `task=T1` for the
+`cancelled`, `inspection`, `unverified`, `historical`, `downstream` and
+`downstream-failed`. Use `task=T1` for the
 inspection scenario. `view` supports overview, repository, coordinator, tasks,
-coding, changes and diff. The fixture preserves `runId=fixture-run`, task and file
+coding, changes, diff, impact, testing, review and documentation. The fixture preserves `runId=fixture-run`, task and file
 selection in query parameters during navigation and reload.
 
 Type-check fixtures and imported source with
