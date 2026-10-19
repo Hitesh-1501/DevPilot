@@ -207,6 +207,7 @@ export interface WorkflowRun {
   issue_number: number;
   issue_title: string;
   plan_id: string;
+  source_revision: string | null;
   status: WorkflowStatus;
   current_stage: string | null;
   current_task_id: string | null;

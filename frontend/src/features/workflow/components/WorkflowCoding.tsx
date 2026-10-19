@@ -19,6 +19,14 @@ export function CodingView({ run, task, isExecuting, requestError, onExecute, on
   const inspectionRepair = eligible && inspection && task.diagnostic?.code === "NON_CODE_TASK_UNSUPPORTED";
   const waiting = task.dependencies.some((id) => !run.tasks.some((dep) => dep.id === id && dep.status === "completed"));
   const blocked = Boolean(task.diagnostic?.blocked) && !inspectionRepair;
+  const dependencies = task.dependencies.map((id) => ({id, task: run.tasks.find((candidate) => candidate.id === id)}));
+  const nextPermittedAction = run.status === "cancelled" ? "Inspect saved results only"
+    : task.code_change ? "Review the saved proposal and unified diff"
+    : review ? "Review and confirm the saved inspection findings"
+    : eligible ? inspection ? "Prepare repository inspection findings" : "Run the Coding Agent for this task"
+    : blocked ? "Revise and approve the engineering plan"
+    : waiting ? "Wait for prerequisite tasks to complete"
+    : "Resolve saved task scope or workflow state";
   const tone = active ? "purple" : blocked || review ? "amber" : task.status === "failed" ? "red" : task.status === "completed" ? "green" : "gray";
   return <div className="workflow-coding">
     <section className="workflow-panel workflow-coding__hero">
@@ -45,6 +53,10 @@ export function CodingView({ run, task, isExecuting, requestError, onExecute, on
       {task.branch && <p className="workflow-coding__branch">Branch record: <code>{task.branch.name}</code> · {task.branch.status.replaceAll("_", " ")}</p>}
     </section>
     <section className="workflow-panel workflow-coding__requirements"><div className="workflow-panel__heading"><div><ShieldCheck size={20} /><span><strong>Task objective & acceptance</strong><small>Saved task information; no inferred requirements</small></span></div></div><p>{task.expected_outcome === "Task completed as described." ? "No specific acceptance checks were saved. Review the approved description." : task.expected_outcome || "No separate expected outcome was saved. The approved title and description define the task."}</p><small>Implementation acceptance and test success require separate evidence and review.</small></section>
+    <section className="workflow-panel workflow-coding__task-state"><div className="workflow-panel__heading"><div><ListChecks size={20} /><span><strong>Dependency status & next action</strong><small>Derived from this saved run; opening this page does not execute an agent</small></span></div></div>
+      {dependencies.length ? <ul>{dependencies.map(({id, task: dependency}) => <li key={id}><span><strong>{id}</strong>{dependency?.title ?? "Dependency record unavailable"}</span><Badge tone={dependency?.status === "completed" ? "green" : dependency?.status === "failed" ? "red" : "gray"}>{dependency?.status === "completed" ? "Completed" : dependency?.status === "failed" ? "Failed" : dependency ? taskLabel(dependency) : "Missing"}</Badge></li>)}</ul> : <p>No prerequisites are saved for this task.</p>}
+      <div className="workflow-coding__next-action"><ArrowRight size={17} /><span><small>Next permitted action</small><strong>{nextPermittedAction}</strong></span></div>
+    </section>
 
     {task.findings_artifact && <section className="workflow-panel workflow-coding__result"><div className="workflow-panel__heading"><div><ListChecks size={20} /><span><strong>Saved inspection findings</strong><small>{task.findings_artifact.status.replaceAll("_", " ")}</small></span></div></div><p>{task.findings_artifact.limitations}</p><div className="workflow-coding__revision"><span>Pinned source revision</span><code>{task.findings_artifact.source_revision}</code></div><ul>{task.findings_artifact.findings.map((finding) => <li key={finding.path}><code>{finding.path}</code><p>{finding.observation}</p><small>Saved AI inference · content fetched at the pinned revision</small></li>)}</ul>{canReview && <button className="workflow-button workflow-button--primary" disabled={isExecuting} onClick={() => onExecute(task.id, true)}><CheckCircle2 size={16} />{isExecuting ? "Saving review…" : "Confirm findings reviewed"}</button>}</section>}
 

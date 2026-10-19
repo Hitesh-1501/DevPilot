@@ -3,7 +3,17 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, FileText, MinusCircle, Shi
 
 import type { PostChangeResult } from "../api/workflowApi";
 
-export function PostChangePanel({ result }: { result: PostChangeResult }) {
+export type PostChangeFocus = "all" | "impact" | "testing" | "review" | "documentation";
+
+const PANEL_TITLES: Record<PostChangeFocus, string> = {
+  all: "Post-change validation",
+  impact: "Impact Analysis",
+  testing: "Testing Agent",
+  review: "Review Agent",
+  documentation: "Documentation Agent",
+};
+
+export function PostChangePanel({ result, focus = "all" }: { result: PostChangeResult; focus?: PostChangeFocus }) {
   const { impact, testing, review, documentation } = result;
   const [title, setTitle] = useState(documentation?.pr_title ?? "");
   const [description, setDescription] = useState(documentation?.pr_description ?? "");
@@ -17,7 +27,7 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
   return (
     <section className="workflow-card post-change" aria-labelledby="post-change-heading">
       <div className="workflow-card__heading">
-        <h2 id="post-change-heading">Post-change validation</h2>
+        <h2 id="post-change-heading">{PANEL_TITLES[focus]}</h2>
         <span className={`post-change__status post-change__status--${result.status}`}>
           {result.status}
         </span>
@@ -25,7 +35,7 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
 
       {result.error && <div className="workflow-note"><AlertTriangle size={16} />{result.error}</div>}
 
-      {impact && (
+      {(focus === "all" || focus === "impact") && impact && (
         <div className="post-change__section">
           <h3><ClipboardCheck size={15} /> Impact analysis</h3>
           <p>Modified modules: {impact.modified_modules.length ? impact.modified_modules.join(", ") : "None"}</p>
@@ -55,7 +65,7 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
         </div>
       )}
 
-      {testing && (
+      {(focus === "all" || focus === "testing") && testing && (
         <div className="post-change__section">
           <h3>{testing.status === "passed" ? <CheckCircle2 size={15} /> : testing.status === "failed" ? <XCircle size={15} /> : <MinusCircle size={15} />} Testing Agent</h3>
           <p><strong>Status:</strong> <span className={`testing-status testing-status--${testing.status}`}>{testing.status.replaceAll("_", " ")}</span></p>
@@ -69,7 +79,7 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
         </div>
       )}
 
-      {review && (
+      {(focus === "all" || focus === "review") && review && (
         <div className="post-change__section">
           <h3><ShieldCheck size={15} /> Review Agent</h3>
           <p>{review.summary}</p>
@@ -85,7 +95,7 @@ export function PostChangePanel({ result }: { result: PostChangeResult }) {
         </div>
       )}
 
-      {documentation && (
+      {(focus === "all" || focus === "documentation") && documentation && (
         <div className="post-change__section">
           <h3><FileText size={15} /> Documentation preview</h3>
           <p className="post-change__caution">Preview only — nothing has been committed, pushed, or published.</p>
