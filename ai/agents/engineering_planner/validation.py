@@ -69,6 +69,37 @@ def validate_engineering_plan(plan: EngineeringPlanResult, *, require_review: bo
         raise EngineeringPlanValidationError(" ".join(errors))
 
 
+def validate_resolved_plan_scope(plan: EngineeringPlanResult) -> None:
+    """Require repository-backed scope for candidates used by executable tasks."""
+
+    if plan.review_details is None:
+        return
+    by_path = {item.path.casefold(): item for item in plan.review_details.required_files}
+    errors: list[str] = []
+    # Historical/unavailable evidence remains reviewable, but cannot become an
+    # executable Coding Agent scope until a workflow verifies content. Explicit
+    # ambiguous, missing and invalid results must be corrected before approval.
+    accepted = {"exact", "unique_basename", "absent_create", "unverified", "unavailable"}
+    for task in plan.tasks:
+        for path in task.proposed_files:
+            item = by_path.get(path.casefold())
+            status = item.resolution_status if item else "unverified"
+            if status not in accepted:
+                detail = ""
+                if item and status == "ambiguous":
+                    detail = f" Matches: {', '.join(item.resolution_matches)}."
+                errors.append(
+                    f"Task '{task.id}' file '{path}' is {status.replace('_', ' ')}.{detail} "
+                    "Resolve the path in a new plan version before approval."
+                )
+            elif item and item.action == "create" and status == "exact":
+                errors.append(
+                    f"Task '{task.id}' declares '{path}' as create, but that exact path already exists."
+                )
+    if errors:
+        raise EngineeringPlanValidationError(" ".join(errors))
+
+
 def _find_duplicate_id_errors(tasks: list[EngineeringTask]) -> list[str]:
     seen: set[str] = set()
     duplicates: set[str] = set()

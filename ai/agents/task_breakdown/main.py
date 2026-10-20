@@ -49,6 +49,10 @@ class TaskBreakdownAgent:
             scoped_required = list(task.proposed_files) or [
                 path for path in required_paths if path.casefold() in task_text
             ]
+            scope_resolutions = (
+                list(understanding.task_scope_resolutions.get(task.id, []))
+                if understanding else []
+            )
             if len(scoped_required) > MAX_RELATED_FILES:
                 raise ValueError(
                     f"Task {task.id} authorizes {len(scoped_required)} files; "
@@ -84,6 +88,7 @@ class TaskBreakdownAgent:
                     related_files=related,
                     related_files_verified=verified,
                     authorized_create_files=authorized_creates,
+                    scope_resolutions=scope_resolutions,
                     expected_outcome=task.description,
                     status=TaskStatus.READY if not task.dependencies else TaskStatus.PENDING,
                     order=position,

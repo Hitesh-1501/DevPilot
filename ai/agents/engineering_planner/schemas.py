@@ -18,6 +18,28 @@ class RequiredFile(BaseModel):
             "insufficient to distinguish create, modify, or delete."
         ),
     )
+    relevance: Literal["low", "medium", "high"] | None = Field(
+        default=None,
+        description=(
+            "Optional AI-assessed relevance to the issue and plan. This is not "
+            "repository verification or measured confidence."
+        ),
+    )
+    resolution_status: Literal[
+        "unverified", "exact", "unique_basename", "ambiguous", "missing", "invalid", "unavailable", "absent_create"
+    ] = Field(
+        default="unverified",
+        description="Repository-tree resolution saved by DevPilot; never trusted from model output.",
+    )
+    requested_path: str | None = Field(
+        default=None,
+        description="Original AI candidate when a unique basename was resolved to a full repository path.",
+    )
+    resolution_matches: list[str] = Field(
+        default_factory=list,
+        max_length=12,
+        description="Bounded repository paths supporting an exact, unique, or ambiguous resolution.",
+    )
 
     @field_validator("path")
     @classmethod
