@@ -13,7 +13,7 @@ from ai.llm.base import LLMClient, LLMGenerationError, ResponseModel
 # — this isn't creative writing, and DevPilot is deliberately running
 # on Gemini alone for cost reasons, so the default here should be the
 # affordable option, not the priciest available model.
-DEFAULT_GEMINI_MODEL = "gemini-3.6-flash"
+DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
 GEMINI_HTTP_TIMEOUT_MS = 45_000
 
 

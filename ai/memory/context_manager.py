@@ -75,6 +75,7 @@ class ContextManager:
                     "title": t.title,
                     "type": t.type.value,
                     "description": t.description[:300],
+                    "proposed_files": list(t.proposed_files),
                 }
                 for t in plan.tasks
             ]

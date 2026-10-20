@@ -22,9 +22,11 @@ review_details.required_files. Use an empty list when the task's file scope is u
 - review_details: business_impact, implementation_risk (low/medium/high/unknown), \
 risk_rationale, rollback_plan, required_files, and estimated_effort. Effort is \
 unmeasured AI guidance; state assumptions and uncertainty. File candidates have \
-path, rationale, provenance="ai_suggestion", and an optional action of \
+path, rationale, provenance="ai_suggestion", an optional relevance of \
+low/medium/high, and an optional action of \
 create/modify/delete. Leave action null unless the issue and analysis explicitly \
-support that intent. No repository tree or files \
+support that intent. Relevance is only an AI assessment of how directly the candidate \
+supports the saved plan; it is not repository verification. No repository tree or files \
 have been verified at this stage. Use an empty list when paths are unknown. \
 Never claim verified evidence or propose protected paths or configuration changes.
 
