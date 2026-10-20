@@ -25,9 +25,16 @@ class _FakeLLMClient(LLMClient):
 
     async def generate_structured(self, *, system_prompt, user_prompt, response_model):
         self.calls += 1
+        review_details = {
+            **REVIEW_DETAILS,
+            "required_files": [
+                {**file, "relevance": "high"}
+                for file in REVIEW_DETAILS["required_files"]
+            ],
+        }
         return response_model.model_validate(
             {
-                "review_details": REVIEW_DETAILS,
+                "review_details": review_details,
                 "summary": "Fix it.",
                 "approach": "Stream instead of buffering.",
                 "tasks": [
@@ -405,6 +412,7 @@ async def test_repeated_generation_without_regenerate_returns_saved_plan(
             assert reopened.json()["id"] == first.json()["id"]
             assert reopened.json()["tasks"][0]["proposed_files"] == ["src/upload.py"]
             assert reopened.json()["review_details"]["required_files"][0]["action"] == "modify"
+            assert reopened.json()["review_details"]["required_files"][0]["relevance"] == "high"
             assert fake_client.calls == 1
             assert len(history.json()["plans"]) == 1
         finally:

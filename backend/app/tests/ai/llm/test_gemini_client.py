@@ -36,7 +36,7 @@ def test_model_name_reflects_configured_model():
 def test_defaults_to_the_cheap_flash_model():
     with patch("ai.llm.gemini_client.genai.Client"):
         client = GeminiClient(api_key="fake-key")
-        assert client.model_name == "gemini-3.6-flash"
+        assert client.model_name == "gemini-2.0-flash"
 
 
 def test_engineering_plan_schema_converts_single_literal_const_to_enum():
@@ -71,7 +71,7 @@ async def test_generate_structured_returns_the_parsed_result():
 
         mock_sdk_client.aio.models.generate_content.assert_awaited_once()
         _, kwargs = mock_sdk_client.aio.models.generate_content.call_args
-        assert kwargs["model"] == "gemini-3.6-flash"
+        assert kwargs["model"] == "gemini-2.0-flash"
         assert kwargs["contents"] == "user"
         assert kwargs["config"].system_instruction == "system"
         assert kwargs["config"].response_schema["title"] == "IssueAnalysisResult"

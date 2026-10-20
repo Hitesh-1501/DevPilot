@@ -276,6 +276,140 @@ async def test_start_runs_workflow_and_returns_timeline(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_unique_basename_is_evidenced_but_requires_a_new_approved_plan(client: AsyncClient):
+    basename_task = {**TASKS[0], "proposed_files": ["AuthForm.tsx"]}
+    seed = await _seed(tasks=[basename_task])
+    async with AsyncSessionLocal() as db:
+        plan = await db.get(EngineeringPlan, seed["plan"])
+        plan.review_details = {
+            **plan.review_details,
+            "required_files": [{
+                "path": "AuthForm.tsx", "action": "modify",
+                "provenance": "ai_suggestion", "rationale": "Implement password validation.",
+            }],
+        }
+        await db.commit()
+
+    run = await _start_verified(client, seed)
+    task = run["tasks"][0]
+
+    assert task["status"] == "pending"
+    assert task["diagnostic"]["code"] == "TASK_SCOPE_REQUIRES_APPROVAL"
+    assert task["diagnostic"]["path_resolution"] == {
+        "requested_path": "AuthForm.tsx",
+        "status": "unique_basename",
+        "resolved_path": AUTH_FORM,
+        "matches": [AUTH_FORM],
+    }
+    assert "new plan version" in task["diagnostic"]["next_action"]
+    assert task["related_files"] == ["AuthForm.tsx"]
+    assert task["related_files_verified"] is False
+
+
+@pytest.mark.asyncio
+async def test_unique_basename_scope_revision_is_append_only_and_requires_renewed_approval(client: AsyncClient):
+    basename_task = {**TASKS[0], "proposed_files": ["AuthForm.tsx"]}
+    seed = await _seed(tasks=[basename_task])
+    async with AsyncSessionLocal() as db:
+        plan = await db.get(EngineeringPlan, seed["plan"])
+        plan.review_details = {
+            **plan.review_details,
+            "required_files": [{
+                "path": "AuthForm.tsx", "action": "modify",
+                "provenance": "ai_suggestion", "rationale": "Implement password validation.",
+            }],
+        }
+        await db.commit()
+
+    old_run = await _start_verified(client, seed)
+    response = await client.post(
+        f"/api/v1/workflows/{old_run['id']}/scope-revision",
+        json={"selections": {}}, headers=_auth(seed),
+    )
+    assert response.status_code == 200
+    revised = response.json()
+    assert revised["id"] != str(seed["plan"])
+    assert revised["approval_status"] == "awaiting_approval"
+    assert revised["tasks"][0]["proposed_files"] == [AUTH_FORM]
+    assert revised["review_details"]["required_files"][0]["requested_path"] == "AuthForm.tsx"
+    assert revised["review_details"]["required_files"][0]["path"] == AUTH_FORM
+
+    blocked = await _start(client, seed, files=FILES, plan_id=revised["id"])
+    assert blocked.status_code == 400
+    approve = await client.post(
+        f"/api/v1/github/repositories/{seed['repository']}/issues/5/engineering-plan/{revised['id']}/approve",
+        headers=_auth(seed),
+    )
+    assert approve.status_code == 200
+
+    llm = ScriptedLLM(good_selection(), good_analysis())
+    client_patch, tree_patch = _patch_github(FILES)
+    with client_patch, tree_patch, patch("app.services.workflow_service.get_llm_client", return_value=llm):
+        new_run_response = await client.post(
+            "/api/v1/workflows",
+            json={"repository_id": str(seed["repository"]), "issue_number": 5, "plan_id": revised["id"]},
+            headers=_auth(seed),
+        )
+    assert new_run_response.status_code == 200
+    new_run = new_run_response.json()
+    assert new_run["id"] != old_run["id"]
+    assert new_run["plan_id"] == revised["id"]
+    assert new_run["tasks"][0]["related_files"] == [AUTH_FORM]
+    assert new_run["tasks"][0]["related_files_verified"] is True
+
+    old_saved = (await client.get(f"/api/v1/workflows/{old_run['id']}", headers=_auth(seed))).json()
+    assert old_saved["plan_id"] == str(seed["plan"])
+    assert old_saved["tasks"][0]["related_files"] == ["AuthForm.tsx"]
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_scope_revision_requires_a_supported_explicit_selection(client: AsyncClient):
+    basename_task = {**TASKS[0], "proposed_files": ["AuthForm.tsx"]}
+    seed = await _seed(tasks=[basename_task])
+    async with AsyncSessionLocal() as db:
+        plan = await db.get(EngineeringPlan, seed["plan"])
+        plan.review_details = {
+            **plan.review_details,
+            "required_files": [{
+                "path": "AuthForm.tsx", "action": "modify",
+                "provenance": "ai_suggestion", "rationale": "Implement password validation.",
+            }],
+        }
+        await db.commit()
+    duplicate = "legacy/AuthForm.tsx"
+    run = await _start_verified(client, seed, tasks_files={**FILES, duplicate: "export const legacy = true\n"})
+    assert run["tasks"][0]["diagnostic"]["code"] == "TASK_SCOPE_AMBIGUOUS"
+
+    missing = await client.post(
+        f"/api/v1/workflows/{run['id']}/scope-revision", json={"selections": {}}, headers=_auth(seed),
+    )
+    assert missing.status_code == 400
+    invalid = await client.post(
+        f"/api/v1/workflows/{run['id']}/scope-revision",
+        json={"selections": {"AuthForm.tsx": "invented/AuthForm.tsx"}}, headers=_auth(seed),
+    )
+    assert invalid.status_code == 400
+    selected = await client.post(
+        f"/api/v1/workflows/{run['id']}/scope-revision",
+        json={"selections": {"AuthForm.tsx": AUTH_FORM}}, headers=_auth(seed),
+    )
+    assert selected.status_code == 200
+    assert selected.json()["tasks"][0]["proposed_files"] == [AUTH_FORM]
+
+
+def test_scope_resolution_evidence_is_bound_into_the_task_snapshot_digest():
+    base = [{**TASKS[0], "scope_resolutions": []}]
+    resolved = [{
+        **TASKS[0],
+        "scope_resolutions": [{
+            "requested_path": "AuthForm.tsx", "status": "unique_basename",
+            "resolved_path": AUTH_FORM, "matches": [AUTH_FORM],
+        }],
+    }]
+    assert task_snapshot_digest(base) != task_snapshot_digest(resolved)
+
+
+@pytest.mark.asyncio
 async def test_unapproved_plan_returns_400(client: AsyncClient):
     seed = await _seed(approval="awaiting_approval")
 
@@ -732,6 +866,61 @@ async def test_provider_failure_is_persisted_and_retryable(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_failed_task_retry_uses_latest_outcome_and_keeps_failure_event(client: AsyncClient):
+    # Both tasks intentionally share a repository-verified source file. This
+    # keeps the regression focused on retry reconciliation rather than the
+    # separate unverified-scope gate used by the generic testing fixture.
+    seed = await _seed(tasks=[
+        {**TASKS[0]},
+        {
+            **TASKS[0],
+            "id": "T2",
+            "title": "Complete password submission guard",
+            "dependencies": ["T1"],
+        },
+    ])
+    run = await _start_verified(client, seed)
+
+    first_patches = _execution_patches(CodingLLM(task_id="T1"))
+    with first_patches[0], first_patches[1], first_patches[2], first_patches[3]:
+        first = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert first.status_code == 200
+    assert first.json()["current_task_id"] == "T2"
+    assert first.json()["tasks"][1]["status"] == "ready"
+
+    failed_patches = _execution_patches(CodingLLM(
+        task_id="T2", error=LLMGenerationError("deterministic retry fixture failure")
+    ))
+    with failed_patches[0], failed_patches[1], failed_patches[2], failed_patches[3]:
+        failed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed)
+        )
+    assert failed.status_code == 200
+    assert failed.json()["tasks"][1]["status"] == "failed"
+    assert next(stage for stage in failed.json()["stages"] if stage["key"] == "coding")["status"] == "failed"
+
+    retry_patches = _execution_patches(CodingLLM(
+        task_id="T2",
+        new_content=FIRST_PROPOSAL + "\nexport const retryRegression = () => true;\n",
+    ))
+    with retry_patches[0], retry_patches[1], retry_patches[2], retry_patches[3]:
+        retried = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed)
+        )
+    assert retried.status_code == 200
+    body = retried.json()
+    assert body["status"] == "completed"
+    assert body["current_task_id"] is None
+    assert [task["status"] for task in body["tasks"]] == ["completed", "completed"]
+    assert next(stage for stage in body["stages"] if stage["key"] == "coding")["status"] == "completed"
+    t2_events = [event for event in body["events"] if event.get("task_id") == "T2"]
+    assert any(event["status"] == "failed" for event in t2_events)
+    assert t2_events[-1]["status"] == "completed"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("code, status", [("AI_TIMEOUT", None), ("AI_OUTPUT_INVALID", None), ("AI_PROVIDER_BUSY", 503)])
 async def test_coded_provider_failures_survive_readback_without_sensitive_details(client: AsyncClient, code, status):
     seed = await _seed()
@@ -1102,10 +1291,54 @@ async def test_inspection_findings_persist_review_and_unlock_only_after_human_ac
     assert denied.status_code == 403
     reviewed = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(seed))
     assert reviewed.status_code == 200, reviewed.text
-    assert reviewed.json()["tasks"][0]["findings_artifact"]["status"] == "reviewed"
-    assert reviewed.json()["tasks"][1]["status"] == "ready"
+    reviewed_body = reviewed.json()
+    assert reviewed_body["tasks"][0]["findings_artifact"]["status"] == "reviewed"
+    assert reviewed_body["tasks"][1]["status"] == "ready"
+    assert reviewed_body["current_task_id"] == "T2"
+    assert next(stage for stage in reviewed_body["stages"] if stage["key"] == "coding")["status"] == "running"
     duplicate = await client.post(f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(seed))
     assert duplicate.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_reviewed_inspection_and_code_proposal_can_run_downstream_agents(client: AsyncClient):
+    seed = await _seed(tasks=[
+        {**TASKS[0], "title": "Review existing codebase and layout structure"},
+        {**TASKS[1], "title": "Update login form behavior"},
+    ])
+    run = await _start_verified(client, seed)
+
+    inspection_patches = _execution_patches(CodingLLM())
+    with inspection_patches[0], inspection_patches[1], inspection_patches[2], inspection_patches[3]:
+        inspection = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert inspection.status_code == 200, inspection.text
+    reviewed = await client.post(
+        f"/api/v1/workflows/{run['id']}/tasks/T1/review-findings", headers=_auth(seed)
+    )
+    assert reviewed.status_code == 200, reviewed.text
+
+    coding_patches = _execution_patches(CodingLLM(task_id="T2", new_content=FIRST_PROPOSAL))
+    with coding_patches[0], coding_patches[1], coding_patches[2], coding_patches[3]:
+        completed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed)
+        )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["tasks"][0]["findings_artifact"]["status"] == "reviewed"
+    assert completed.json()["tasks"][1]["code_change"] is not None
+
+    with patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()):
+        response = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["post_change"]["status"] == "completed"
+    impact_events = [
+        event for event in response.json()["events"] if event["stage"] == "impact_analysis"
+    ]
+    assert impact_events[-1]["message"].startswith("Derived impact from 1 validated file change")
 
 
 @pytest.mark.asyncio
