@@ -175,7 +175,7 @@ async def sync_repository_issues(
     this local copy rather than calling GitHub on every request.
     """
 
-    repository, github_account = await _get_owned_repository(
+    repository, _ = await _get_owned_repository(
         db, current_user, repository_id
     )
 
@@ -634,7 +634,7 @@ async def generate_engineering_plan(
     preserves every prior plan and approval decision.
     """
 
-    repository, _ = await _get_owned_repository(
+    repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
 
@@ -648,7 +648,7 @@ async def generate_engineering_plan(
 
     try:
         plan = await plan_service.generate_plan(
-            repository, issue, analysis, regenerate=regenerate
+            repository, issue, analysis, regenerate=regenerate,
         )
     except EngineeringPlanApprovalError as error:
         raise AppException(message=str(error), status_code=400, code="ENGINEERING_PLAN_STALE_ANALYSIS") from error

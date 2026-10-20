@@ -17,6 +17,12 @@ class WorkflowStartRequest(BaseModel):
     )
 
 
+class ScopeRevisionRequest(BaseModel):
+    """Explicit choices for ambiguous repository-backed plan paths."""
+
+    selections: dict[str, str] = Field(default_factory=dict)
+
+
 class PostChangeRequest(BaseModel):
     execute_tests: bool = False
 
@@ -41,6 +47,7 @@ class WorkflowTaskResponse(BaseModel):
     related_files: list[str]
     related_files_verified: bool = False
     authorized_create_files: list[str] = Field(default_factory=list)
+    scope_resolutions: list[dict[str, Any]] = Field(default_factory=list)
     expected_outcome: str
     status: str
     order: int

@@ -20,8 +20,10 @@ from app.schemas.workflow import (
     WorkflowRunResponse,
     WorkflowStageResponse,
     WorkflowStartRequest,
+    ScopeRevisionRequest,
     WorkflowTaskResponse,
 )
+from app.schemas.engineering_plan import EngineeringPlanResponse
 from app.schemas.publication import (
     DocumentationDraftRequest,
     DocumentationDraftResponse,
@@ -33,7 +35,7 @@ from app.schemas.publication import (
     ReviewDecisionRequest,
     ReviewDecisionResponse,
 )
-from app.services.engineering_plan_service import EngineeringPlanService
+from app.services.engineering_plan_service import EngineeringPlanApprovalError, EngineeringPlanService
 from app.services.issue_analysis_service import IssueAnalysisService
 from app.services.notification_service import NotificationService
 from app.services.workflow_service import (
@@ -286,6 +288,34 @@ async def get_workflow(
 ) -> WorkflowRunResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
     return _to_response(run)
+
+
+@router.post(
+    "/{run_id}/scope-revision",
+    response_model=EngineeringPlanResponse,
+    summary="Create a reviewable plan version from saved repository path evidence",
+)
+async def create_scope_revision(
+    run_id: uuid.UUID,
+    request: ScopeRevisionRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> EngineeringPlanResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    plan_service = EngineeringPlanService(db)
+    source_plan = await plan_service.get_by_id(run.plan_id)
+    if source_plan is None:
+        raise AppException(message="Engineering plan not found.", status_code=404, code="ENGINEERING_PLAN_NOT_FOUND")
+    evidence = {
+        task.get("id", ""): task.get("scope_resolutions", [])
+        for task in run.tasks if isinstance(task, dict)
+    }
+    try:
+        revised = await plan_service.create_scope_revision(source_plan, evidence, request.selections)
+    except EngineeringPlanApprovalError as error:
+        raise AppException(message=str(error), status_code=400, code="TASK_SCOPE_REVISION_REQUIRED") from error
+    await db.commit()
+    return EngineeringPlanResponse.model_validate(revised)
 
 
 @router.post("/{run_id}/cancel", response_model=WorkflowRunResponse, summary="Cancel an AI workflow run")
