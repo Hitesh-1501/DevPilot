@@ -54,7 +54,7 @@ CANCELLABLE = (WorkflowStatus.RUNNING.value, WorkflowStatus.READY_FOR_EXECUTION.
 TASK_IDENTITY_FIELDS = (
     "id", "title", "description", "type", "priority", "dependencies",
     "estimated_complexity", "related_files", "related_files_verified",
-    "authorized_create_files", "expected_outcome", "order",
+    "authorized_create_files", "scope_resolutions", "expected_outcome", "order",
 )
 
 
@@ -243,13 +243,32 @@ class WorkflowService:
             task["related_files"] = declared
             task["related_files_verified"] = bool(existing) and not missing_evidence
             if missing_evidence and task.get("agent") != "clarification":
+                resolutions = task.get("scope_resolutions") or []
+                unresolved = next(
+                    (item for item in resolutions if item.get("requested_path") in missing_evidence),
+                    None,
+                )
+                resolution_status = (unresolved or {}).get("status")
+                code = {
+                    "unique_basename": "TASK_SCOPE_REQUIRES_APPROVAL",
+                    "ambiguous": "TASK_SCOPE_AMBIGUOUS",
+                    "missing": "TASK_SCOPE_MISSING",
+                    "invalid": "TASK_SCOPE_MISSING",
+                }.get(resolution_status, "TASK_SCOPE_UNVERIFIED")
                 task["status"] = TaskStatus.PENDING.value
-                task["diagnostic"] = diagnostic(
-                    "TASK_SCOPE_UNVERIFIED",
+                task_diagnostic = diagnostic(
+                    code,
                     phase="repository_verification",
                     retryable=False,
                     blocked=True,
                 )
+                if unresolved:
+                    task_diagnostic["path_resolution"] = unresolved
+                    task_diagnostic["next_action"] = (
+                        "Generate a new plan version with the resolved full path, review it, approve it, "
+                        "and start a new workflow."
+                    )
+                task["diagnostic"] = task_diagnostic
         next_task = next(
             (
                 task
@@ -632,7 +651,8 @@ class WorkflowService:
         all_done = all(t.get("status") == "completed" for t in tasks)
         stages = dict(run.stage_status)
         stages["coding"] = coding_stage_status(tasks)
-        await self._repository.save_result(run, status="completed" if all_done else "ready_for_execution", current_stage="coding", current_task_id=next((t["id"] for t in tasks if t.get("status") == "ready"), task_id), stage_status=stages, tasks=tasks, context=context, errors=[e for e in run.errors if not e.startswith(f"{task_id}:")], completed_at=datetime.now(timezone.utc) if all_done else None)
+        next_ready = next((t["id"] for t in tasks if t.get("status") == "ready"), None)
+        await self._repository.save_result(run, status="completed" if all_done else "ready_for_execution", current_stage="coding", current_task_id=None if all_done else (next_ready or task_id), stage_status=stages, tasks=tasks, context=context, errors=[e for e in run.errors if not e.startswith(f"{task_id}:")], completed_at=datetime.now(timezone.utc) if all_done else None)
         await self._repository.append_events(run, [ExecutionEvent(stage="coding", agent="Developer" if review else "Repository Inspection", status="completed" if review else "review_required", message=f"Inspection {task_id}: findings {'reviewed by the developer' if review else 'saved from pinned repository context; human review required'}.").model_dump(mode="json")])
         return await self._reload(run.id)
 
@@ -664,9 +684,20 @@ class WorkflowService:
             if item.get("status") == TaskStatus.COMPLETED.value
             and isinstance(item.get("code_change"), dict)
         ]
-        if not changes or len(changes) != len(run.tasks or []):
+        incomplete_artifacts = []
+        for item in run.tasks or []:
+            if isinstance(item.get("code_change"), dict):
+                continue
+            findings = item.get("findings_artifact")
+            if not isinstance(findings, dict) or findings.get("status") != "reviewed":
+                incomplete_artifacts.append(item)
+        if not changes:
             raise WorkflowPostChangeError(
-                "Every workflow task must have a validated code-change proposal."
+                "At least one completed workflow task must have a validated code-change proposal."
+            )
+        if incomplete_artifacts:
+            raise WorkflowPostChangeError(
+                "Every completed workflow task must have a validated code-change proposal or reviewed repository findings."
             )
 
         context = dict(run.context or {})

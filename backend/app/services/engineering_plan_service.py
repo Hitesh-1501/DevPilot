@@ -7,9 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.agents.engineering_planner.main import EngineeringPlannerAgent
 from ai.agents.engineering_planner.schemas import EngineeringPlanResult
+from ai.agents.engineering_planner.scope_resolution import resolve_plan_scope
 from ai.agents.engineering_planner.validation import (
     EngineeringPlanValidationError,
     validate_engineering_plan,
+    validate_resolved_plan_scope,
 )
 from ai.context.engineering_plan_context import build_engineering_plan_context
 from ai.context.issue_context import RepositoryContext
@@ -82,6 +84,7 @@ class EngineeringPlanService:
         analysis: IssueAnalysis,
         *,
         regenerate: bool = False,
+        repository_paths: list[str] | None = None,
     ) -> EngineeringPlan:
         """Return the saved plan or explicitly generate a new version.
 
@@ -135,6 +138,9 @@ class EngineeringPlanService:
         try:
             plan.model_used = self._get_agent().model_name
             result = await self._get_agent().generate(context)
+            # Provider output is only a candidate. Resolve it against the real
+            # repository tree before this new version is shown for approval.
+            result = resolve_plan_scope(result, repository_paths)
         except (LLMGenerationError, EngineeringPlanValidationError) as error:
             return await self._repository.mark_failed(
                 plan,
@@ -157,6 +163,123 @@ class EngineeringPlanService:
         issue_id: uuid.UUID,
     ) -> EngineeringPlan | None:
         return await self._repository.get_latest_by_issue_id(issue_id)
+
+    async def create_scope_revision(
+        self,
+        source_plan: EngineeringPlan,
+        task_scope_resolutions: dict[str, list[dict]],
+        selections: dict[str, str],
+    ) -> EngineeringPlan:
+        """Create an append-only plan version from pinned repository evidence.
+
+        This operation never mutates an approved plan or its workflow snapshot.
+        Unique basename matches can be adopted after this explicit request;
+        ambiguous matches require an explicit saved-tree choice. The returned
+        version always starts at the normal human approval gate.
+        """
+        db = self._repository.db
+        await lock_issue(db, source_plan.issue_id)
+        await db.refresh(source_plan)
+        latest = await self._repository.get_latest_by_issue_id(source_plan.issue_id)
+        if latest is None or latest.id != source_plan.id:
+            raise EngineeringPlanApprovalError(
+                "This plan is no longer current. Review the latest saved plan before resolving file scope."
+            )
+        if source_plan.status != EngineeringPlanStatus.COMPLETED.value:
+            raise EngineeringPlanApprovalError("Only a completed plan can be revised.")
+
+        try:
+            result = EngineeringPlanResult.model_validate({
+                "summary": source_plan.summary,
+                "approach": source_plan.approach,
+                "tasks": source_plan.tasks,
+                "testing_strategy": source_plan.testing_strategy,
+                "review_details": source_plan.review_details,
+            })
+        except ValidationError as error:
+            raise EngineeringPlanApprovalError("The saved plan cannot be safely revised.") from error
+
+        evidence_by_path: dict[str, list[dict]] = {}
+        for entries in task_scope_resolutions.values():
+            for entry in entries:
+                requested = entry.get("requested_path")
+                if isinstance(requested, str):
+                    evidence_by_path.setdefault(requested, []).append(entry)
+
+        replacements: dict[str, tuple[str, str, list[str]]] = {}
+        referenced = {path for task in result.tasks for path in task.proposed_files}
+        for requested in referenced:
+            entries = evidence_by_path.get(requested, [])
+            statuses = {entry.get("status") for entry in entries}
+            if "unique_basename" in statuses:
+                resolved = {
+                    entry.get("resolved_path") for entry in entries
+                    if entry.get("status") == "unique_basename" and isinstance(entry.get("resolved_path"), str)
+                }
+                if len(resolved) != 1:
+                    raise EngineeringPlanApprovalError(
+                        f"Repository evidence for '{requested}' is inconsistent. Start a new analysis before coding."
+                    )
+                path = next(iter(resolved))
+                replacements[requested] = (path, "unique_basename", [path])
+            elif "ambiguous" in statuses:
+                matches = sorted({
+                    match for entry in entries for match in entry.get("matches", [])
+                    if isinstance(match, str)
+                })
+                selected = selections.get(requested)
+                if not selected:
+                    raise EngineeringPlanApprovalError(
+                        f"'{requested}' matches multiple repository files. Select one explicit full path."
+                    )
+                if selected not in matches:
+                    raise EngineeringPlanApprovalError(
+                        f"The selected path for '{requested}' is not supported by the pinned repository evidence."
+                    )
+                replacements[requested] = (selected, "exact", matches)
+            elif statuses & {"missing", "invalid"}:
+                raise EngineeringPlanApprovalError(
+                    f"'{requested}' was not found safely at the pinned revision. Regenerate or edit the plan scope."
+                )
+            elif "exact" not in statuses:
+                raise EngineeringPlanApprovalError(
+                    f"No repository-backed path evidence is saved for '{requested}'. Re-run repository understanding."
+                )
+
+        if not replacements:
+            raise EngineeringPlanApprovalError("This workflow has no resolvable file-scope correction.")
+
+        payload = result.model_dump(mode="json")
+        for task in payload["tasks"]:
+            task["proposed_files"] = [replacements.get(path, (path, "exact", [path]))[0]
+                                      for path in task["proposed_files"]]
+        if payload.get("review_details"):
+            for required in payload["review_details"]["required_files"]:
+                replacement = replacements.get(required["path"])
+                if replacement:
+                    resolved, status, matches = replacement
+                    required["requested_path"] = required["path"]
+                    required["path"] = resolved
+                    required["resolution_status"] = status
+                    required["resolution_matches"] = matches
+
+        corrected = EngineeringPlanResult.model_validate(payload)
+        validate_engineering_plan(corrected, require_review=True)
+        validate_resolved_plan_scope(corrected)
+        revised = await self._repository.create(
+            issue_id=source_plan.issue_id,
+            analysis_id=source_plan.analysis_id,
+            status=EngineeringPlanStatus.IN_PROGRESS,
+            model_used="deterministic-scope-resolution",
+        )
+        return await self._repository.mark_completed(
+            revised,
+            summary=corrected.summary,
+            approach=corrected.approach,
+            tasks=[task.model_dump(mode="json") for task in corrected.tasks],
+            testing_strategy=corrected.testing_strategy,
+            review_details=corrected.review_details.model_dump(mode="json") if corrected.review_details else None,
+        )
 
     async def get_latest_plan_for_analysis(
         self,
@@ -233,6 +356,7 @@ class EngineeringPlanService:
                 "testing_strategy": plan.testing_strategy, "review_details": plan.review_details,
             })
             validate_engineering_plan(result, require_review=True)
+            validate_resolved_plan_scope(result)
         except (ValidationError, EngineeringPlanValidationError) as error:
             raise EngineeringPlanApprovalError("Stored plan is invalid or missing review details. Regenerate before approval.") from error
 

@@ -27,8 +27,12 @@ def test_no_model_can_claim_repository_verification():
 def test_optional_file_action_is_strict_and_backward_compatible():
     assert RequiredFile(path="src/app.py", rationale="Candidate").action is None
     assert RequiredFile(path="src/app.py", rationale="Candidate", action="modify").action == "modify"
+    assert RequiredFile(path="src/app.py", rationale="Candidate").relevance is None
+    assert RequiredFile(path="src/app.py", rationale="Candidate", relevance="high").relevance == "high"
     with pytest.raises(ValidationError):
         RequiredFile(path="src/app.py", rationale="Candidate", action="rename")
+    with pytest.raises(ValidationError):
+        RequiredFile(path="src/app.py", rationale="Candidate", relevance="certain")
 
 
 def test_task_file_candidates_must_reference_plan_candidates():
