@@ -29,6 +29,10 @@ export interface ProposedPlanFile {
   provenance: "ai_suggestion";
   rationale: string;
   action?: "create" | "modify" | "delete" | null;
+  relevance?: "low" | "medium" | "high" | null;
+  resolution_status?: "unverified" | "exact" | "unique_basename" | "ambiguous" | "missing" | "invalid" | "unavailable" | "absent_create";
+  requested_path?: string | null;
+  resolution_matches?: string[];
 }
 
 export interface EngineeringPlan {

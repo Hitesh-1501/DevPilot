@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, BrainCircuit, ChevronRight, ClipboardList, Eye, Layers, Lightbulb, ListChecks, Play, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, BrainCircuit, ChevronRight, ClipboardList, Eye, FileSearch, Layers, Lightbulb, ListChecks, Play, RefreshCw, Sparkles } from "lucide-react";
 import { getIssue, type Issue } from "../api/issuesApi";
 import { analyzeIssue, listAnalyses, type IssueAnalysis } from "../api/analysisApi";
 import { generateEngineeringPlan, listEngineeringPlans, type EngineeringPlan } from "../api/engineeringPlanApi";
@@ -8,6 +8,7 @@ import { aiError } from "../utils/aiError";
 import { SeverityBadge, StatusBadge } from "../components/Badge";
 import { ErrorState, LoadingState } from "../components/AsyncState";
 import { IssueMarkdown } from "../components/IssueMarkdown";
+import { PlanGenerationState } from "../components/PlanGenerationState";
 import "../styles/issues-shared.css";
 import "../styles/section-05.css";
 
@@ -137,8 +138,9 @@ export default function AIAnalysisPage() {
     </section>
     {missingSelection && <div className="section05-error" role="alert"><AlertCircle /> This analysis is not available for this issue. <button onClick={() => setParams({})}>View latest</button></div>}
     {planError && <div className="section05-error" role="alert"><AlertCircle /> {planError} <Link to={`${issuePath}/engineering-plan`}>View saved plans</Link></div>}
+    {planning && <PlanGenerationState source="analysis" />}
     {failed && <div className="section05-error" role="alert"><AlertCircle size={34} /><div><h2>Analysis failed</h2><p>{failureMessage}</p><small>{fixtureMode === "error" ? "Deterministic development fixture; no AI provider was called." : analyzeError ? "Refresh to check for a newly saved run." : `Model: ${analysis?.model_used ?? "Unavailable"} · ${analysis?.created_at ? new Date(analysis.created_at).toLocaleString() : "No saved run time"}`}</small></div></div>}
-    {(running || completed || failed) && <div className="section05-analysis-grid">
+    {!planning && (running || completed || failed) && <div className="section05-analysis-grid">
       <aside className="section05-panel section05-context">
         <div className="section05-panel-heading"><span className="section05-icon"><ClipboardList /></span><div><span className="section05-kicker">Reported evidence</span><h2>Issue Context</h2></div></div>
         <div className="section05-issue-heading"><strong>#{issue.number} &nbsp; {issue.title}</strong><StatusBadge state={issue.state} /></div>
@@ -156,7 +158,14 @@ export default function AIAnalysisPage() {
         </> : null}
       </section>
     </div>}
-    {running && <div className="section05-running" role="status"><span className="section05-spinner" /><div><strong>Analyzing issue and generating findings…</strong><p>{fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "This may take a few moments. Refresh to check the persisted result."}</p></div></div>}
-    {!analysis && !running && !failed && !missingSelection && <div className="section05-empty"><Sparkles /><h2>No analysis yet</h2><p>Run an AI analysis for this synchronized issue.</p><button className="section05-button section05-button--primary" onClick={runAnalysis}>Analyze Issue</button></div>}
+    {!planning && running && <div className="section05-running" role="status"><span className="section05-spinner" /><div><strong>Analyzing issue and generating findings…</strong><p>{fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "This may take a few moments. Refresh to check the persisted result."}</p></div></div>}
+    {!analysis && !running && !failed && !missingSelection && <section className="section05-empty section05-analysis-empty">
+      <div className="section05-empty-visual" aria-hidden="true"><BrainCircuit /><span><FileSearch /></span><i /></div>
+      <span className="section05-kicker">Issue intelligence</span>
+      <h2>Understand the issue before planning changes</h2>
+      <p>AI Analysis summarizes the reported problem, suggests possible causes and identifies likely affected areas. Its findings remain AI guidance until repository evidence verifies them.</p>
+      <div className="section05-empty-steps" aria-label="Analysis output"><span><Lightbulb />Possible cause</span><span><Layers />Affected areas</span><span><ListChecks />Recommendations</span></div>
+      <button className="section05-button section05-button--primary" onClick={runAnalysis} disabled={analyzing || planning}><Sparkles size={17} /> Analyze this issue <ArrowRight size={16} /></button>
+    </section>}
   </div>;
 }
