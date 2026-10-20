@@ -1,4 +1,5 @@
 import { authenticatedClient } from "../../auth/api/authenticatedClient";
+import type { EngineeringPlan } from "../../issues/api/engineeringPlanApi";
 
 export type WorkflowStatus =
   | "pending"
@@ -29,6 +30,12 @@ export interface WorkflowTask {
   related_files: string[];
   related_files_verified: boolean;
   authorized_create_files: string[];
+  scope_resolutions?: Array<{
+    requested_path: string;
+    status: "exact" | "unique_basename" | "ambiguous" | "missing" | "invalid" | "unavailable";
+    resolved_path?: string | null;
+    matches: string[];
+  }>;
   expected_outcome: string;
   status: "pending" | "ready" | "in_progress" | "completed" | "failed";
   order: number;
@@ -48,7 +55,11 @@ export interface WorkflowTask {
     validated_files?: string[];
     validation_warnings?: string[];
   } | null;
-  diagnostic?: { code: string; message: string; phase: string; retryable: boolean; blocked: boolean } | null;
+  diagnostic?: {
+    code: string; message: string; phase: string; retryable: boolean; blocked: boolean;
+    next_action?: string;
+    path_resolution?: { requested_path: string; status: string; resolved_path?: string | null; matches: string[] };
+  } | null;
 }
 
 export interface WorkflowBranch {
@@ -314,6 +325,17 @@ export const executeWorkflowTask = async (runId: string, taskId: string): Promis
     `/workflows/${runId}/tasks/${encodeURIComponent(taskId)}/execute`,
     undefined,
     { timeout: 70_000 },
+  );
+  return data;
+};
+
+export const createScopeRevision = async (
+  runId: string,
+  selections: Record<string, string> = {},
+): Promise<EngineeringPlan> => {
+  const { data } = await authenticatedClient.post<EngineeringPlan>(
+    `/workflows/${runId}/scope-revision`,
+    { selections },
   );
   return data;
 };

@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { listEngineeringPlans } from "../../issues/api/engineeringPlanApi";
 import {
   cancelWorkflow,
+  createScopeRevision,
   reviewInspectionFindings,
   executeWorkflowTask,
   executePublication,
@@ -168,6 +169,19 @@ export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number
       // An HTTP error can follow a committed failure state. Always re-read the run.
       void queryClient.invalidateQueries({ queryKey: workflowKeys.detail(variables.runId) });
       void queryClient.invalidateQueries({ queryKey: workflowKeys.issue(repositoryId, issueNumber) });
+    },
+  });
+}
+
+export function useScopeRevision(repositoryId: string, issueNumber: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, selections }: { runId: string; selections?: Record<string, string> }) =>
+      createScopeRevision(runId, selections),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["workflows", "plan", repositoryId, issueNumber],
+      });
     },
   });
 }
