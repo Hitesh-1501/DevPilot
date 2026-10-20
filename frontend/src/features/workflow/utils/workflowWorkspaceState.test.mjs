@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { URLSearchParams } from "node:url";
-import { activeStageView, codingProgress, currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, shouldShowCodingRequestError, taskExecutionState, taskLabel, taskProgress, timelineStage, workspaceSearch } from "./workflowWorkspaceState.ts";
+import { activeStageView, canRunPostChange, codingProgress, currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, selectDiffProposal, shouldShowCodingRequestError, taskExecutionState, taskLabel, taskProgress, taskSelectionAfterMutation, timelineStage, workspaceSearch } from "./workflowWorkspaceState.ts";
 
 const run = (status, taskStatus = "ready", stageStatus = "completed") => ({
   status,
@@ -38,6 +38,18 @@ test("first proposal with next task ready is aggregate progress after reload", (
   assert.equal(codingProgress(restored).label, "In Progress (1/2)");
   assert.equal(codingProgress(restored).status, "running");
   assert.equal(isWorkflowExecuting(restored), false);
+});
+
+test("successful prerequisite mutation immediately selects the backend-ready next task", () => {
+  const saved = codingRun(["completed", "ready"]);
+  saved.current_task_id = "T2";
+  saved.tasks[0].agent = "repository_inspection";
+  saved.tasks[0].findings_artifact = {status: "reviewed"};
+  assert.equal(taskSelectionAfterMutation(saved, "T1"), "T2");
+  assert.equal(isTaskEligible(saved, saved.tasks[1]), true);
+  saved.status = "completed";
+  saved.current_task_id = null;
+  assert.equal(taskSelectionAfterMutation(saved, "T2"), null);
 });
 
 test("ready, completed, failed and cancelled use distinct aggregate labels", () => {
@@ -147,6 +159,28 @@ test("history navigation retains run identity, clears stale task/file and start 
   assert.equal(task.get("task"), "T2");
   assert.equal(workspaceSearch(task, "saved-run").toString(), "runId=saved-run");
   assert.equal(currentWorkspaceView(codingRun(["ready"])), "coding");
+});
+
+test("diff selection never combines a selected task with another task's proposal", () => {
+  const saved = codingRun(["completed", "completed"]);
+  saved.tasks[1].code_change = {
+    files: [
+      { path: "src/Second.kt", action: "modify" },
+      { path: "src/New.kt", action: "create" },
+    ],
+  };
+  assert.deepEqual(selectDiffProposal(saved, "T1", null), { task: saved.tasks[0], file: null });
+  assert.equal(selectDiffProposal(saved, "T2", "src/New.kt").file.path, "src/New.kt");
+  assert.deepEqual(selectDiffProposal(saved, "T2", "src/Missing.kt"), { task: saved.tasks[1], file: null });
+});
+
+test("diff selection can recover the owning task from a file-only historical URL", () => {
+  const saved = codingRun(["completed", "completed"]);
+  saved.tasks[1].code_change = { files: [{ path: "src/Second.kt", action: "modify" }] };
+  const selection = selectDiffProposal(saved, null, "src/Second.kt");
+  assert.equal(selection.task.id, "T2");
+  assert.equal(selection.file.path, "src/Second.kt");
+  assert.deepEqual(selectDiffProposal(saved, null, "src/Missing.kt"), { task: null, file: null });
 });
 
 test("activity indicators do not invent successful completion", () => {
@@ -275,6 +309,21 @@ test("complete post-change history exposes every persisted downstream stage", ()
   assert.deepEqual(timelineStage(saved, "review"), {state: "completed", label: "Completed", current: false});
   assert.deepEqual(timelineStage(saved, "documentation"), {state: "completed", label: "Completed", current: false});
   assert.equal(currentWorkspaceView(saved), "documentation");
+});
+
+test("post-change handoff accepts reviewed inspection findings alongside validated proposals", () => {
+  const saved = downstreamRun();
+  saved.tasks.unshift({
+    id: "T0", status: "completed", dependencies: [], agent: "repository_inspection", type: "other",
+    related_files: ["Main.tsx"], related_files_verified: true, authorized_create_files: [],
+    findings_artifact: { status: "reviewed" },
+  });
+  assert.equal(canRunPostChange(saved), true);
+  saved.tasks[0].findings_artifact.status = "review_required";
+  assert.equal(canRunPostChange(saved), false);
+  saved.tasks.shift();
+  saved.tasks[0].code_change = null;
+  assert.equal(canRunPostChange(saved), false);
 });
 
 test("coding completion leaves downstream work not started until explicit handoff", () => {

@@ -1,4 +1,4 @@
-import type { StageStatus, WorkflowRun, WorkflowTask } from "../api/workflowApi";
+import type { FileChange, StageStatus, WorkflowRun, WorkflowTask } from "../api/workflowApi";
 
 export type WorkflowWorkspaceView =
   | "overview"
@@ -80,6 +80,51 @@ export function workspaceSearch(params: URLSearchParams, runId: string, view?: W
     if (extras?.[key]) next.set(key, extras[key]); else next.delete(key);
   }
   return next;
+}
+
+/** Select the backend-authoritative next task after an execution mutation. */
+export function taskSelectionAfterMutation(run: WorkflowRun, executedTaskId: string): string | null {
+  if (run.status === "completed") return null;
+  return run.current_task_id && run.current_task_id !== executedTaskId
+    ? run.current_task_id
+    : executedTaskId;
+}
+
+/**
+ * Resolves a persisted proposal without ever pairing a file from one task with
+ * another task selected in the URL. An explicit task or file that is missing
+ * returns an empty selection so the page can show a recoverable route error.
+ */
+export function selectDiffProposal(
+  run: WorkflowRun,
+  taskId: string | null,
+  filePath: string | null,
+): { task: WorkflowTask | null; file: FileChange | null } {
+  const task = taskId
+    ? run.tasks.find((item) => item.id === taskId) ?? null
+    : filePath
+      ? run.tasks.find((item) => item.code_change?.files.some((file) => file.path === filePath)) ?? null
+      : run.tasks.find((item) => item.code_change?.files.length) ?? null;
+  if (!task?.code_change?.files.length) return { task, file: null };
+  const file = filePath
+    ? task.code_change.files.find((item) => item.path === filePath) ?? null
+    : task.code_change.files[0] ?? null;
+  return { task, file };
+}
+
+/** Non-code inspection tasks are complete only after their saved findings are reviewed. */
+export function canRunPostChange(run: WorkflowRun): boolean {
+  if (run.status !== "completed" || run.tasks.length === 0) return false;
+  let proposals = 0;
+  const artifactsComplete = run.tasks.every((task) => {
+    if (task.status !== "completed") return false;
+    if (task.code_change?.files.length) {
+      proposals += 1;
+      return true;
+    }
+    return task.findings_artifact?.status === "reviewed";
+  });
+  return artifactsComplete && proposals > 0;
 }
 
 export function activeStageView(run: WorkflowRun): WorkflowWorkspaceView | null {

@@ -17,11 +17,12 @@ import {
 } from "../components/WorkflowWorkspace";
 import { CodingView } from "../components/WorkflowCoding";
 import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
-import { currentWorkspaceView, isWorkspaceView, workspaceSearch, shouldShowCodingRequestError, timelineStage, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
+import { canRunPostChange, currentWorkspaceView, isWorkspaceView, selectDiffProposal, workspaceSearch, shouldShowCodingRequestError, taskSelectionAfterMutation, timelineStage, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
 import type { FileChange, WorkflowRun, WorkflowTask } from "../api/workflowApi";
 import {
   useCancelWorkflow, useExecuteWorkflowTask, useIssueWorkflows, useWorkflowPlan,
   usePostChangeAgents, usePublicationLifecycle, useStartWorkflow, useWorkflowById,
+  useScopeRevision,
 } from "../hooks/useWorkflows";
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
 import { isCurrentApprovedPlan, isWorkflowLaunchRequested } from "../utils/workflowBinding";
@@ -65,7 +66,7 @@ function DownstreamStagePanel({ run, stage, executeTests, running, onExecuteTest
   const timeline = timelineStage(run, stage);
   const result = run.post_change;
   const saved = stage === "impact" ? result?.impact : stage === "testing" ? result?.testing : stage === "review" ? result?.review : result?.documentation;
-  const eligible = run.status === "completed" && run.tasks.length > 0 && run.tasks.every((task) => task.status === "completed" && Boolean(task.code_change));
+  const eligible = canRunPostChange(run);
   return <div className="workflow-downstream">
     <section className="workflow-panel workflow-downstream__hero">
       <span className={`workflow-downstream__icon is-${timeline.state}`}><Icon size={24} /></span>
@@ -95,9 +96,12 @@ export default function WorkflowPage() {
   const selectedRunQuery = useWorkflowById(selectedRunId);
   const startLock = useRef(false);
   const taskLock = useRef(false);
+  const cancelLock = useRef(false);
+  const postChangeLock = useRef(false);
   const start = useStartWorkflow(repositoryId, issueNo);
   const cancel = useCancelWorkflow(repositoryId, issueNo);
   const executeTask = useExecuteWorkflowTask(repositoryId, issueNo);
+  const scopeRevision = useScopeRevision(repositoryId, issueNo);
   const postChange = usePostChangeAgents(repositoryId, issueNo);
   const candidateRun = selectedRunId ? selectedRunQuery.data : runsQuery.data?.[0];
   const publicationQuery = usePublicationLifecycle(candidateRun?.id ?? null, candidateRun?.post_change?.status === "completed");
@@ -122,11 +126,12 @@ export default function WorkflowPage() {
       ?? run.tasks.find((task) => ["failed", "in_progress", "ready"].includes(task.status))
       ?? run.tasks.find((task) => task.code_change) ?? run.tasks[0] ?? null;
   }, [run, selectedTaskId]);
-  const selectedFile = useMemo(() => {
-    if (!run) return null;
-    const task = selectedTask?.code_change ? selectedTask : run.tasks.find((item) => item.code_change?.files.length);
-    return task?.code_change?.files.find((file) => file.path === selectedFilePath) ?? task?.code_change?.files[0] ?? null;
-  }, [run, selectedFilePath, selectedTask]);
+  const selectedProposal = useMemo(
+    () => run ? selectDiffProposal(run, selectedTaskId, selectedFilePath) : { task: null, file: null },
+    [run, selectedFilePath, selectedTaskId],
+  );
+  const selectedDiffTask = selectedProposal.task;
+  const selectedFile = selectedProposal.file;
 
   if (runsQuery.isPending || planQuery.isPending || (selectedRunId && selectedRunQuery.isPending)) return <LoadingState label="Loading AI workflow…" />;
   if (planQuery.isError) return <ErrorState message={getApiErrorMessage(planQuery.error, "Couldn't load the current plan.")} onRetry={() => void planQuery.refetch()} />;
@@ -134,11 +139,18 @@ export default function WorkflowPage() {
   if (selectedPlanId && planQuery.data && !planQuery.data.plan) return <ErrorState message="The selected saved plan does not belong to this issue or is no longer available." onRetry={() => void planQuery.refetch()} />;
   if (selectedRunId && run && (run.repository_id !== repositoryId || run.issue_number !== issueNo)) return <ErrorState message="This workflow run does not belong to the repository and issue in the current route." onRetry={() => setSearchParams({})} />;
   if (run && selectedTaskId && !run.tasks.some((task) => task.id === selectedTaskId)) return <ErrorState message="This task was not found in the selected saved workflow run." onRetry={() => setSearchParams(workspaceSearch(searchParams, run.id, "tasks"))} />;
-  if (run && view === "diff" && selectedFilePath && !selectedTask?.code_change?.files.some((file) => file.path === selectedFilePath)) return <ErrorState message="This file was not found in the selected task's saved proposal." onRetry={() => setSearchParams(workspaceSearch(searchParams, run.id, "changes", selectedTask ? {task: selectedTask.id} : undefined))} />;
+  if (run && view === "diff" && !selectedDiffTask?.code_change?.files.length) return <ErrorState message="The selected task has no saved code proposal." onRetry={() => setSearchParams(workspaceSearch(searchParams, run.id, "changes", selectedDiffTask ? {task: selectedDiffTask.id} : undefined))} />;
+  if (run && view === "diff" && selectedFilePath && !selectedFile) return <ErrorState message="This file was not found in the selected task's saved proposal." onRetry={() => setSearchParams(workspaceSearch(searchParams, run.id, "changes", selectedDiffTask ? {task: selectedDiffTask.id} : undefined))} />;
 
   const actionError = start.isError ? getApiErrorMessage(start.error, "Couldn't start the AI workflow. Try again.")
     : cancel.isError ? "Couldn't cancel this workflow. Refresh before trying again."
       : postChange.isError ? "Post-coding validation failed. The persisted coding proposals remain unchanged." : null;
+  const repairScope = (selections: Record<string, string>) => {
+    if (!run || scopeRevision.isPending) return;
+    scopeRevision.mutate({ runId: run.id, selections }, {
+      onSuccess: (revised) => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan?plan=${encodeURIComponent(revised.id)}&view=review`),
+    });
+  };
 
   const setView = (nextView: WorkflowWorkspaceView, extras?: { task?: string; file?: string }) => {
     if (run) setSearchParams(workspaceSearch(searchParams, run.id, nextView, extras));
@@ -155,16 +167,30 @@ export default function WorkflowPage() {
     setExecutingTaskId(taskId);
     executeTask.reset();
     executeTask.mutate({ runId: run.id, taskId, review }, {
-      onSuccess: (updated) => { const task = updated.tasks.find((item) => item.id === taskId); setView(task?.status === "failed" ? "failed" : updated.status === "completed" ? "completed" : "coding", { task: taskId }); },
+      onSuccess: (updated) => {
+        const task = updated.tasks.find((item) => item.id === taskId);
+        const nextTaskId = taskSelectionAfterMutation(updated, taskId);
+        setView(
+          task?.status === "failed" ? "failed" : updated.status === "completed" ? "completed" : "coding",
+          nextTaskId ? { task: nextTaskId } : undefined,
+        );
+      },
       onSettled: () => { taskLock.current = false; setExecutingTaskId(null); },
     });
   };
   const openTask = (task: WorkflowTask) => setView("coding", { task: task.id });
   const openDiff = (task: WorkflowTask, file: FileChange) => setView("diff", { task: task.id, file: file.path });
+  const handleCancel = () => {
+    if (!run || cancelLock.current || cancel.isPending) return;
+    cancelLock.current = true;
+    cancel.mutate(run.id, { onSettled: () => { cancelLock.current = false; } });
+  };
   const runDownstream = () => {
-    if (!run || postChange.isPending) return;
+    if (!run || postChangeLock.current || postChange.isPending) return;
+    postChangeLock.current = true;
     postChange.mutate({ runId: run.id, executeTests: executeIsolatedTests }, {
       onSuccess: (updated) => setView(currentWorkspaceView(updated)),
+      onSettled: () => { postChangeLock.current = false; },
     });
   };
 
@@ -177,7 +203,7 @@ export default function WorkflowPage() {
         {run && <Badge tone={hasRecordedFailure ? "red" : RUN_TONE[run.status]}>{hasRecordedFailure ? "Action required" : run.post_change?.status === "completed" ? "Post-change review complete" : run.status === "completed" ? "Coding complete" : RUN_LABEL[run.status]}</Badge>}
         {run && planApproved && ["cancelled", "failed", "completed"].includes(run.status) && <button className="workflow-button" onClick={() => setSearchParams({ start: "1" })}>Prepare new workflow</button>}
         <button type="button" className="workflow-button" onClick={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan${run?.plan_id ? `?plan=${encodeURIComponent(run.plan_id)}` : ""}`)}><ArrowLeft size={14} />View Plan</button>
-        {canCancel && <button type="button" className="workflow-button workflow-button--danger" onClick={() => run && cancel.mutate(run.id)} disabled={cancel.isPending}><XCircle size={14} />{cancel.isPending ? "Cancelling…" : "Cancel run"}</button>}
+        {canCancel && <button type="button" className="workflow-button workflow-button--danger" onClick={handleCancel} disabled={cancel.isPending}><XCircle size={14} />{cancel.isPending ? "Cancelling…" : "Cancel run"}</button>}
       </div>
     </header>
     {isManualView && run && <div className="workflow-inspection-banner"><span><Bot size={16} />You are inspecting a saved view. <strong>{run.status === "cancelled" ? "This workflow was cancelled." : `The current view is ${VIEW_TITLES[currentWorkspaceView(run)]}.`}</strong></span><button type="button" onClick={returnToCurrent}>{run.status === "cancelled" ? "Return to Run Overview" : "Return to Current Stage"} <ChevronRight size={14} /></button></div>}
@@ -192,9 +218,9 @@ export default function WorkflowPage() {
         {view === "repository" && <RepositoryView run={run} />}
         {view === "coordinator" && <CoordinatorView run={run} onOpen={openTask} onSelect={setView} />}
         {view === "tasks" && <TasksView run={run} onOpen={openTask} />}
-        {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && shouldShowCodingRequestError(run, selectedTask?.id) ? getApiErrorMessage(executeTask.error, "Unable to prepare this task.") : null} onExecute={handleExecuteTask} onSelect={setView} onPlan={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan?plan=${encodeURIComponent(run.plan_id)}`)} onRefresh={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())} />}
+        {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && shouldShowCodingRequestError(run, selectedTask?.id) ? getApiErrorMessage(executeTask.error, "Unable to prepare this task.") : null} scopeRepairError={scopeRevision.isError ? getApiErrorMessage(scopeRevision.error, "Unable to create a corrected plan version.") : null} isRepairingScope={scopeRevision.isPending} onRepairScope={repairScope} onExecute={handleExecuteTask} onSelect={setView} onPlan={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan?plan=${encodeURIComponent(run.plan_id)}`)} onRefresh={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())} />}
         {view === "changes" && <ChangesView run={run} taskId={selectedTaskId} onDiff={openDiff} onAll={() => setView("changes")} />}
-        {view === "diff" && <DiffView onTask={openTask} run={run} task={selectedTask} file={selectedFile} onSelect={openDiff} onBack={() => setView("changes", selectedTask ? {task: selectedTask.id} : undefined)} />}
+        {view === "diff" && <DiffView onTask={openTask} run={run} task={selectedDiffTask} file={selectedFile} onSelect={openDiff} onBack={() => setView("changes", selectedDiffTask ? {task: selectedDiffTask.id} : undefined)} />}
         {view === "completed" && <CompletedView run={run} onSelect={setView} onContinue={() => setView("impact")} />}
         {view === "failed" && <FailedView run={run} task={run.tasks.find((task) => task.status === "failed") ?? null} canRetry={Boolean(canRetryRun)} isRetrying={start.isPending || executeTask.isPending} onRetryTask={handleExecuteTask} onRetryRun={handleStart} />}
         {["impact", "testing", "review", "documentation"].includes(view) && <DownstreamStagePanel run={run} stage={view as DownstreamView} executeTests={executeIsolatedTests} running={postChange.isPending} onExecuteTests={setExecuteIsolatedTests} onRun={runDownstream} onOpenImpact={() => setView("impact")} />}

@@ -12,6 +12,7 @@ const compiled = buildSync({
       import { WorkflowStageRail, WorkflowActivityPanel, WorkflowOverview, CoordinatorView, RepositoryView, TasksView } from "../components/WorkflowWorkspace";
       import { CodingView } from "../components/WorkflowCoding";
       import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
+      import { PlanGenerationState } from "../../issues/components/PlanGenerationState";
       import { workflowFixture } from "../../../../qa/workflowFixtures";
       export { workflowFixture };
       export function renderCoding(run, taskId = "T3") {
@@ -27,13 +28,16 @@ const compiled = buildSync({
       export function render(view, run, selected = "overview") {
         const Component = { rail: WorkflowStageRail, activity: WorkflowActivityPanel, overview: WorkflowOverview, coordinator: CoordinatorView, repository: RepositoryView, tasks: TasksView }[view];
         return renderToStaticMarkup(React.createElement(Component, { run, view: selected, onSelect() {}, onOpen() {} }));
+      }
+      export function renderPlanGeneration(source = "analysis") {
+        return renderToStaticMarkup(React.createElement(PlanGenerationState, {source}));
       }`,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)), loader: "tsx",
   },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
   banner: { js: `import { createRequire } from "node:module"; const require = createRequire(${JSON.stringify(fileURLToPath(new URL("../../../../package.json", import.meta.url)))});` },
 });
-const { render, renderCoding, renderChanges, renderDiff, workflowFixture } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
+const { render, renderCoding, renderChanges, renderDiff, renderPlanGeneration, workflowFixture } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
 
 function fixture(status = "ready_for_execution") {
   return {
@@ -58,6 +62,17 @@ test("historical rail selection is distinct from current coding stage without ch
   assert.match(markup, /workflow-stage-current/);
   assert.match(markup, /workflow-stage-selected/);
   assert.equal(JSON.stringify(saved), before);
+});
+
+test("plan generation uses the same duplicate-safe skeleton from analysis and plan screens", () => {
+  const initial = renderPlanGeneration("analysis");
+  const regeneration = renderPlanGeneration("plan");
+  assert.match(initial, /Engineering plan generation in progress/);
+  assert.match(initial, /request is locked to prevent duplicate generation/i);
+  assert.equal((initial.match(/section05-generation-skeleton/g) ?? []).length, 1);
+  assert.equal((regeneration.match(/section05-generation-skeleton/g) ?? []).length, 1);
+  assert.match(initial, /Turning this analysis into an engineering plan/);
+  assert.match(regeneration, /Generating and saving a new plan version/);
 });
 
 test("execution rail renders every supported downstream agent without inventing reporting", () => {
@@ -93,13 +108,15 @@ test("cancelled overview offers inspection and never suggests an executable next
   assert.doesNotMatch(markup, /Next eligible action|Open current stage/);
 });
 
-test("coordinator queue is ordered and every task has an inspection action", () => {
+test("coordinator queue is ordered and every task has a clear details action", () => {
   const saved = fixture();
   saved.tasks.reverse();
   const markup = render("coordinator", saved);
   assert.ok(markup.indexOf("Saved task 1") < markup.indexOf("Saved task 2"));
-  assert.equal((markup.match(/>Inspect task /g) ?? []).length, 3);
+  assert.equal((markup.match(/>Open task details /g) ?? []).length, 3);
   assert.match(markup, /Depends on T1/);
+  assert.match(markup, /Checks task readiness, dependency order and the next action permitted/);
+  assert.match(markup, /Opening a task never runs an agent/);
 });
 
 test("repository view separates pinned evidence from saved AI findings", () => {
@@ -117,16 +134,39 @@ test("task breakdown shows persisted dependency readiness and stable task inspec
   const markup = render("tasks", saved);
   assert.match(markup, /Ready now/);
   assert.match(markup, /Depends on T2/);
-  assert.match(markup, /aria-label="Inspect task T3:/);
+  assert.match(markup, /aria-label="Open task details for T3:/);
   saved.tasks[2].related_files_verified = false;
   assert.match(render("tasks", saved), /Blocked/);
 });
 
 test("activity rendering reflects persisted event status and missing history", () => {
   const saved = fixture();
-  assert.match(render("activity", saved), /class="is-running"/);
+  let markup = render("activity", saved);
+  assert.match(markup, /class="is-running"/);
+  assert.match(markup, /Tasks completed/);
+  assert.match(markup, /Current task/);
+  assert.match(markup, /workflow-activity__summary is-odd/);
+  assert.doesNotMatch(markup, /workflow-activity__summary"><div[^]*<\/div><div><\/div>/);
   saved.events = [];
-  assert.match(render("activity", saved), /No events have been persisted/);
+  markup = render("activity", saved);
+  assert.match(markup, /No events have been persisted/);
+  saved.tasks = [];
+  saved.current_task_id = null;
+  assert.match(render("activity", saved), /workflow-activity__summary is-single/);
+});
+
+test("activity supports many persisted events and wraps long messages without changing order", () => {
+  const saved = fixture();
+  saved.events = Array.from({length: 25}, (_, index) => ({
+    sequence: index + 1, stage: "coordinator", agent: `Agent ${index + 1}`,
+    status: index === 24 ? "blocked" : "completed",
+    message: index === 24 ? "A".repeat(240) : `Saved event ${index + 1}`,
+    created_at: `2026-10-16T10:${String(index).padStart(2, "0")}:00Z`,
+  }));
+  const markup = render("activity", saved);
+  assert.ok(markup.indexOf("Agent 25") < markup.indexOf("Agent 1"));
+  assert.match(markup, /Show full message/);
+  assert.match(markup, /25 saved events/);
 });
 
 test("diff inspection selects Code Changes without moving the actual current stage", () => {
@@ -148,11 +188,30 @@ test("coding separates task preparation from proposals and reviewed inspections"
 test("unverified blocked failed cancelled tasks show correct recovery", () => {
   assert.match(renderCoding(workflowFixture("unverified")), /Unverified candidate/);
   assert.doesNotMatch(renderCoding(workflowFixture("unverified")), /Run Coding Agent/);
-  assert.match(renderCoding(workflowFixture("blocked")), /Review \/ revise engineering plan/);
+  assert.match(renderCoding(workflowFixture("blocked")), /Clarification task/);
+  assert.match(renderCoding(workflowFixture("blocked")), /Code generation is unavailable for this task/);
+  assert.match(renderCoding(workflowFixture("blocked")), /Revise engineering plan/);
   assert.doesNotMatch(renderCoding(workflowFixture("blocked")), /Run Coding Agent|Retry Coding Agent/);
   assert.match(renderCoding(workflowFixture("failed")), /Retry Coding Agent/);
   assert.match(renderCoding(workflowFixture("failed")), /Retryable failure/);
   assert.doesNotMatch(renderCoding(workflowFixture("cancelled")), /Run Coding Agent|Retry Coding Agent/);
+});
+
+test("scope resolution evidence explains unique, ambiguous and missing paths", () => {
+  for (const [status, expected] of [["unique_basename", "Repository match"], ["ambiguous", "Matching files"], ["missing", "was not found"]]) {
+    const saved = workflowFixture("unverified");
+    const task = saved.tasks[2];
+    task.diagnostic = {
+      code: status === "unique_basename" ? "TASK_SCOPE_REQUIRES_APPROVAL" : status === "ambiguous" ? "TASK_SCOPE_AMBIGUOUS" : "TASK_SCOPE_MISSING",
+      message: "Saved path evidence requires repair.", phase: "repository_verification", blocked: true, retryable: false,
+      next_action: "Generate a new plan version and approve it.",
+      path_resolution: {requested_path: "MainActivity.kt", status, resolved_path: status === "unique_basename" ? "app/src/MainActivity.kt" : null, matches: status === "ambiguous" ? ["app/MainActivity.kt", "sample/MainActivity.kt"] : []},
+    };
+    const markup = renderCoding(saved, task.id);
+    assert.match(markup, new RegExp(expected));
+    assert.match(markup, /Next permitted action/);
+    assert.doesNotMatch(markup, /Run Coding Agent/);
+  }
 });
 
 test("inspection findings require review without a code proposal", () => {

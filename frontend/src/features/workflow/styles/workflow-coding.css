@@ -9,6 +9,16 @@
 .workflow-coding__title .issue-badge { flex-shrink: 0; max-width: 155px; white-space: normal; text-align: center; }
 .workflow-coding__hero > p { margin: 16px 0; font-size: 13px; color: var(--text-secondary); }
 .workflow-coding__metadata { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+.workflow-coding__kind { display: inline-flex; align-items: center; min-height: 25px; padding: 3px 8px; border: 1px solid var(--workflow-line); border-radius: 999px; color: var(--text-secondary); background: var(--workflow-panel-soft); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .035em; }
+.workflow-coding__kind.is-coding { color: var(--secondary); border-color: color-mix(in srgb,var(--primary) 55%,var(--workflow-line)); }
+.workflow-coding__kind.is-inspection { color: var(--info); border-color: color-mix(in srgb,var(--info) 48%,var(--workflow-line)); }
+.workflow-coding__kind.is-clarification { color: var(--warning); border-color: var(--warning-border); background: var(--warning-bg); }
+.workflow-coding__guide { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(150px,.65fr) minmax(190px,.9fr); gap: 0; padding: 0!important; overflow: hidden; }
+.workflow-coding__guide>div { min-width: 0; padding: 16px 18px; border-right: 1px solid var(--workflow-line); }
+.workflow-coding__guide>div:last-child { border-right: 0; }
+.workflow-coding__guide p { margin: 6px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.55; }
+.workflow-coding__guide small { display: block; margin-bottom: 7px; color: var(--text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.workflow-coding__guide strong { display: block; font-size: 12px; line-height: 1.5; }
 .workflow-coding__progress { display: flex; align-items: flex-start; gap: 9px; padding-top: 12px; margin-top: 14px; border-top: 1px solid var(--workflow-line); color: var(--text-muted); font-size: 12px; line-height: 1.7; }
 .workflow-coding__progress strong { color: var(--text-primary); font-weight: 600; }
 .workflow-coding__progress svg { flex-shrink: 0; margin-top: 3px; color: #aa98ec; }
@@ -18,6 +28,13 @@
 .workflow-coding__notice p { margin: 5px 0; overflow-wrap: anywhere; }
 .workflow-coding__notice small { display: block; font-size: 11px; overflow-wrap: anywhere; }
 .workflow-coding__notice button { margin-top: 14px; }
+.workflow-coding__path-diagnostic, .workflow-coding__scope-evidence { display: grid; gap: 7px; margin-top: 12px; padding: 12px; border: 1px solid var(--workflow-line); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--workflow-panel-soft) 55%, transparent); }
+.workflow-coding__path-diagnostic > span { color: var(--text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.workflow-coding__path-diagnostic code, .workflow-coding__scope-evidence code { overflow-wrap: anywhere; white-space: normal; }
+.workflow-coding__path-diagnostic ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.workflow-coding__path-diagnostic select { width: min(100%, 38rem); min-height: 2.5rem; padding: .55rem .7rem; color: var(--text-primary); background: var(--workflow-panel-soft); border: 1px solid var(--workflow-line); border-radius: var(--radius-sm); }
+.workflow-coding__repair-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: .8rem; }
+.workflow-coding__scope-evidence p { margin: 0; }
 .workflow-coding__notice.is-error { border-color: var(--error-border); background: var(--error-bg); }
 .workflow-coding__notice.is-blocked { border-color: #8b6a2f; background: #30271b; color: #edc573; }
 .workflow-coding__notice.is-running { border-color: #6352aa; background: #201c3d; color: #d2c7ff; }
@@ -140,6 +157,9 @@
   .workflow-coding__scope code { flex-basis: calc(100% - 30px); }
   .workflow-coding__scope li .issue-badge { margin-left: 27px; }
   .workflow-coding__navigation { align-items: flex-start; flex-direction: column; }
+  .workflow-coding__guide { grid-template-columns: 1fr; }
+  .workflow-coding__guide>div { border-right: 0; border-bottom: 1px solid var(--workflow-line); }
+  .workflow-coding__guide>div:last-child { border-bottom: 0; }
   .workflow-review__hero { flex-wrap: wrap; padding: 18px; }
   .workflow-review__hero > .workflow-button { flex: 0 0 100%; width: 100%; }
   .workflow-review__hero > div:not(.workflow-panel__icon) { flex-basis: calc(100% - 80px); }
