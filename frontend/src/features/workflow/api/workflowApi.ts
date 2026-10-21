@@ -54,6 +54,10 @@ export interface WorkflowTask {
     model_used?: string;
     validated_files?: string[];
     validation_warnings?: string[];
+    proposal_sha256?: string;
+    test_proposal_verification?: "verified" | "failed" | "not_run";
+    test_workspace_digest?: string | null;
+    test_source_revision?: string | null;
   } | null;
   diagnostic?: {
     code: string; message: string; phase: string; retryable: boolean; blocked: boolean;
@@ -184,11 +188,20 @@ export interface PostChangeResult {
       exit_code: number | null;
       duration_ms: number;
       output: string;
+      passed_count?: number | null;
+      failed_count?: number | null;
+      skipped_count?: number | null;
     }>;
     coverage_percent: number | null;
     coverage_tool: string | null;
     regression_status: "not_run" | "passed" | "failed";
     execution_environment: string;
+    execution_availability?: "available" | "unavailable";
+    proposal_verification?: "verified" | "failed" | "not_run";
+    source_revision?: string | null;
+    workspace_digest?: string | null;
+    verified_files?: string[];
+    limitations?: string[];
   };
   review: null | {
     summary: string;
