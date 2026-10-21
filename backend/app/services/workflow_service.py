@@ -701,11 +701,31 @@ class WorkflowService:
             )
 
         context = dict(run.context or {})
-        impact = ImpactAnalyzerAgent().analyze(
+        saved_failure = None
+        if isinstance(existing, dict) and existing.get("status") == "failed":
+            saved_failure = PostChangeResult.model_validate(existing)
+
+        events: list[ExecutionEvent] = []
+        impact = saved_failure.impact if saved_failure and saved_failure.impact else ImpactAnalyzerAgent().analyze(
             changes, context.get("repository_understanding")
         )
+        if not saved_failure or not saved_failure.impact:
+            events.append(ExecutionEvent(
+                stage=WorkflowStage.IMPACT_ANALYSIS.value,
+                agent="Impact Analysis Agent",
+                status="completed",
+                message=f"Derived impact from {sum(len(change.get('files') or []) for change in changes)} validated file change(s).",
+                data={"modified_modules": len(impact.modified_modules)},
+            ))
+
+        reuse_saved_testing = bool(
+            saved_failure and saved_failure.testing
+            and (not execute_tests or saved_failure.testing.commands)
+        )
         testing_agent = TestingAgent()
-        if execute_tests and settings.TEST_RUNNER_ENABLED:
+        if reuse_saved_testing:
+            testing = saved_failure.testing
+        elif execute_tests and settings.TEST_RUNNER_ENABLED:
             testing = await asyncio.to_thread(
                 testing_agent.execute, changes, DockerTestRunner(settings.TEST_RUNNER_IMAGE)
             )
@@ -716,6 +736,14 @@ class WorkflowService:
                     "summary": "Isolated execution was requested but this deployment has TEST_RUNNER_ENABLED=false.",
                     "execution_environment": "No code executed; build and configure the approved Docker runner first.",
                 })
+        if not reuse_saved_testing:
+            events.append(ExecutionEvent(
+                stage=WorkflowStage.TESTING.value,
+                agent="Testing Agent",
+                status=("failed" if testing.status == "failed" else "completed" if testing.commands else "skipped"),
+                message=testing.summary,
+                data={"execution_status": testing.status},
+            ))
         stage_status = dict(run.stage_status or {})
         stage_status[WorkflowStage.IMPACT_ANALYSIS.value] = StageStatus.COMPLETED.value
         stage_status[WorkflowStage.TESTING.value] = (
@@ -723,23 +751,6 @@ class WorkflowService:
             else StageStatus.COMPLETED.value if testing.commands
             else StageStatus.SKIPPED.value
         )
-        events = [
-            ExecutionEvent(
-                stage=WorkflowStage.IMPACT_ANALYSIS.value,
-                agent="Impact Analysis Agent",
-                status="completed",
-                message=f"Derived impact from {sum(len(change.get('files') or []) for change in changes)} validated file change(s).",
-                data={"modified_modules": len(impact.modified_modules)},
-            ),
-            ExecutionEvent(
-                stage=WorkflowStage.TESTING.value,
-                agent="Testing Agent",
-                status=("failed" if testing.status == "failed" else "completed" if testing.commands else "skipped"),
-                message=testing.summary,
-                data={"execution_status": testing.status},
-            ),
-        ]
-
         client, unavailable = self._resolve_llm()
         if client is None:
             return await self._persist_post_change_failure(
@@ -750,33 +761,42 @@ class WorkflowService:
                 impact=impact.model_dump(mode="json"),
                 testing=testing.model_dump(mode="json"),
                 message=f"Review Agent unavailable: {unavailable}",
+                error_code="AI_PROVIDER_CONFIGURATION",
+                error_retryable=False,
             )
 
-        try:
-            review = await ReviewAgent(client).review(
-                changes, impact.model_dump(mode="json")
-            )
+        review = saved_failure.review if saved_failure else None
+        if review is not None:
             stage_status[WorkflowStage.REVIEW.value] = StageStatus.COMPLETED.value
-            events.append(
-                ExecutionEvent(
-                    stage=WorkflowStage.REVIEW.value,
-                    agent="Review Agent",
-                    status="completed",
-                    message=f"Structured review completed with {len(review.findings)} finding(s).",
-                    data={"model_used": review.model_used, "findings": len(review.findings)},
+        else:
+            try:
+                review = await ReviewAgent(client).review(
+                    changes, impact.model_dump(mode="json")
                 )
-            )
-        except LLMGenerationError as error:
-            return await self._persist_post_change_failure(
-                run,
-                context,
-                stage_status,
-                events,
-                stage=WorkflowStage.REVIEW,
-                impact=impact.model_dump(mode="json"),
-                testing=testing.model_dump(mode="json"),
-                message=str(error),
-            )
+                stage_status[WorkflowStage.REVIEW.value] = StageStatus.COMPLETED.value
+                events.append(
+                    ExecutionEvent(
+                        stage=WorkflowStage.REVIEW.value,
+                        agent="Review Agent",
+                        status="completed",
+                        message=f"Structured review completed with {len(review.findings)} finding(s).",
+                        data={"model_used": review.model_used, "findings": len(review.findings)},
+                    )
+                )
+            except LLMGenerationError as error:
+                return await self._persist_post_change_failure(
+                    run,
+                    context,
+                    stage_status,
+                    events,
+                    stage=WorkflowStage.REVIEW,
+                    impact=impact.model_dump(mode="json"),
+                    testing=testing.model_dump(mode="json"),
+                    message=str(error),
+                    error_code=error.code,
+                    error_retryable=error.retryable,
+                    error_http_status=error.http_status,
+                )
 
         try:
             documentation = await DocumentationAgent(client).generate(
@@ -797,6 +817,9 @@ class WorkflowService:
                 testing=testing.model_dump(mode="json"),
                 review=review.model_dump(mode="json"),
                 message=str(error),
+                error_code=error.code,
+                error_retryable=error.retryable,
+                error_http_status=error.http_status,
             )
 
         stage_status[WorkflowStage.DOCUMENTATION.value] = StageStatus.COMPLETED.value
@@ -845,6 +868,9 @@ class WorkflowService:
         testing: dict,
         review: dict | None = None,
         message: str,
+        error_code: str = "AI_GENERATION_FAILED",
+        error_retryable: bool = True,
+        error_http_status: int | None = None,
     ) -> WorkflowRun:
         stage_status[stage.value] = StageStatus.FAILED.value
         agent = "Documentation Agent" if stage == WorkflowStage.DOCUMENTATION else "Review Agent"
@@ -855,6 +881,11 @@ class WorkflowService:
                 agent=agent,
                 status="failed",
                 message=safe_message,
+                data={
+                    "error_code": error_code,
+                    "retryable": error_retryable,
+                    "http_status": error_http_status,
+                },
             )
         )
         context["post_change"] = PostChangeResult(
@@ -863,6 +894,10 @@ class WorkflowService:
             testing=testing,
             review=review,
             error=safe_message,
+            error_code=error_code,
+            error_retryable=error_retryable,
+            error_http_status=error_http_status,
+            failed_stage=stage.value,
         ).model_dump(mode="json")
         await self._repository.append_events(
             run, [event.model_dump(mode="json") for event in events]
