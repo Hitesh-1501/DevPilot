@@ -56,6 +56,9 @@ class TestCommandResult(BaseModel):
     exit_code: int | None = None
     duration_ms: int = Field(ge=0)
     output: str = Field(default="", max_length=20_000)
+    passed_count: int | None = Field(default=None, ge=0)
+    failed_count: int | None = Field(default=None, ge=0)
+    skipped_count: int | None = Field(default=None, ge=0)
 
 
 class TestingResult(BaseModel):
@@ -69,6 +72,12 @@ class TestingResult(BaseModel):
     coverage_tool: str | None = Field(default=None, max_length=100)
     regression_status: Literal["not_run", "passed", "failed"]
     execution_environment: str = Field(min_length=1, max_length=1000)
+    execution_availability: Literal["available", "unavailable"] = "unavailable"
+    proposal_verification: Literal["verified", "failed", "not_run"] = "not_run"
+    source_revision: str | None = Field(default=None, min_length=40, max_length=40)
+    workspace_digest: str | None = Field(default=None, min_length=64, max_length=64)
+    verified_files: list[str] = Field(default_factory=list, max_length=100)
+    limitations: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ReviewFinding(BaseModel):
