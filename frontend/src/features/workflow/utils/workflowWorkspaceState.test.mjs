@@ -256,7 +256,7 @@ test("timeline keeps current execution separate from proposal availability", () 
   const saved = codingRun(["completed", "ready"]);
   saved.tasks[0].code_change = {files: [{path: "MainActivity.kt"}]};
   assert.deepEqual(timelineStage(saved, "coding"), {state: "running", label: "In Progress (1/2)", current: true});
-  assert.deepEqual(timelineStage(saved, "changes"), {state: "available", label: "1 proposal saved", current: false});
+  assert.deepEqual(timelineStage(saved, "changes"), {state: "completed", label: "1 proposal saved", current: false});
 });
 
 test("cancelled timeline marks only the recorded stopping stage and preserves completed history", () => {
@@ -266,7 +266,7 @@ test("cancelled timeline marks only the recorded stopping stage and preserves co
   assert.deepEqual(timelineStage(saved, "repository"), {state: "completed", label: "Completed", current: false});
   assert.equal(timelineStage(saved, "coordinator").state, "cancelled");
   assert.equal(timelineStage(saved, "coding").state, "pending");
-  assert.equal(timelineStage(saved, "overview").state, "neutral");
+  assert.deepEqual(timelineStage(saved, "overview"), {state: "completed", label: "Run saved", current: false});
   assert.equal(timelineStage(saved, "coding").current, false);
   saved.stages[0].status = "completed";
   assert.equal(timelineStage(saved, "coding").state, "completed");

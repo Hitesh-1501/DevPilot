@@ -75,7 +75,7 @@ test("plan generation uses the same duplicate-safe skeleton from analysis and pl
   assert.match(regeneration, /Generating and saving a new plan version/);
 });
 
-test("execution rail renders every supported downstream agent without inventing reporting", () => {
+test("execution rail renders every supported downstream and publication stage without inventing reporting", () => {
   const saved = fixture("completed");
   saved.current_stage = "documentation";
   saved.post_change = { status: "completed", impact: {}, testing: { status: "not_run" }, review: {}, documentation: {} };
@@ -87,9 +87,9 @@ test("execution rail renders every supported downstream agent without inventing 
     { key: "documentation", status: "completed" },
   );
   const markup = render("rail", saved, "testing");
-  for (const label of ["Impact Analysis", "Testing Agent", "Review Agent", "Documentation Agent"]) assert.match(markup, new RegExp(label));
+  for (const label of ["Impact Analysis", "Testing Agent", "Review Agent", "Documentation Agent", "Publication Agent"]) assert.match(markup, new RegExp(label));
   assert.match(markup, /Not run/);
-  assert.doesNotMatch(markup, /Reporting Agent|Publication Agent/);
+  assert.doesNotMatch(markup, /Reporting Agent/);
 });
 
 test("overview shows aggregate task progress and an eligible saved task", () => {

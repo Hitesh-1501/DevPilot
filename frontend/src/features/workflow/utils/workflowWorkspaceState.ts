@@ -1,4 +1,4 @@
-import type { FileChange, StageStatus, WorkflowRun, WorkflowTask } from "../api/workflowApi";
+import type { FileChange, PublicationLifecycle, StageStatus, WorkflowRun, WorkflowTask } from "../api/workflowApi";
 
 export type WorkflowWorkspaceView =
   | "overview"
@@ -11,13 +11,14 @@ export type WorkflowWorkspaceView =
   | "testing"
   | "review"
   | "documentation"
+  | "publication"
   | "diff"
   | "completed"
   | "failed";
 
 const WORKSPACE_VIEWS: WorkflowWorkspaceView[] = [
   "overview", "repository", "coordinator", "tasks", "coding", "changes",
-  "impact", "testing", "review", "documentation", "diff", "completed", "failed",
+  "impact", "testing", "review", "documentation", "publication", "diff", "completed", "failed",
 ];
 
 export const VIEW_STAGE_KEY: Partial<Record<WorkflowWorkspaceView, string>> = {
@@ -41,9 +42,11 @@ export function isWorkspaceView(value: string | null): value is WorkflowWorkspac
   return Boolean(value && WORKSPACE_VIEWS.includes(value as WorkflowWorkspaceView));
 }
 
-export function currentWorkspaceView(run: WorkflowRun): WorkflowWorkspaceView {
+export function currentWorkspaceView(run: WorkflowRun, lifecycle?: PublicationLifecycle | null): WorkflowWorkspaceView {
   // A terminal cancellation remains authoritative even if an earlier task failed.
   if (run.status === "cancelled") return "overview";
+  if (lifecycle?.publication?.status === "pr_created") return "completed";
+  if (["publishing", "changes_committed", "needs_reconciliation"].includes(lifecycle?.publication?.status ?? "")) return "publication";
   const downstreamFailure = DOWNSTREAM_VIEWS.find((view) =>
     run.stages.some((stage) => stage.key === VIEW_STAGE_KEY[view] && stage.status === "failed"));
   if (downstreamFailure) return downstreamFailure;
@@ -127,12 +130,15 @@ export function canRunPostChange(run: WorkflowRun): boolean {
   return artifactsComplete && proposals > 0;
 }
 
-export function activeStageView(run: WorkflowRun): WorkflowWorkspaceView | null {
-  if (["cancelled", "completed", "failed"].includes(run.status)) return null;
+export function activeStageView(run: WorkflowRun, lifecycle?: PublicationLifecycle | null): WorkflowWorkspaceView | null {
+  if (run.status === "cancelled" || run.status === "failed") return null;
+  const publicationStatus = lifecycle?.publication?.status;
+  if (["publishing", "changes_committed", "needs_reconciliation"].includes(publicationStatus ?? "")) return "publication";
+  if (run.status === "completed") return null;
   const running = run.stages.find((stage) => stage.status === "running");
   const runningView = viewForStage(running?.key ?? null);
   if (runningView) return runningView;
-  const view = currentWorkspaceView(run);
+  const view = currentWorkspaceView(run, lifecycle);
   return view === "failed" || view === "overview" ? null : view;
 }
 
@@ -249,12 +255,22 @@ export function executionCounts(run: WorkflowRun) {
 export type TimelineState = "neutral" | "completed" | "running" | "pending" | "failed" | "blocked" | "cancelled" | "available";
 
 /** Presentation only: never advances a stage or upgrades a saved task result. */
-export function timelineStage(run: WorkflowRun, view: WorkflowWorkspaceView): { state: TimelineState; label: string; current: boolean } {
-  const current = activeStageView(run) === view;
-  if (view === "overview") return {state: "neutral", label: "Saved run", current: false};
+export function timelineStage(run: WorkflowRun, view: WorkflowWorkspaceView, lifecycle?: PublicationLifecycle | null): { state: TimelineState; label: string; current: boolean } {
+  const current = activeStageView(run, lifecycle) === view;
+  if (view === "overview") return {state: "completed", label: "Run saved", current: false};
+  if (view === "publication") {
+    const status = lifecycle?.publication?.status;
+    if (status === "pr_created") return { state: "completed", label: "Pull request created", current: false };
+    if (["publishing", "changes_committed"].includes(status ?? "")) return { state: "running", label: status === "publishing" ? "Publishing" : "Commit saved · PR pending", current: true };
+    if (["failed", "needs_reconciliation"].includes(status ?? "")) return { state: "failed", label: status === "needs_reconciliation" ? "Remote state needs review" : "Publication failed", current: false };
+    if (["awaiting_approval", "approval_expired", "approved"].includes(status ?? "")) return { state: "available", label: status === "approved" ? "Approved · ready to publish" : "Human approval required", current: false };
+    if (lifecycle?.ready) return { state: "available", label: "Ready to prepare", current: false };
+    if (run.post_change?.status === "completed") return { state: "blocked", label: lifecycle?.blockers.length ? "Prerequisites required" : "Loading saved state", current: false };
+    return { state: "pending", label: "Not started", current: false };
+  }
   if (view === "changes") {
     const count = run.tasks.filter((task) => task.code_change?.files.length).length;
-    return {state: count ? "available" : "pending", label: count ? `${count} proposal${count === 1 ? "" : "s"} saved` : "No proposals yet", current: false};
+    return {state: count ? "completed" : "pending", label: count ? `${count} proposal${count === 1 ? "" : "s"} saved` : "No proposals yet", current: false};
   }
   const key = VIEW_STAGE_KEY[view];
   const persisted = run.stages.find((stage) => stage.key === key)?.status ?? "pending";
