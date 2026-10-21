@@ -1183,6 +1183,9 @@ async def test_post_change_provider_failure_persists_and_can_retry(client: Async
     assert failed_body["post_change"]["status"] == "failed"
     assert failed_body["post_change"]["review"] is None
     assert failed_body["post_change"]["testing"]["status"] == "not_run"
+    assert failed_body["post_change"]["error_code"] == "AI_PROVIDER_CONFIGURATION"
+    assert failed_body["post_change"]["error_retryable"] is False
+    assert failed_body["post_change"]["failed_stage"] == "review"
     assert "provider credential detail" not in failed.text
 
     with patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()):
@@ -1190,8 +1193,14 @@ async def test_post_change_provider_failure_persists_and_can_retry(client: Async
             f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
         )
     assert retried.status_code == 200
-    assert retried.json()["post_change"]["status"] == "completed"
-    assert all(not item.startswith("post_change:") for item in retried.json()["errors"])
+    retried_body = retried.json()
+    assert retried_body["post_change"]["status"] == "completed"
+    assert all(not item.startswith("post_change:") for item in retried_body["errors"])
+    # Retry resumes after the persisted provider failure. It must not duplicate
+    # deterministic Impact or Testing history that already completed safely.
+    assert len([event for event in retried_body["events"] if event["stage"] == "impact_analysis"]) == 1
+    assert len([event for event in retried_body["events"] if event["stage"] == "testing"]) == 1
+    assert len([event for event in retried_body["events"] if event["stage"] == "review"]) == 2
 
 
 @pytest.mark.asyncio
@@ -1221,6 +1230,16 @@ async def test_documentation_failure_preserves_review_and_is_attributed_to_docum
     assert body["events"][-1]["agent"] == "Documentation Agent"
     assert body["events"][-1]["stage"] == "documentation"
     assert body["events"][-1]["status"] == "failed"
+
+    with patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()):
+        retried = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert retried.status_code == 200
+    retried_body = retried.json()
+    assert retried_body["post_change"]["status"] == "completed"
+    assert len([event for event in retried_body["events"] if event["stage"] == "review"]) == 1
+    assert len([event for event in retried_body["events"] if event["stage"] == "documentation"]) == 2
 
 
 @pytest.mark.asyncio

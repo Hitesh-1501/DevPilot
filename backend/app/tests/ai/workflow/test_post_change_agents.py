@@ -60,10 +60,31 @@ def test_impact_is_derived_from_verified_relationships_and_manifests():
     }]})
 
     assert result.modified_modules == ["package.json", "src/auth.py"]
+    assert result.changed_files == ["package.json", "src/auth.py"]
     assert result.affected_components[0].evidence_path == "src/session.py"
     assert {(item.dependency, item.action) for item in result.dependency_changes} == {
         ("react", "changed"), ("zod", "added")
     }
+
+
+def test_impact_normalizes_repository_relationship_paths_without_inventing_links():
+    result = ImpactAnalyzerAgent().analyze(_changes(), {"relationships": [{
+        "source": ".\\src\\auth.py", "target": ".\\src\\session.py", "kind": "imports",
+        "description": "auth imports session",
+    }]})
+
+    assert result.changed_files == ["package.json", "src/auth.py"]
+    assert [(item.changed_path, item.evidence_path) for item in result.affected_components] == [
+        ("src/auth.py", "src/session.py")
+    ]
+
+
+def test_impact_keeps_changed_files_when_no_cross_file_relationship_matches():
+    result = ImpactAnalyzerAgent().analyze(_changes(), {"relationships": []})
+
+    assert result.changed_files == ["package.json", "src/auth.py"]
+    assert result.affected_components == []
+    assert "No repository-verified cross-file relationships" in result.warnings[0]
 
 
 def test_testing_agent_never_fabricates_execution_or_coverage():
