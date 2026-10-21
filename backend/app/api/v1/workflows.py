@@ -410,9 +410,12 @@ async def run_post_change_agents(
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
     try:
         updated = await service.run_post_change_agents(
-            run.id, execute_tests=bool(request and request.execute_tests)
+            run.id,
+            github_account=account,
+            execute_tests=bool(request and request.execute_tests),
         )
     except WorkflowPostChangeError as error:
         raise AppException(

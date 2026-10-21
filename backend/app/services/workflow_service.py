@@ -16,9 +16,14 @@ from ai.agents.task_breakdown.findings import InspectionArtifact, saved_inspecti
 from ai.agents.engineering_planner.schemas import EngineeringPlanResult
 from ai.agents.impact_analyzer import ImpactAnalyzerAgent
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
-from ai.agents.post_change_schemas import PostChangeResult
+from ai.agents.post_change_schemas import PostChangeResult, TestingResult
 from ai.agents.review_agent import ReviewAgent
-from ai.agents.testing_agent import TestingAgent
+from ai.agents.testing_agent import (
+    TestingAgent,
+    TestingWorkspaceError,
+    materialize_testing_workspace,
+    proposal_digest,
+)
 from ai.context.issue_context import RepositoryContext
 from ai.documentation.main import DocumentationAgent
 from ai.llm.base import LLMClient, LLMGenerationError
@@ -89,6 +94,29 @@ def dependency_task_ids(tasks: list[dict], task: dict) -> set[str]:
         result.add(dependency_id)
         pending.extend(dependency.get("dependencies") or [])
     return result
+
+
+def dependency_ordered_tasks(tasks: list[dict]) -> list[dict]:
+    """Return the persisted task graph in deterministic dependency order."""
+    task_ids = [str(task.get("id")) for task in tasks]
+    if any(task_id in {"", "None"} for task_id in task_ids) or len(set(task_ids)) != len(task_ids):
+        raise TestingWorkspaceError("The saved task dependency graph has missing or duplicate task IDs.")
+    remaining = {str(task.get("id")): task for task in tasks}
+    ordered: list[dict] = []
+    emitted: set[str] = set()
+    while remaining:
+        eligible = [
+            task for task in remaining.values()
+            if set(task.get("dependencies") or []) <= emitted
+        ]
+        if not eligible:
+            raise TestingWorkspaceError("The saved task dependency graph is incomplete or cyclic.")
+        selected = min(eligible, key=lambda item: (int(item.get("order", 0)), str(item.get("id", ""))))
+        task_id = str(selected.get("id"))
+        ordered.append(selected)
+        emitted.add(task_id)
+        remaining.pop(task_id)
+    return ordered
 
 
 class WorkflowStartError(Exception):
@@ -588,6 +616,7 @@ class WorkflowService:
             "tests": "not_run", "human_review": "pending",
             "source_revision": source_revision,
             "task_snapshot_sha256": (run.context or {}).get("task_snapshot_sha256"),
+            "proposal_sha256": proposal_digest(change),
             "model_used": llm_client.model_name,
             "validated_files": validation.validated_files,
             "validation_warnings": validation.warnings,
@@ -656,7 +685,13 @@ class WorkflowService:
         await self._repository.append_events(run, [ExecutionEvent(stage="coding", agent="Developer" if review else "Repository Inspection", status="completed" if review else "review_required", message=f"Inspection {task_id}: findings {'reviewed by the developer' if review else 'saved from pinned repository context; human review required'}.").model_dump(mode="json")])
         return await self._reload(run.id)
 
-    async def run_post_change_agents(self, run_id: uuid.UUID, *, execute_tests: bool = False) -> WorkflowRun:
+    async def run_post_change_agents(
+        self,
+        run_id: uuid.UUID,
+        *,
+        github_account: GitHubAccount | None = None,
+        execute_tests: bool = False,
+    ) -> WorkflowRun:
         """Persist impact, test status, review, and documentation for a completed patch."""
 
         try:
@@ -673,14 +708,28 @@ class WorkflowService:
             )
 
         existing = (run.context or {}).get("post_change")
-        if isinstance(existing, dict) and existing.get("status") == "completed":
+        saved_result = PostChangeResult.model_validate(existing) if isinstance(existing, dict) else None
+        if saved_result and saved_result.status == "completed" and (
+            not execute_tests
+            or (
+                saved_result.testing is not None
+                and bool(saved_result.testing.commands)
+                and saved_result.testing.status != "failed"
+            )
+        ):
             return run
         if run.status != WorkflowStatus.COMPLETED.value:
             raise WorkflowPostChangeError("Complete every coding task before validation agents run.")
 
+        try:
+            ordered_tasks = dependency_ordered_tasks(list(run.tasks or []))
+        except TestingWorkspaceError as error:
+            raise WorkflowPostChangeError(
+                str(error), code="TEST_WORKSPACE_INVALID", status_code=409
+            ) from error
         changes = [
             item["code_change"]
-            for item in (run.tasks or [])
+            for item in ordered_tasks
             if item.get("status") == TaskStatus.COMPLETED.value
             and isinstance(item.get("code_change"), dict)
         ]
@@ -701,15 +750,11 @@ class WorkflowService:
             )
 
         context = dict(run.context or {})
-        saved_failure = None
-        if isinstance(existing, dict) and existing.get("status") == "failed":
-            saved_failure = PostChangeResult.model_validate(existing)
-
         events: list[ExecutionEvent] = []
-        impact = saved_failure.impact if saved_failure and saved_failure.impact else ImpactAnalyzerAgent().analyze(
+        impact = saved_result.impact if saved_result and saved_result.impact else ImpactAnalyzerAgent().analyze(
             changes, context.get("repository_understanding")
         )
-        if not saved_failure or not saved_failure.impact:
+        if not saved_result or not saved_result.impact:
             events.append(ExecutionEvent(
                 stage=WorkflowStage.IMPACT_ANALYSIS.value,
                 agent="Impact Analysis Agent",
@@ -719,16 +764,51 @@ class WorkflowService:
             ))
 
         reuse_saved_testing = bool(
-            saved_failure and saved_failure.testing
-            and (not execute_tests or saved_failure.testing.commands)
+            saved_result and saved_result.testing
+            and (
+                not execute_tests
+                or (saved_result.testing.commands and saved_result.testing.status != "failed")
+            )
         )
         testing_agent = TestingAgent()
         if reuse_saved_testing:
-            testing = saved_failure.testing
+            testing = saved_result.testing
         elif execute_tests and settings.TEST_RUNNER_ENABLED:
-            testing = await asyncio.to_thread(
-                testing_agent.execute, changes, DockerTestRunner(settings.TEST_RUNNER_IMAGE)
-            )
+            if github_account is None:
+                testing = testing_agent.analyze(
+                    changes,
+                    reason="Isolated execution requires the authenticated repository account to verify the pinned workspace.",
+                )
+            else:
+                try:
+                    workspace = await self._prepare_testing_workspace(
+                        run, ordered_tasks, changes, github_account
+                    )
+                    testing = await asyncio.to_thread(
+                        testing_agent.execute,
+                        changes,
+                        DockerTestRunner(settings.TEST_RUNNER_IMAGE),
+                        workspace,
+                    )
+                except TestingWorkspaceError as error:
+                    testing = TestingResult(
+                        status="failed",
+                        summary=str(error),
+                        recommended_tests=["Repair or regenerate the saved proposal, then explicitly run Testing Agent again."],
+                        commands=[],
+                        coverage_percent=None,
+                        coverage_tool=None,
+                        regression_status="not_run",
+                        execution_environment="Workspace preparation failed closed; no code was executed.",
+                        execution_availability="available",
+                        proposal_verification="failed",
+                        limitations=["The proposed-code workspace did not match the approved pinned evidence."],
+                    )
+                except (GitHubConnectionError, GitHubRateLimitError, GitHubPermissionError, GitHubNotFoundError, GitHubValidationError):
+                    testing = testing_agent.analyze(
+                        changes,
+                        reason="The pinned repository evidence could not be read, so the proposed-code workspace was not executed.",
+                    )
         else:
             testing = testing_agent.analyze(changes)
             if execute_tests:
@@ -751,6 +831,17 @@ class WorkflowService:
             else StageStatus.COMPLETED.value if testing.commands
             else StageStatus.SKIPPED.value
         )
+        persisted_tasks = []
+        for task in run.tasks or []:
+            saved_task = dict(task)
+            if isinstance(saved_task.get("code_change"), dict):
+                verification = dict(saved_task.get("verification") or {})
+                verification["tests"] = testing.status
+                verification["test_proposal_verification"] = testing.proposal_verification
+                verification["test_workspace_digest"] = testing.workspace_digest
+                verification["test_source_revision"] = testing.source_revision
+                saved_task["verification"] = verification
+            persisted_tasks.append(saved_task)
         client, unavailable = self._resolve_llm()
         if client is None:
             return await self._persist_post_change_failure(
@@ -761,11 +852,12 @@ class WorkflowService:
                 impact=impact.model_dump(mode="json"),
                 testing=testing.model_dump(mode="json"),
                 message=f"Review Agent unavailable: {unavailable}",
+                tasks=persisted_tasks,
                 error_code="AI_PROVIDER_CONFIGURATION",
                 error_retryable=False,
             )
 
-        review = saved_failure.review if saved_failure else None
+        review = saved_result.review if saved_result else None
         if review is not None:
             stage_status[WorkflowStage.REVIEW.value] = StageStatus.COMPLETED.value
         else:
@@ -793,45 +885,50 @@ class WorkflowService:
                     impact=impact.model_dump(mode="json"),
                     testing=testing.model_dump(mode="json"),
                     message=str(error),
+                    tasks=persisted_tasks,
                     error_code=error.code,
                     error_retryable=error.retryable,
                     error_http_status=error.http_status,
                 )
 
-        try:
-            documentation = await DocumentationAgent(client).generate(
-                issue={"number": run.issue.number, "title": run.issue.title},
-                changes=changes,
-                impact=impact.model_dump(mode="json"),
-                testing=testing.model_dump(mode="json"),
-                review=review.model_dump(mode="json"),
-            )
-        except LLMGenerationError as error:
-            return await self._persist_post_change_failure(
-                run,
-                context,
-                stage_status,
-                events,
-                stage=WorkflowStage.DOCUMENTATION,
-                impact=impact.model_dump(mode="json"),
-                testing=testing.model_dump(mode="json"),
-                review=review.model_dump(mode="json"),
-                message=str(error),
-                error_code=error.code,
-                error_retryable=error.retryable,
-                error_http_status=error.http_status,
-            )
+        documentation = saved_result.documentation if saved_result and reuse_saved_testing else None
+        if documentation is None:
+            try:
+                documentation = await DocumentationAgent(client).generate(
+                    issue={"number": run.issue.number, "title": run.issue.title},
+                    changes=changes,
+                    impact=impact.model_dump(mode="json"),
+                    testing=testing.model_dump(mode="json"),
+                    review=review.model_dump(mode="json"),
+                )
+            except LLMGenerationError as error:
+                return await self._persist_post_change_failure(
+                    run,
+                    context,
+                    stage_status,
+                    events,
+                    stage=WorkflowStage.DOCUMENTATION,
+                    impact=impact.model_dump(mode="json"),
+                    testing=testing.model_dump(mode="json"),
+                    review=review.model_dump(mode="json"),
+                    message=str(error),
+                    tasks=persisted_tasks,
+                    error_code=error.code,
+                    error_retryable=error.retryable,
+                    error_http_status=error.http_status,
+                )
 
         stage_status[WorkflowStage.DOCUMENTATION.value] = StageStatus.COMPLETED.value
-        events.append(
-            ExecutionEvent(
-                stage=WorkflowStage.DOCUMENTATION.value,
-                agent="Documentation Agent",
-                status="completed",
-                message="Prepared an editable documentation preview; nothing was published.",
-                data={"model_used": documentation.model_used, "publication_status": "preview_only"},
+        if not saved_result or documentation != saved_result.documentation:
+            events.append(
+                ExecutionEvent(
+                    stage=WorkflowStage.DOCUMENTATION.value,
+                    agent="Documentation Agent",
+                    status="completed",
+                    message="Prepared an editable documentation preview; nothing was published.",
+                    data={"model_used": documentation.model_used, "publication_status": "preview_only"},
+                )
             )
-        )
         result = PostChangeResult(
             status="completed",
             impact=impact,
@@ -849,12 +946,111 @@ class WorkflowService:
             current_stage=WorkflowStage.DOCUMENTATION.value,
             current_task_id=None,
             stage_status=stage_status,
-            tasks=run.tasks,
+            tasks=persisted_tasks,
             context=context,
             errors=[item for item in (run.errors or []) if not item.startswith("post_change:")],
             completed_at=run.completed_at,
         )
         return await self._reload(run.id)
+
+    async def _prepare_testing_workspace(
+        self,
+        run: WorkflowRun,
+        ordered_tasks: list[dict],
+        changes: list[dict],
+        github_account: GitHubAccount,
+    ):
+        context = run.context or {}
+        source_revision = context.get("source_revision")
+        saved_snapshot = context.get("task_snapshot_sha256")
+        if not isinstance(saved_snapshot, str) or not hmac.compare_digest(
+            saved_snapshot, task_snapshot_digest(list(run.tasks or []))
+        ):
+            raise TestingWorkspaceError("The saved task snapshot no longer matches the approved workflow.")
+        if not isinstance(source_revision, str):
+            raise TestingWorkspaceError("The workflow has no pinned source revision.")
+
+        proposal_tasks = [task for task in ordered_tasks if isinstance(task.get("code_change"), dict)]
+        authorized_paths = {
+            str(path)
+            for task in proposal_tasks
+            for path in (task.get("related_files") or [])
+        }
+        authorized_paths.update(
+            str(item.get("path"))
+            for change in changes
+            for item in (change.get("files") or [])
+            if item.get("path")
+        )
+        if not authorized_paths or len(authorized_paths) > 20:
+            raise TestingWorkspaceError("The approved test workspace is empty or exceeds the 20-file limit.")
+
+        expected_digests: dict[str, str] = {}
+        first_actions: dict[str, str] = {}
+        for task in proposal_tasks:
+            verification = task.get("verification") or {}
+            if verification.get("source_revision") != source_revision:
+                raise TestingWorkspaceError(
+                    f"Task {task.get('id')} is not bound to this workflow source revision."
+                )
+            digest = verification.get("proposal_sha256")
+            if not isinstance(digest, str):
+                raise TestingWorkspaceError(
+                    f"Task {task.get('id')} predates proposal-digest verification and must be regenerated before execution."
+                )
+            expected_digests[str(task.get("id"))] = digest
+            for item in (task.get("code_change") or {}).get("files", []):
+                if item.get("path") and item["path"] not in first_actions:
+                    first_actions[str(item["path"])] = str(item.get("action"))
+
+        client = GitHubAccountClientService.create_client(github_account)
+        pinned_files: dict[str, str] = {}
+        try:
+            fetcher = RepositoryContentFetcher(client)
+            for path in sorted(authorized_paths):
+                if first_actions.get(path) == "create":
+                    try:
+                        await fetcher.get_file(
+                            run.repository.owner,
+                            run.repository.name,
+                            path,
+                            source_revision,
+                            max_bytes=40 * 1024,
+                        )
+                    except GitHubNotFoundError:
+                        continue
+                    raise TestingWorkspaceError(
+                        f"Created path '{path}' already exists at the pinned repository revision."
+                    )
+                fetched = await fetcher.get_file(
+                    run.repository.owner,
+                    run.repository.name,
+                    path,
+                    source_revision,
+                    max_bytes=40 * 1024,
+                )
+                if fetched.text is None:
+                    raise TestingWorkspaceError(
+                        f"Approved file '{path}' has no bounded UTF-8 text at the pinned revision."
+                    )
+                pinned_files[path] = fetched.text
+        finally:
+            try:
+                await client.close()
+            except Exception:
+                pass
+
+        return materialize_testing_workspace(
+            changes,
+            pinned_files=pinned_files,
+            authorized_paths=authorized_paths,
+            expected_digests=expected_digests,
+            dependencies_by_task={
+                str(task.get("id")): dependency_task_ids(ordered_tasks, task)
+                for task in proposal_tasks
+            },
+            source_revision=source_revision,
+        )
 
     async def _persist_post_change_failure(
         self,
@@ -868,6 +1064,7 @@ class WorkflowService:
         testing: dict,
         review: dict | None = None,
         message: str,
+        tasks: list[dict] | None = None,
         error_code: str = "AI_GENERATION_FAILED",
         error_retryable: bool = True,
         error_http_status: int | None = None,
@@ -908,7 +1105,7 @@ class WorkflowService:
             current_stage=stage.value,
             current_task_id=None,
             stage_status=stage_status,
-            tasks=run.tasks,
+            tasks=tasks if tasks is not None else run.tasks,
             context=context,
             errors=[item for item in (run.errors or []) if not item.startswith("post_change:")]
             + [f"post_change: {safe_message}"],
