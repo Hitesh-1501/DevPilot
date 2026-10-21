@@ -142,7 +142,12 @@ export interface RepositoryUnderstanding {
 export interface PostChangeResult {
   status: "completed" | "failed";
   error: string | null;
+  error_code?: string | null;
+  error_retryable?: boolean | null;
+  error_http_status?: number | null;
+  failed_stage?: "review" | "documentation" | null;
   impact: null | {
+    changed_files?: string[];
     modified_modules: string[];
     affected_components: Array<{
       component: string;
