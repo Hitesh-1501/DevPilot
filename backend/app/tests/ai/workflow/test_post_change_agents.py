@@ -7,7 +7,7 @@ from ai.agents.post_change_schemas import (
     TestCommandResult as CommandResult,
 )
 from ai.agents.review_agent import ReviewAgent
-from ai.agents.testing_agent import TestingAgent
+from ai.agents.testing_agent import TestingAgent, TestingWorkspace
 from ai.documentation.main import DocumentationAgent
 from ai.llm.base import LLMClient
 
@@ -117,13 +117,21 @@ def test_testing_agent_records_measured_isolated_execution():
         }],
     }]
 
-    result = TestingAgent().execute(changes, FakeRunner())
+    workspace = TestingWorkspace(
+        files={"test_auth.py": "def test_login():\n    assert True\n"},
+        changed_files=["test_auth.py"],
+        source_revision="a" * 40,
+        digest="b" * 64,
+    )
+    result = TestingAgent().execute(changes, FakeRunner(), workspace)
 
     assert result.status == "passed"
     assert result.regression_status == "passed"
     assert len(result.commands) == 2
     assert all(command.status == "passed" for command in result.commands)
     assert result.coverage_percent is None
+    assert result.proposal_verification == "verified"
+    assert result.workspace_digest == "b" * 64
 
 
 @pytest.mark.asyncio

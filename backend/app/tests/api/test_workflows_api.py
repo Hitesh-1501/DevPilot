@@ -24,6 +24,7 @@ from ai.agents.post_change_schemas import (
     TestCommandResult as CommandResult,
     TestingResult as AgentTestingResult,
 )
+from ai.agents.testing_agent import TestingWorkspace
 from ai.llm.base import LLMClient, LLMGenerationError
 from github.repositories.contents import FetchedFile
 from app.tests.ai.workflow.helpers import (
@@ -1115,6 +1116,22 @@ async def test_post_change_agents_require_completed_owned_run_and_persist_result
     assert again.status_code == 200
     assert again.json()["post_change"] == result
 
+    # Explicit execution remains truthful when the approved runner is disabled.
+    with (
+        patch("app.services.workflow_service.settings.TEST_RUNNER_ENABLED", False),
+        patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()),
+    ):
+        unavailable = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change",
+            json={"execute_tests": True},
+            headers=_auth(seed),
+        )
+    assert unavailable.status_code == 200
+    unavailable_testing = unavailable.json()["post_change"]["testing"]
+    assert unavailable_testing["status"] == "not_run"
+    assert unavailable_testing["commands"] == []
+    assert "TEST_RUNNER_ENABLED=false" in unavailable_testing["summary"]
+
 
 @pytest.mark.asyncio
 async def test_post_change_explicit_isolated_execution_persists_evidence(client: AsyncClient):
@@ -1139,9 +1156,23 @@ async def test_post_change_explicit_isolated_execution_persists_evidence(client:
         coverage_tool=None,
         regression_status="not_run",
         execution_environment="Disposable Docker container.",
+        execution_availability="available",
+        proposal_verification="verified",
+        source_revision="a" * 40,
+        workspace_digest="b" * 64,
+        verified_files=["src/auth.py"],
     )
     with (
         patch("app.services.workflow_service.settings.TEST_RUNNER_ENABLED", True),
+        patch(
+            "app.services.workflow_service.WorkflowService._prepare_testing_workspace",
+            new=AsyncMock(return_value=TestingWorkspace(
+                files={"src/auth.py": "export const guarded = true;\n"},
+                changed_files=["src/auth.py"],
+                source_revision="a" * 40,
+                digest="b" * 64,
+            )),
+        ),
         patch("app.services.workflow_service.TestingAgent.execute", return_value=measured) as execute,
         patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()),
     ):
@@ -1157,7 +1188,15 @@ async def test_post_change_explicit_isolated_execution_persists_evidence(client:
     assert testing["commands"][0]["status"] == "passed"
     assert testing["commands"][0]["duration_ms"] == 14
     assert testing["regression_status"] == "not_run"
+    assert testing["proposal_verification"] == "verified"
+    assert testing["source_revision"] == "a" * 40
+    assert testing["workspace_digest"] == "b" * 64
+    assert response.json()["tasks"][0]["verification"]["test_workspace_digest"] == "b" * 64
     execute.assert_called_once()
+
+    fetched = await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))
+    assert fetched.status_code == 200
+    assert fetched.json()["post_change"]["testing"] == testing
 
 
 @pytest.mark.asyncio
