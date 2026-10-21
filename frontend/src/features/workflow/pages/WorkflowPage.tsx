@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Bot, ChevronRight, FileText, FlaskConical, ScanSearch, ShieldCheck, XCircle } from "lucide-react";
+import { AlertCircle, ArrowLeft, Bot, CheckCircle2, ChevronRight, FileText, FlaskConical, RotateCcw, ScanSearch, ShieldCheck, XCircle } from "lucide-react";
 
 import { WorkflowStart } from "../components/WorkflowStart";
 import { getApiErrorMessage } from "../../../api/errorMessage";
@@ -40,7 +40,7 @@ const VIEW_TITLES: Record<WorkflowWorkspaceView, string> = {
   coordinator: "Coordinator Execution", tasks: "Task Breakdown",
   coding: "Coding Agent Execution", changes: "Code Changes", diff: "Code Diff Viewer",
   impact: "Impact Analysis", testing: "Testing Agent", review: "Review Agent", documentation: "Documentation Agent",
-  completed: "Task Preparation Completed", failed: "Workflow Action Failed",
+  publication: "Publication Agent", completed: "Workflow Completed", failed: "Workflow Action Failed",
 };
 
 type DownstreamView = "impact" | "testing" | "review" | "documentation";
@@ -52,7 +52,7 @@ const DOWNSTREAM_META = {
   documentation: { title: "Documentation Agent", icon: FileText, description: "Editable publication preview. Nothing is published from this stage." },
 } as const;
 
-function DownstreamStagePanel({ run, stage, executeTests, running, onExecuteTests, onRun, onOpenImpact }: {
+function DownstreamStagePanel({ run, stage, executeTests, running, onExecuteTests, onRun, onOpenImpact, onOpenTesting }: {
   run: WorkflowRun;
   stage: DownstreamView;
   executeTests: boolean;
@@ -60,6 +60,7 @@ function DownstreamStagePanel({ run, stage, executeTests, running, onExecuteTest
   onExecuteTests: (value: boolean) => void;
   onRun: () => void;
   onOpenImpact: () => void;
+  onOpenTesting: () => void;
 }) {
   const meta = DOWNSTREAM_META[stage];
   const Icon = meta.icon;
@@ -73,10 +74,16 @@ function DownstreamStagePanel({ run, stage, executeTests, running, onExecuteTest
       <div><span className="workflow-kicker">Post-change agent</span><h2>{meta.title}</h2><p>{meta.description}</p></div>
       <span className={`workflow-downstream__state is-${timeline.state}`}>{timeline.label}</span>
     </section>
-    {saved && result ? <PostChangePanel result={result} focus={stage} /> : timeline.state === "failed" ?
-      <section className="workflow-empty-panel workflow-empty-panel--failed"><AlertCircle /><h2>{meta.title} failed</h2><p>{result?.error ?? "The persisted workflow records a failure without a safe detail."}</p>{stage !== "impact" && <button type="button" className="workflow-button" onClick={onOpenImpact}>Open Impact Analysis</button>}</section>
-      : stage === "impact" ? <section className="workflow-panel workflow-downstream__start"><div><ShieldCheck size={20} /><span><strong>{eligible ? "Ready for explicit handoff" : "Not started"}</strong><small>{eligible ? "This runs impact, test analysis, review and documentation in order. It does not publish or create a pull request." : "This saved run has no eligible complete code proposal for downstream analysis."}</small></span></div>{eligible && <><label><input type="checkbox" checked={executeTests} onChange={(event) => onExecuteTests(event.target.checked)} />Execute applicable allowlisted tests in the isolated runner</label><button type="button" className="workflow-button workflow-button--primary" onClick={onRun} disabled={running}><ShieldCheck size={15} />{running ? "Running downstream agents…" : "Run downstream agents"}</button></>}</section>
-      : <section className="workflow-empty-panel"><Icon /><h2>{timeline.state === "blocked" ? timeline.label : "Not started"}</h2><p>{timeline.state === "blocked" ? "A saved prerequisite failure prevents this stage from having results." : `No saved ${meta.title} result exists for this workflow run. Visiting this page does not start an agent.`}</p><button type="button" className="workflow-button" onClick={onOpenImpact}>Open Impact Analysis</button></section>}
+    {stage === "impact" && <section className="workflow-panel workflow-downstream__purpose"><ScanSearch size={19} /><div><strong>What this stage does</strong><p>Analyzes the validated proposals to identify affected paths, repository relationships, dependency changes and regression areas. Saved findings guide later agents without changing repository files.</p></div></section>}
+    {saved && result ? <PostChangePanel result={result} focus={stage} onNext={stage === "impact" ? onOpenTesting : undefined} /> : timeline.state === "failed" ?
+      <section className="workflow-empty-panel workflow-empty-panel--failed downstream-failure"><span className="downstream-failure__icon"><AlertCircle /></span><span className="workflow-kicker">Saved failure</span><h2>{meta.title} could not finish</h2><p>{result?.error ?? "The persisted workflow records a failure without a safe detail."}</p>{result?.error_code && <div className="downstream-failure__diagnostic"><span>Error code</span><strong>{result.error_code}</strong>{result.error_http_status && <small>Provider status {result.error_http_status}</small>}</div>}<div className="downstream-failure__actions"><button type="button" className="workflow-button workflow-button--primary" onClick={onRun} disabled={running}><RotateCcw size={15} />{running ? "Retrying…" : `Retry ${meta.title}`}</button>{stage !== "impact" && <button type="button" className="workflow-button" onClick={onOpenImpact}>Inspect saved Impact Analysis</button>}</div><small>{result?.error_retryable === false ? "This failure is not transient. Correct the provider configuration or quota before using the explicit retry." : "Retry uses the same validated proposals. Previously saved evidence and failure events remain in Activity History."}</small></section>
+      : stage === "impact" ? <section className={`workflow-panel workflow-downstream__start ${eligible ? "is-ready" : "is-blocked"}`}><div className="workflow-downstream__start-heading"><ShieldCheck size={21} /><span><strong>{eligible ? "Ready for explicit handoff" : "Downstream analysis is not ready"}</strong><small>{eligible ? "Impact, test analysis, review and documentation run in order. Publication remains a separate human-approved step." : "This saved run has no eligible complete code proposal for downstream analysis."}</small></span></div><div className="workflow-downstream__rules"><div><CheckCircle2 size={16} /><span><strong>Use validated proposals</strong><small>Only saved task proposals enter the analysis.</small></span></div><div><CheckCircle2 size={16} /><span><strong>Preserve repository state</strong><small>No stage navigation writes to GitHub.</small></span></div><div><CheckCircle2 size={16} /><span><strong>Save every result</strong><small>Later screens display the persisted agent evidence.</small></span></div></div>{eligible && <div className="workflow-downstream__start-actions"><label><input type="checkbox" checked={executeTests} onChange={(event) => onExecuteTests(event.target.checked)} />Execute applicable allowlisted tests in the isolated runner</label><button type="button" className="workflow-button workflow-button--primary" onClick={onRun} disabled={running}><ShieldCheck size={15} />{running ? "Running downstream agents…" : "Run downstream agents"}</button></div>}</section>
+      : <section className={`workflow-panel downstream-unavailable is-${timeline.state}`}>
+        <span className="downstream-unavailable__icon"><Icon size={24} /></span>
+        <div className="downstream-unavailable__copy"><span className="workflow-kicker">{timeline.state === "blocked" ? "Prerequisite required" : "Saved stage result"}</span><h2>{timeline.state === "blocked" ? timeline.label : `${meta.title} has not started`}</h2><p>{timeline.state === "blocked" ? "A persisted prerequisite failure prevents this agent from running. Resolve and retry the failed stage first; opening this screen never starts an agent." : `No saved ${meta.title} result exists for this workflow run. Visiting this screen does not execute an agent or change repository state.`}</p></div>
+        <div className="downstream-unavailable__boundary"><ShieldCheck size={17} /><span><strong>Execution remains explicit</strong><small>Validated proposals and existing history remain unchanged.</small></span></div>
+        <button type="button" className="workflow-button" onClick={onOpenImpact}>Inspect saved Impact Analysis</button>
+      </section>}
   </div>;
 }
 
@@ -116,8 +123,8 @@ export default function WorkflowPage() {
     (run.stages.some((stage) => stage.status === "failed") || run.tasks.some((task) => task.status === "failed")));
   const canCancel = run?.status === "running" || run?.status === "ready_for_execution";
   const canRetryRun = run?.status === "failed" && planApproved;
-  const view: WorkflowWorkspaceView = run && isWorkspaceView(requestedView) ? requestedView : run ? currentWorkspaceView(run) : "overview";
-  const isManualView = Boolean(requestedView && isWorkspaceView(requestedView) && run && requestedView !== currentWorkspaceView(run));
+  const view: WorkflowWorkspaceView = run && isWorkspaceView(requestedView) ? requestedView : run ? currentWorkspaceView(run, publicationQuery.data) : "overview";
+  const isManualView = Boolean(requestedView && isWorkspaceView(requestedView) && run && requestedView !== currentWorkspaceView(run, publicationQuery.data));
 
   const selectedTask = useMemo(() => {
     if (!run) return null;
@@ -206,13 +213,13 @@ export default function WorkflowPage() {
         {canCancel && <button type="button" className="workflow-button workflow-button--danger" onClick={handleCancel} disabled={cancel.isPending}><XCircle size={14} />{cancel.isPending ? "Cancelling…" : "Cancel run"}</button>}
       </div>
     </header>
-    {isManualView && run && <div className="workflow-inspection-banner"><span><Bot size={16} />You are inspecting a saved view. <strong>{run.status === "cancelled" ? "This workflow was cancelled." : `The current view is ${VIEW_TITLES[currentWorkspaceView(run)]}.`}</strong></span><button type="button" onClick={returnToCurrent}>{run.status === "cancelled" ? "Return to Run Overview" : "Return to Current Stage"} <ChevronRight size={14} /></button></div>}
+    {isManualView && run && <div className="workflow-inspection-banner"><span><Bot size={16} />You are inspecting a saved view. <strong>{run.status === "cancelled" ? "This workflow was cancelled." : `The current view is ${VIEW_TITLES[currentWorkspaceView(run, publicationQuery.data)]}.`}</strong></span><button type="button" onClick={returnToCurrent}>{run.status === "cancelled" ? "Return to Run Overview" : "Return to Current Stage"} <ChevronRight size={14} /></button></div>}
     {actionError && <div className="ai-analysis-alert"><AlertCircle size={16} /><span>{actionError}</span></div>}
 
     {!run && <WorkflowStart plan={plan} isLatest={Boolean(plan && plan.id === planQuery.data?.latestPlanId)} repositoryId={repositoryId} issueNo={issueNo} pending={start.isPending} onStart={handleStart} onPlan={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan${plan?.id ? `?plan=${encodeURIComponent(plan.id)}` : ""}`)} />}
 
     {run && <div className="workflow-workspace__layout">
-      <WorkflowStageRail run={run} view={view} onSelect={setView} />
+      <WorkflowStageRail run={run} view={view} publication={publicationQuery.data} onSelect={setView} />
       <main className="workflow-workspace__main">
         {view === "overview" && <WorkflowOverview run={run} onSelect={setView} onOpen={openTask} />}
         {view === "repository" && <RepositoryView run={run} />}
@@ -221,10 +228,14 @@ export default function WorkflowPage() {
         {view === "coding" && <CodingView run={run} task={selectedTask} isExecuting={executeTask.isPending && executingTaskId === selectedTask?.id} requestError={executeTask.isError && executeTask.variables?.runId === run.id && executeTask.variables?.taskId === selectedTask?.id && shouldShowCodingRequestError(run, selectedTask?.id) ? getApiErrorMessage(executeTask.error, "Unable to prepare this task.") : null} scopeRepairError={scopeRevision.isError ? getApiErrorMessage(scopeRevision.error, "Unable to create a corrected plan version.") : null} isRepairingScope={scopeRevision.isPending} onRepairScope={repairScope} onExecute={handleExecuteTask} onSelect={setView} onPlan={() => navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan?plan=${encodeURIComponent(run.plan_id)}`)} onRefresh={() => void (selectedRunId ? selectedRunQuery.refetch() : runsQuery.refetch())} />}
         {view === "changes" && <ChangesView run={run} taskId={selectedTaskId} onDiff={openDiff} onAll={() => setView("changes")} />}
         {view === "diff" && <DiffView onTask={openTask} run={run} task={selectedDiffTask} file={selectedFile} onSelect={openDiff} onBack={() => setView("changes", selectedDiffTask ? {task: selectedDiffTask.id} : undefined)} />}
-        {view === "completed" && <CompletedView run={run} onSelect={setView} onContinue={() => setView("impact")} />}
+        {view === "completed" && <CompletedView run={run} publication={publicationQuery.data} onSelect={setView} onContinue={() => setView("impact")} />}
         {view === "failed" && <FailedView run={run} task={run.tasks.find((task) => task.status === "failed") ?? null} canRetry={Boolean(canRetryRun)} isRetrying={start.isPending || executeTask.isPending} onRetryTask={handleExecuteTask} onRetryRun={handleStart} />}
-        {["impact", "testing", "review", "documentation"].includes(view) && <DownstreamStagePanel run={run} stage={view as DownstreamView} executeTests={executeIsolatedTests} running={postChange.isPending} onExecuteTests={setExecuteIsolatedTests} onRun={runDownstream} onOpenImpact={() => setView("impact")} />}
-        {view === "documentation" && run.post_change?.status === "completed" && publicationQuery.data && <PublicationPanel runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} />}
+        {["impact", "testing", "review", "documentation"].includes(view) && <DownstreamStagePanel run={run} stage={view as DownstreamView} executeTests={executeIsolatedTests} running={postChange.isPending} onExecuteTests={setExecuteIsolatedTests} onRun={runDownstream} onOpenImpact={() => setView("impact")} onOpenTesting={() => setView("testing")} />}
+        {view === "documentation" && run.post_change?.status === "completed" && publicationQuery.data && <PublicationPanel mode="documentation" runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} onOpenPublication={() => setView("publication")} />}
+        {view === "publication" && run.post_change?.status === "completed" && publicationQuery.data && <PublicationPanel mode="publication" runId={run.id} generated={run.post_change} lifecycle={publicationQuery.data} onComplete={() => setView("completed")} />}
+        {view === "publication" && run.post_change?.status === "completed" && publicationQuery.isPending && <section className="workflow-empty-panel"><Bot /><h2>Loading saved publication state</h2><p>Reading review, documentation and publication records for this exact workflow run.</p></section>}
+        {view === "publication" && run.post_change?.status === "completed" && publicationQuery.isError && <section className="workflow-empty-panel workflow-empty-panel--failed"><AlertCircle /><h2>Publication state unavailable</h2><p>{getApiErrorMessage(publicationQuery.error, "The saved publication state could not be loaded.")}</p><button type="button" className="workflow-button" onClick={() => void publicationQuery.refetch()}>Retry</button></section>}
+        {view === "publication" && (!run.post_change || run.post_change.status !== "completed") && <section className="workflow-empty-panel"><FileText /><h2>Publication has not started</h2><p>Complete the saved post-change agents before preparing a separately approved GitHub publication.</p><button type="button" className="workflow-button" onClick={() => setView("impact")}>Open Impact Analysis</button></section>}
       </main>
       <WorkflowActivityPanel run={run} />
     </div>}

@@ -16,6 +16,7 @@ import {
   FlaskConical,
   Files,
   GitBranch,
+  GitPullRequest,
   History,
   ListChecks,
   RotateCcw,
@@ -31,6 +32,7 @@ import type {
   WorkflowEvent,
   WorkflowRun,
   WorkflowTask,
+  PublicationLifecycle,
 } from "../api/workflowApi";
 import { RepositoryUnderstandingCard } from "./RepositoryUnderstandingCard";
 import { currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, nextWorkflowTask, taskExecutionState, taskLabel, timelineStage, type TaskExecutionState, type TimelineState, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
@@ -64,8 +66,8 @@ function StageMark({ state, number }: { state: TimelineState; number: number }) 
   return <span aria-hidden="true">{number}</span>;
 }
 
-export function WorkflowStageRail({ run, view, onSelect }: {
-  run: WorkflowRun; view: WorkflowWorkspaceView; onSelect: (view: WorkflowWorkspaceView) => void;
+export function WorkflowStageRail({ run, view, publication, onSelect }: {
+  run: WorkflowRun; view: WorkflowWorkspaceView; publication?: PublicationLifecycle | null; onSelect: (view: WorkflowWorkspaceView) => void;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const contentId = useId();
@@ -81,15 +83,16 @@ export function WorkflowStageRail({ run, view, onSelect }: {
     { view: "testing", label: "Testing Agent", icon: FlaskConical },
     { view: "review", label: "Review Agent", icon: ShieldCheck },
     { view: "documentation", label: "Documentation Agent", icon: FileText },
+    { view: "publication", label: "Publication Agent", icon: GitPullRequest },
   ] as const;
-  const currentStage = stages.find((stage) => timelineStage(run, stage.view).current);
+  const currentStage = stages.find((stage) => timelineStage(run, stage.view, publication).current);
   const summary = currentStage?.label ?? (run.status === "cancelled" ? "Run cancelled" : run.status === "failed" ? "Run failed" : run.post_change?.status === "completed" ? "Post-change review complete" : run.status === "completed" ? "Coding complete" : "Saved workflow");
   return <aside className="workflow-workspace__rail" aria-label="Workflow views">
     <div className="workflow-workspace__rail-title"><GitBranch size={19} /><div><strong>Execution stages</strong><small>Saved progress · select to inspect</small></div></div>
     <button type="button" className="workflow-timeline-toggle" aria-expanded={mobileOpen} aria-controls={contentId} onClick={() => setMobileOpen((open) => !open)}><GitBranch size={19} /><span><strong>Execution stages</strong><small>{summary}</small></span><ChevronDown size={17} /></button>
     <ol id={contentId} className={mobileOpen ? "is-open" : undefined}>
       {stages.map((item, index) => {
-        const stage = timelineStage(run, item.view);
+        const stage = timelineStage(run, item.view, publication);
         const selected = inspectedView === item.view;
         const Icon = item.icon;
         return <li key={item.view} data-state={stage.state} data-current={stage.current} data-overview={item.view === "overview"}>
@@ -233,10 +236,11 @@ export function DiffView({ run, task, file, onSelect }: { run: WorkflowRun; task
   return <div className="workflow-diff-layout"><nav className="workflow-diff-files" aria-label="Proposed changed files"><div><Files size={16} /><strong>Files ({files.length})</strong></div>{files.map((entry) => <button type="button" className={entry.task.id === task.id && entry.file.path === file.path ? "is-active" : ""} key={`${entry.task.id}:${entry.file.path}`} onClick={() => onSelect(entry.task, entry.file)}><FileCode2 size={14} /><span>{entry.file.path}<small>{entry.file.action} · {entry.task.id}</small></span></button>)}</nav><section className="workflow-panel workflow-diff-main"><div className="workflow-diff-header"><div><strong>{file.path}</strong><span>{file.explanation || "No explanation recorded"}</span></div><Badge tone={file.action === "delete" ? "red" : file.action === "create" ? "green" : "blue"}>{file.action}</Badge></div><DiffLines file={file} /></section></div>;
 }
 
-export function CompletedView({ run, onSelect, onContinue }: { run: WorkflowRun; onSelect: (view: WorkflowWorkspaceView) => void; onContinue: () => void }) {
+export function CompletedView({ run, publication, onSelect, onContinue }: { run: WorkflowRun; publication?: PublicationLifecycle | null; onSelect: (view: WorkflowWorkspaceView) => void; onContinue: () => void }) {
   const files = run.tasks.flatMap((task) => task.code_change?.files ?? []);
   const completedTasks = run.tasks.filter((task) => task.status === "completed").length;
-  return <div className="workflow-result workflow-result--success"><div className="workflow-result__icon"><CheckCircle2 size={28} /></div><span className="workflow-kicker">Coding stage complete</span><h2>{files.length ? "Validated proposals are ready for review" : "Inspection findings reviewed"}</h2><p>{completedTasks} of {run.tasks.length} tasks completed. Generated code still requires implementation review; inspection findings have their own review record.</p><div className="workflow-result__facts"><div><span>Tasks completed</span><strong>{completedTasks} / {run.tasks.length}</strong></div><div><span>Proposed files</span><strong>{files.length}</strong></div><div><span>Impact analysis</span><strong>{run.post_change ? "Recorded" : "Not started"}</strong></div></div>{files.length > 0 && <div className="workflow-result__files"><strong>Proposed output</strong>{files.map((file) => <div key={file.path}><FileCode2 size={15} /><span>{file.path}</span><small>{file.action}</small></div>)}</div>}<div className="workflow-result__actions">{files.length > 0 && <><button type="button" className="workflow-button" onClick={() => onSelect("changes")}>View code changes</button><button type="button" className="workflow-button" onClick={() => onSelect("diff")}>Review diffs</button><button type="button" className="workflow-button workflow-button--primary" onClick={onContinue}>{run.post_change ? "Open Impact Analysis" : "Continue to Impact Analysis"} <ArrowRight size={15} /></button></>}</div></div>;
+  const published = publication?.publication?.status === "pr_created";
+  return <div className="workflow-result workflow-result--success"><div className="workflow-result__icon"><CheckCircle2 size={28} /></div><span className="workflow-kicker">{published ? "Workflow complete" : "Coding stage complete"}</span><h2>{published ? "Pull request created successfully" : files.length ? "Validated proposals are ready for review" : "Inspection findings reviewed"}</h2><p>{published ? "The separately approved publication completed and the saved pull request details are available below." : `${completedTasks} of ${run.tasks.length} tasks completed. Generated code remains a proposal until downstream review and separate publication approval.`}</p><div className="workflow-result__facts"><div><span>Tasks completed</span><strong>{completedTasks} / {run.tasks.length}</strong></div><div><span>Proposed files</span><strong>{files.length}</strong></div><div><span>{published ? "Pull request" : "Impact analysis"}</span><strong>{published ? `#${publication?.publication?.pr_number ?? "saved"}` : run.post_change ? "Recorded" : "Not started"}</strong></div></div>{files.length > 0 && <div className="workflow-result__files"><strong>Proposed output</strong>{files.map((file) => <div key={file.path}><FileCode2 size={15} /><span>{file.path}</span><small>{file.action}</small></div>)}</div>}<div className="workflow-result__actions">{files.length > 0 && <><button type="button" className="workflow-button" onClick={() => onSelect("changes")}>View code changes</button><button type="button" className="workflow-button" onClick={() => onSelect("diff")}>Review diffs</button>{published ? <button type="button" className="workflow-button workflow-button--primary" onClick={() => onSelect("publication")}>View publication <ArrowRight size={15} /></button> : <button type="button" className="workflow-button workflow-button--primary" onClick={onContinue}>{run.post_change ? "Open Impact Analysis" : "Continue to Impact Analysis"} <ArrowRight size={15} /></button>}</>}</div></div>;
 }
 
 export function FailedView({ run, task, canRetry, isRetrying, onRetryTask, onRetryRun }: { run: WorkflowRun; task: WorkflowTask | null; canRetry: boolean; isRetrying: boolean; onRetryTask: (taskId: string) => void; onRetryRun: () => void }) {

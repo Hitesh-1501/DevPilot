@@ -1,72 +1,88 @@
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bot } from "lucide-react";
+import { ArrowRight, Ban, Bot, Check, CheckCircle2, CircleAlert, Clock3, GitBranch, ListChecks, Play, Search, Workflow } from "lucide-react";
 
 import { Badge } from "../../issues/components/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../issues/components/AsyncState";
+import type { WorkflowRun } from "../api/workflowApi";
 import { useMyWorkflows } from "../hooks/useWorkflows";
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
 import "../../issues/styles/issues-shared.css";
 import "../../issues/styles/ai-analysis.css";
 import "../styles/workflow.css";
+import "../styles/workflow-workspace.css";
+
+type RunFilter = "all" | "active" | "completed" | "attention" | "cancelled";
+
+const stageName = (run: WorkflowRun) => run.stages.find((stage) => stage.key === run.current_stage)?.label
+  ?? (run.status === "completed" ? "Coding complete" : "Workflow overview");
+
+const filterMatches = (run: WorkflowRun, filter: RunFilter) => {
+  if (filter === "active") return ["pending", "ready_for_execution", "running"].includes(run.status);
+  if (filter === "completed") return run.status === "completed";
+  if (filter === "attention") return run.status === "failed" || run.tasks.some((task) => task.status === "failed");
+  if (filter === "cancelled") return run.status === "cancelled";
+  return true;
+};
 
 export default function WorkflowsListPage() {
   const query = useMyWorkflows();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<RunFilter>("all");
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
 
-  if (query.isError) {
-    return (
-      <ErrorState
-        message="Couldn't load your AI workflows."
-        onRetry={() => void query.refetch()}
-      />
-    );
-  }
+  const visibleRuns = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    return [...(query.data ?? [])]
+      .filter((run) => filterMatches(run, filter))
+      .filter((run) => !term || `${run.issue_number} ${run.issue_title} ${run.repository_full_name} ${stageName(run)}`.toLocaleLowerCase().includes(term))
+      .sort((a, b) => (sort === "newest" ? -1 : 1) * (new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime()));
+  }, [filter, query.data, search, sort]);
 
+  if (query.isError) return <ErrorState message="Couldn't load your AI workflows." onRetry={() => void query.refetch()} />;
   if (query.isPending) return <LoadingState label="Loading AI workflows…" />;
 
   const runs = query.data;
+  const activeRuns = runs.filter((run) => ["pending", "ready_for_execution", "running"].includes(run.status)).length;
+  const completedRuns = runs.filter((run) => run.status === "completed").length;
+  const attentionRuns = runs.filter((run) => run.status === "failed" || run.tasks.some((task) => task.status === "failed")).length;
+  const cancelledRuns = runs.filter((run) => run.status === "cancelled").length;
+  return <div className="ai-analysis-page workflow-index">
+    <header className="workflow-index__hero">
+      <span className="workflow-index__hero-icon"><Workflow size={26} aria-hidden="true" /></span>
+      <div><h1>AI Workflow</h1><p>Inspect every saved engineering run from approved plan through publication readiness.</p></div>
+      <div className="workflow-index__context"><Bot size={20} /><span><strong>Human-controlled execution</strong><small>Agents only run from explicit actions inside a saved workflow.</small></span></div>
+    </header>
 
-  return (
-    <div className="ai-analysis-page">
-      <div className="ai-analysis-header">
-        <div>
-          <h1>
-            <Bot size={22} aria-hidden="true" />
-            AI Workflow
-          </h1>
-          <p>Every orchestrated run, newest first.</p>
-        </div>
-      </div>
+    {runs.length === 0 ? <EmptyState icon={<Bot size={32} aria-hidden="true" />} title="No AI workflows yet" description="Approve an engineering plan on an issue, then start its AI workflow." action={<Link to="/issues" className="ai-analysis-cta">Browse issues</Link>} /> : <>
+      <section className="workflow-index__status-strip" aria-label="Saved workflow status summary">
+        <div className="is-active"><span><Play size={21} /></span><div><small>Active runs</small><strong>{activeRuns}</strong><p><i />Ready or currently executing</p></div></div>
+        <div className="is-complete"><span><CheckCircle2 size={21} /></span><div><small>Coding complete</small><strong>{completedRuns}</strong><p><i />Validated proposals saved</p></div></div>
+        <div className="is-attention"><span><CircleAlert size={21} /></span><div><small>Needs attention</small><strong>{attentionRuns}</strong><p><i />Failed run or task recorded</p></div></div>
+        <div className="is-cancelled"><span><Ban size={21} /></span><div><small>Cancelled</small><strong>{cancelledRuns}</strong><p><i />Preserved as read-only history</p></div></div>
+      </section>
+      <section className="workflow-index__toolbar" aria-label="Workflow filters">
+        <label className="workflow-index__search"><Search size={17} /><span className="sr-only">Search workflows</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search issues, repositories, or stages…" /></label>
+        <div className="workflow-index__filters" role="group" aria-label="Status filter">{(["all", "active", "completed", "attention", "cancelled"] as RunFilter[]).map((value) => <button type="button" key={value} className={filter === value ? "is-active" : ""} onClick={() => setFilter(value)}>{value === "all" ? "All runs" : value === "attention" ? "Needs attention" : value}</button>)}</div>
+        <label className="workflow-index__sort"><span>Sort</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="newest">Last updated</option><option value="oldest">Oldest updated</option></select></label>
+      </section>
 
-      {runs.length === 0 ? (
-        <EmptyState
-          icon={<Bot size={32} aria-hidden="true" />}
-          title="No AI workflows yet"
-          description="Approve an engineering plan on an issue, then start its AI workflow."
-          action={
-            <Link to="/issues" className="ai-analysis-cta">
-              Browse issues
-            </Link>
-          }
-        />
-      ) : (
-        <ul className="workflow-runs">
-          {runs.map((run) => (
-            <li key={run.id}>
-              <Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>
-                <div>
-                  <strong>
-                    #{run.issue_number} {run.issue_title}
-                  </strong>
-                  <span>{run.repository_full_name}</span>
-                </div>
-                <span>{run.tasks.length} tasks</span>
-                <span>{new Date(run.created_at).toLocaleString()}</span>
-                <Badge tone={RUN_TONE[run.status]}>{RUN_LABEL[run.status]}</Badge>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+      <section className="workflow-run-table" aria-label="Saved workflow runs">
+        <div className="workflow-run-table__head"><span>Issue / run</span><span>Repository</span><span>Tasks</span><span>Current stage</span><span>Last updated</span><span>Status</span><span aria-hidden="true" /></div>
+        {visibleRuns.length ? <ul>{visibleRuns.map((run) => {
+          const prepared = run.tasks.filter((task) => task.status === "completed").length;
+          const percent = run.tasks.length ? Math.round(prepared / run.tasks.length * 100) : 0;
+          const failed = run.status === "failed" || run.tasks.some((task) => task.status === "failed");
+          return <li key={run.id}><Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>
+            <span className="workflow-run-table__issue"><i><ListChecks size={17} /></i><span><strong>#{run.issue_number} {run.issue_title}</strong><small>Run {run.id.slice(0, 8)}</small></span></span>
+            <span className="workflow-run-table__repo"><GitBranch size={15} /><span>{run.repository_full_name}</span></span>
+            <span className="workflow-run-table__progress"><strong>{prepared}/{run.tasks.length} tasks</strong><i aria-label={`${percent}% of tasks prepared`}><b style={{width: `${percent}%`}} /></i></span>
+            <span className="workflow-run-table__stage">{failed ? <CircleAlert size={17} /> : run.status === "completed" ? <Check size={17} /> : <Clock3 size={17} />}<span><strong>{stageName(run)}</strong><small>{run.status === "completed" ? "Coding proposals saved" : RUN_LABEL[run.status]}</small></span></span>
+            <time dateTime={run.updated_at}><strong>{new Date(run.updated_at).toLocaleDateString()}</strong><small>{new Date(run.updated_at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}</small></time>
+            <Badge tone={failed ? "red" : RUN_TONE[run.status]}>{failed ? "Needs attention" : RUN_LABEL[run.status]}</Badge><ArrowRight size={17} />
+          </Link></li>;
+        })}</ul> : <div className="workflow-run-table__empty"><Search size={24} /><strong>No matching workflows</strong><span>Change the search or status filter to see other saved runs.</span><button type="button" onClick={() => {setSearch(""); setFilter("all");}}>Clear filters</button></div>}
+      </section>
+    </>}
+  </div>;
 }
