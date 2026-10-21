@@ -35,6 +35,7 @@ class ImpactEvidence(BaseModel):
 class ImpactAnalysisResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    changed_files: list[str] = Field(default_factory=list, max_length=100)
     modified_modules: list[str] = Field(default_factory=list, max_length=100)
     affected_components: list[AffectedComponent] = Field(default_factory=list, max_length=100)
     dependency_changes: list[DependencyChange] = Field(default_factory=list, max_length=100)
@@ -118,3 +119,7 @@ class PostChangeResult(BaseModel):
     review: ReviewResult | None = None
     documentation: DocumentationResult | None = None
     error: str | None = Field(default=None, max_length=4000)
+    error_code: str | None = Field(default=None, max_length=100)
+    error_retryable: bool | None = None
+    error_http_status: int | None = Field(default=None, ge=100, le=599)
+    failed_stage: Literal["review", "documentation"] | None = None
