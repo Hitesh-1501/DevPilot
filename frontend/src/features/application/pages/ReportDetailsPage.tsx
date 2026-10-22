@@ -9,6 +9,7 @@ import {
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import type { PublicationLifecycle, WorkflowRun, WorkflowTask } from "../../workflow/api/workflowApi";
 import { usePublicationLifecycle, useWorkflowById } from "../../workflow/hooks/useWorkflows";
+import { PremiumMetricCard } from "../components/PremiumMetricCard";
 import { formatDuration, formatStage, formatStatus, reportStatusTone } from "../utils/reportPresentation";
 import {
   groupedTimelineEvents, isReportRunId, proposalCount, proposalFiles,
@@ -127,10 +128,10 @@ export function ReportDetailsContent({ run, publication }: { run: WorkflowRun; p
     </section>
 
     <section className="report-detail-metrics" aria-label="Workflow report summary">
-      <article className="is-green"><CheckCircle2 /><span><small>Tasks completed</small><strong>{completedTasks} / {run.tasks.length}</strong><em>Persisted task outcomes</em></span></article>
-      <article className="is-violet"><Code2 /><span><small>Saved code proposals</small><strong>{proposalCount(run)}</strong><em>{files.length} saved file {files.length === 1 ? "version" : "versions"}</em></span></article>
-      <article className="is-blue"><ShieldCheck /><span><small>Validation state</small><strong>{validationLabel(run)}</strong><em>Proposal and downstream evidence</em></span></article>
-      <article className="is-amber"><TriangleAlert /><span><small>Impact risk</small><strong>{impact?.risk_level ? formatStatus(impact.risk_level) : "Unavailable"}</strong><em>{impact ? "Saved Impact Analysis" : "No saved Impact evidence"}</em></span></article>
+      <PremiumMetricCard icon={CheckCircle2} label="Tasks completed" value={`${completedTasks} / ${run.tasks.length}`} helper="Persisted task outcomes" tone="green" />
+      <PremiumMetricCard icon={Code2} label="Saved code proposals" value={proposalCount(run)} helper={`${files.length} saved file ${files.length === 1 ? "version" : "versions"}`} tone="violet" />
+      <PremiumMetricCard icon={ShieldCheck} label="Validation state" value={validationLabel(run)} helper="Proposal and downstream evidence" tone="blue" />
+      <PremiumMetricCard icon={TriangleAlert} label="Impact risk" value={impact?.risk_level ? formatStatus(impact.risk_level) : "Unavailable"} helper={impact ? "Saved Impact Analysis" : "No saved Impact evidence"} tone="amber" />
     </section>
 
     <section className="report-detail-visual-grid">

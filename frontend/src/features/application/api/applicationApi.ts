@@ -72,6 +72,13 @@ export interface Notification {
 export interface NotificationsResponse {
   notifications: Notification[];
   unread_count: number;
+  summary: {
+    total: number;
+    unread: number;
+    failures: number;
+    approvals: number;
+    categories: Record<string, number>;
+  };
   pagination: Pagination;
 }
 
@@ -98,7 +105,10 @@ export const getReports = async (params: {
   page?: number; per_page?: number;
 }) => (await authenticatedClient.get<ReportsResponse>("/reports", { params })).data;
 
-export const getNotifications = async (params: { unread_only?: boolean; page?: number; per_page?: number } = {}) =>
+export const getNotifications = async (params: {
+  unread_only?: boolean; category?: "workflow" | "plan" | "publication";
+  date_from?: string; date_to?: string; page?: number; per_page?: number;
+} = {}) =>
   (await authenticatedClient.get<NotificationsResponse>("/notifications", { params })).data;
 
 export const markNotificationRead = async (id: string) =>

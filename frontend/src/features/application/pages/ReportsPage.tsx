@@ -9,6 +9,7 @@ import {
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import { getAllStoredRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
 import { getReports, type ReportsResponse } from "../api/applicationApi";
+import { PremiumMetricCard } from "../components/PremiumMetricCard";
 import {
   formatDuration, formatStage, formatStatus, reportStatusTone, trendPath,
 } from "../utils/reportPresentation";
@@ -144,10 +145,10 @@ export default function ReportsPage() {
     {error && <div className="application-error reports-error" role="alert"><span><strong>Unable to load reports.</strong>{error}</span><button onClick={() => setRetryKey((value) => value + 1)}>Try again</button></div>}
     {loading && !data ? <ReportsSkeleton /> : data && <>
       <section className="reports-metric-grid" aria-label="Workflow report summary">
-        <article className="is-violet"><span><BarChart3 size={18} />Total workflows</span><strong>{data.pagination.total_count}</strong><small>Matching the active filters</small></article>
-        <article className="is-green"><span><CheckCircle2 size={18} />Successful</span><strong>{data.successful_run_count}</strong><small>{data.success_rate_percent === null ? "No terminal runs" : `${data.success_rate_percent}% of terminal runs`}</small></article>
-        <article className="is-red"><span><CircleX size={18} />Failed</span><strong>{data.failed_run_count}</strong><small>Run, task, or validation failure</small></article>
-        <article className="is-cyan"><span><Clock3 size={18} />Avg. execution</span><strong>{formatDuration(data.average_duration_seconds)}</strong><small>Finished runs with valid timestamps</small></article>
+        <PremiumMetricCard icon={BarChart3} label="Total workflows" value={data.pagination.total_count} helper="Matching the active filters" tone="blue" />
+        <PremiumMetricCard icon={CheckCircle2} label="Successful" value={data.successful_run_count} helper={data.success_rate_percent === null ? "No terminal runs" : `${data.success_rate_percent}% of terminal runs`} tone="green" />
+        <PremiumMetricCard icon={CircleX} label="Failed" value={data.failed_run_count} helper="Run, task, or validation failure" tone="red" />
+        <PremiumMetricCard icon={Clock3} label="Avg. execution" value={formatDuration(data.average_duration_seconds)} helper="Finished runs with valid timestamps" tone="violet" />
       </section>
 
       <section className="reports-charts">
