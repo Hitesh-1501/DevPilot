@@ -216,6 +216,22 @@ class DocumentationFailureLLM(PostChangeLLM):
         )
 
 
+class ReviewBillingFailureLLM(PostChangeLLM):
+    async def generate_structured(self, *, system_prompt, user_prompt, response_model):
+        if response_model is ReviewAgentOutput:
+            raise LLMGenerationError(
+                "Gemini billing is unavailable for this project. Review the provider billing account before retrying.",
+                code="AI_PROVIDER_BILLING_REQUIRED",
+                retryable=False,
+                http_status=402,
+            )
+        return await super().generate_structured(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            response_model=response_model,
+        )
+
+
 async def _start_verified(client, seed, *, tasks_files=FILES):
     llm = ScriptedLLM(good_selection(), good_analysis())
     with patch("app.services.workflow_service.get_llm_client", return_value=llm):
@@ -1240,6 +1256,49 @@ async def test_post_change_provider_failure_persists_and_can_retry(client: Async
     assert len([event for event in retried_body["events"] if event["stage"] == "impact_analysis"]) == 1
     assert len([event for event in retried_body["events"] if event["stage"] == "testing"]) == 1
     assert len([event for event in retried_body["events"] if event["stage"] == "review"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_review_billing_failure_blocks_documentation_and_recovers_without_repeating_upstream(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    patches = _execution_patches(CodingLLM())
+    with patches[0], patches[1], patches[2], patches[3]:
+        completed = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert completed.status_code == 200
+
+    with patch(
+        "app.services.workflow_service.get_llm_client",
+        return_value=ReviewBillingFailureLLM(),
+    ):
+        failed = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    assert failed.status_code == 200
+    body = failed.json()
+    result = body["post_change"]
+    assert result["status"] == "failed"
+    assert result["failed_stage"] == "review"
+    assert result["error_code"] == "AI_PROVIDER_BILLING_REQUIRED"
+    assert result["error_http_status"] == 402
+    assert result["error_retryable"] is False
+    assert result["documentation"] is None
+    assert next(stage for stage in body["stages"] if stage["key"] == "review")["status"] == "failed"
+    assert next(stage for stage in body["stages"] if stage["key"] == "documentation")["status"] == "pending"
+
+    with patch("app.services.workflow_service.get_llm_client", return_value=PostChangeLLM()):
+        retried = await client.post(
+            f"/api/v1/workflows/{run['id']}/post-change", headers=_auth(seed)
+        )
+    recovered = retried.json()
+    assert retried.status_code == 200
+    assert recovered["post_change"]["status"] == "completed"
+    assert len([event for event in recovered["events"] if event["stage"] == "impact_analysis"]) == 1
+    assert len([event for event in recovered["events"] if event["stage"] == "testing"]) == 1
+    assert len([event for event in recovered["events"] if event["stage"] == "review"]) == 2
+    assert len([event for event in recovered["events"] if event["stage"] == "documentation"]) == 1
 
 
 @pytest.mark.asyncio
