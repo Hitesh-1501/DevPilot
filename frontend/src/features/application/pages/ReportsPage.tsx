@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Activity, ArrowDown, ArrowUp, BarChart3, CheckCircle2, ChevronLeft,
   ChevronRight, CircleX, Clock3, Filter, GitBranch, RefreshCw, Search,
@@ -59,15 +59,25 @@ function StageDistribution({ counts }: { counts: Record<string, number> }) {
 }
 
 export default function ReportsPage() {
+  const [urlParams, setUrlParams] = useSearchParams();
+  const initialFilters: FilterDraft = {
+    status: urlParams.get("status") ?? "",
+    repositoryId: urlParams.get("repository") ?? "",
+    dateFrom: urlParams.get("from") ?? "",
+    dateTo: urlParams.get("to") ?? "",
+  };
   const [data, setData] = useState<ReportsResponse | null>(null);
   const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
-  const [draft, setDraft] = useState<FilterDraft>(EMPTY_FILTERS);
-  const [filters, setFilters] = useState<FilterDraft>(EMPTY_FILTERS);
-  const [searchDraft, setSearchDraft] = useState("");
-  const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState<SortKey>("started");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
-  const [page, setPage] = useState(1);
+  const [draft, setDraft] = useState<FilterDraft>(initialFilters);
+  const [filters, setFilters] = useState<FilterDraft>(initialFilters);
+  const [searchDraft, setSearchDraft] = useState(urlParams.get("q") ?? "");
+  const [search, setSearch] = useState(urlParams.get("q") ?? "");
+  const [sortBy, setSortBy] = useState<SortKey>(() => {
+    const value = urlParams.get("sort");
+    return value && ["started", "updated", "status", "issue"].includes(value) ? value as SortKey : "started";
+  });
+  const [sortDirection, setSortDirection] = useState<SortDirection>(urlParams.get("direction") === "asc" ? "asc" : "desc");
+  const [page, setPage] = useState(() => Math.max(1, Number(urlParams.get("page")) || 1));
   const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +99,19 @@ export default function ReportsPage() {
     return () => { active = false; };
   }, [filters, search, sortBy, sortDirection, page, retryKey]);
 
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (filters.status) next.set("status", filters.status);
+    if (filters.repositoryId) next.set("repository", filters.repositoryId);
+    if (filters.dateFrom) next.set("from", filters.dateFrom);
+    if (filters.dateTo) next.set("to", filters.dateTo);
+    if (search) next.set("q", search);
+    if (sortBy !== "started") next.set("sort", sortBy);
+    if (sortDirection !== "desc") next.set("direction", sortDirection);
+    if (page > 1) next.set("page", String(page));
+    setUrlParams(next, { replace: true });
+  }, [filters, page, search, setUrlParams, sortBy, sortDirection]);
+
   const hasFilters = useMemo(() => Boolean(Object.values(filters).some(Boolean) || search), [filters, search]);
   const applyFilters = (event: FormEvent) => { event.preventDefault(); if (dateError) return; setFilters(draft); setPage(1); };
   const applySearch = (event: FormEvent) => { event.preventDefault(); setSearch(searchDraft.trim()); setPage(1); };
@@ -100,6 +123,7 @@ export default function ReportsPage() {
   };
   const sortIcon = (key: SortKey) => sortBy === key
     ? (sortDirection === "asc" ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : null;
+  const returnTo = `/reports${urlParams.toString() ? `?${urlParams}` : ""}`;
 
   return <main className="application-page reports-page">
     <header className="reports-heading">
@@ -140,7 +164,7 @@ export default function ReportsPage() {
           <td data-label="Code changes"><strong>{run.code_changes}</strong><small>saved {run.code_changes === 1 ? "proposal" : "proposals"}</small></td>
           <td data-label="Validation">{run.validation_status ? <><span className={`application-status application-status--${reportStatusTone(run.validation_status)}`}>{formatStatus(run.validation_status)}</span><small>Tests: {formatStatus(run.test_status)}{run.review_findings === null ? "" : ` · ${run.review_findings} findings`}</small></> : <><span className="application-status">Not run</span><small>No saved post-change result</small></>}</td>
           <td data-label="Started"><time dateTime={run.created_at}>{new Date(run.created_at).toLocaleDateString()}</time><small>{new Date(run.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></td>
-          <td data-label="Actions"><div className="application-links"><Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>Workflow</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/analysis`}>Analysis</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/engineering-plan`}>Plan</Link></div></td>
+          <td data-label="Actions"><div className="application-links"><Link className="is-primary" to={`/reports/${run.id}?${new URLSearchParams({ from: returnTo })}`}>Report</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>Workflow</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/analysis`}>Analysis</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/engineering-plan?plan=${encodeURIComponent(run.plan_id)}`}>Plan</Link></div></td>
         </tr>)}</tbody></table></div>}
       </section>
     </>}
