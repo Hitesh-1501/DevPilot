@@ -29,6 +29,7 @@ import RepositoryDetailsPage from "../features/repositories/pages/RepositoryDeta
 import WorkflowPage from "../features/workflow/pages/WorkflowPage";
 import WorkflowsListPage from "../features/workflow/pages/WorkflowsListPage";
 import ReportsPage from "../features/application/pages/ReportsPage";
+import ReportDetailsPage from "../features/application/pages/ReportDetailsPage";
 import NotificationsPage from "../features/application/pages/NotificationsPage";
 import SettingsPage from "../features/application/pages/SettingsPage";
 import ProfilePage from "../features/application/pages/ProfilePage";
@@ -273,6 +274,15 @@ function AppRoutes() {
           element={
             <ProtectedShell>
               <ReportsPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/reports/:runId"
+          element={
+            <ProtectedShell>
+              <ReportDetailsPage />
             </ProtectedShell>
           }
         />
