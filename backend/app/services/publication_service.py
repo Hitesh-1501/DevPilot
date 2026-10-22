@@ -21,7 +21,7 @@ from app.services.engineering_plan_service import EngineeringPlanApprovalError, 
 from app.services.github_account_client_service import GitHubAccountClientService
 from github.branches import BranchManager
 from github.publication import GitHubPublisher, PublicationUncertainError, PublishFile
-from github.utils.exceptions import GitHubError
+from github.utils.exceptions import GitHubAuthenticationError, GitHubError, GitHubPermissionError
 
 
 APPROVAL_TTL = timedelta(minutes=15)
@@ -262,6 +262,18 @@ class PublicationService:
                 run.repository.owner, run.repository.name,
                 base_branch=run.repository.default_branch, base_sha=base_sha, head_branch=head_branch,
             )
+        except GitHubError as error:
+            status = getattr(error, "status_code", None)
+            denied = status in {401, 403} or isinstance(
+                error, (GitHubAuthenticationError, GitHubPermissionError)
+            )
+            raise PublicationLifecycleError(
+                "GitHub publication permission was denied. Reconnect the repository with contents write access."
+                if denied else
+                "GitHub publication readiness could not be verified. Refresh the repository connection and try again.",
+                code="GITHUB_PUBLICATION_PERMISSION_DENIED" if denied else "GITHUB_PUBLICATION_NOT_READY",
+                status_code=403 if denied else 502,
+            ) from error
         finally:
             await client.close()
         binding = self._approval_binding(

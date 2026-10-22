@@ -159,6 +159,8 @@ def _provider_error(error) -> LLMGenerationError:
     lowered = provider_message.lower()
     if status == 404:
         return LLMGenerationError("The configured Gemini model is unavailable. Select a supported model and restart the backend.", code="AI_PROVIDER_MODEL_UNAVAILABLE", retryable=False, http_status=status)
+    if status == 402:
+        return LLMGenerationError("Gemini billing is unavailable for this project. Review the provider billing account before retrying.", code="AI_PROVIDER_BILLING_REQUIRED", retryable=False, http_status=status)
     if status in {401, 403}:
         return LLMGenerationError("Gemini authentication was rejected. Check the configured API key and project access.", code="AI_PROVIDER_AUTH_FAILED", retryable=False, http_status=status)
     if status == 429 and ("quota" in lowered or provider_status == "RESOURCE_EXHAUSTED"):

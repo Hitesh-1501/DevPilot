@@ -52,6 +52,7 @@ def test_engineering_plan_schema_converts_single_literal_const_to_enum():
 
 @pytest.mark.parametrize("status,provider_status,message,code,retryable", [
     (404, "NOT_FOUND", "model not found", "AI_PROVIDER_MODEL_UNAVAILABLE", False),
+    (402, "PAYMENT_REQUIRED", "billing account disabled", "AI_PROVIDER_BILLING_REQUIRED", False),
     (401, "UNAUTHENTICATED", "bad key", "AI_PROVIDER_AUTH_FAILED", False),
     (429, "RESOURCE_EXHAUSTED", "quota exceeded", "AI_PROVIDER_QUOTA_EXHAUSTED", False),
     (503, "UNAVAILABLE", "service unavailable", "AI_PROVIDER_BUSY", True),
@@ -138,7 +139,7 @@ async def test_generate_structured_wraps_api_errors():
 
         client = GeminiClient(api_key="fake-key")
 
-        with pytest.raises(LLMGenerationError, match="Gemini provider request failed") as caught:
+        with pytest.raises(LLMGenerationError, match="Gemini quota is exhausted") as caught:
             await client.generate_structured(
                 system_prompt="system",
                 user_prompt="user",

@@ -32,7 +32,7 @@ async def test_timeout_is_bounded_and_coded():
     assert caught.value.code == "AI_TIMEOUT"
 
 
-@pytest.mark.parametrize("status, code, retryable", [(429, "AI_PROVIDER_RATE_LIMITED", True), (503, "AI_PROVIDER_BUSY", True), (401, "AI_PROVIDER_AUTH_FAILED", False)])
+@pytest.mark.parametrize("status, code, retryable", [(402, "AI_PROVIDER_BILLING_REQUIRED", False), (429, "AI_PROVIDER_RATE_LIMITED", True), (503, "AI_PROVIDER_BUSY", True), (401, "AI_PROVIDER_AUTH_FAILED", False)])
 def test_provider_diagnostics_never_include_raw_provider_errors(status, code, retryable):
     error = _provider_error(SimpleNamespace(code=status, message="secret body or credentials"))
     assert error.code == code and error.retryable is retryable
