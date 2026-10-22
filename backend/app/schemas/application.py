@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date as Date
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
@@ -33,6 +34,7 @@ class WorkflowSummary(BaseModel):
     issue_title: str
     plan_id: uuid.UUID
     status: str
+    current_stage: str | None
     task_count: int
     completed_tasks: int
     failed_tasks: int
@@ -72,7 +74,18 @@ class ReportListResponse(BaseModel):
     successful_run_count: int
     terminal_run_count: int
     success_rate_percent: float | None
+    failed_run_count: int
+    average_duration_seconds: float | None
+    last_updated_at: datetime | None
+    stage_counts: dict[str, int]
+    trend: list["ReportTrendPoint"]
     pagination: Pagination
+
+
+class ReportTrendPoint(BaseModel):
+    date: Date
+    total: int
+    successful: int
 
 
 class NotificationResponse(BaseModel):

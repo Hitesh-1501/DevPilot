@@ -110,7 +110,25 @@ async def test_dashboard_reports_settings_and_profile_use_owned_persisted_data(c
     assert reports.json()["successful_run_count"] == 0
     assert reports.json()["terminal_run_count"] == 1
     assert reports.json()["success_rate_percent"] == 0
+    assert reports.json()["failed_run_count"] == 1
+    assert reports.json()["average_duration_seconds"] is None
+    assert reports.json()["stage_counts"] == {"not_started": 1}
+    assert reports.json()["trend"][0]["total"] == 1
     assert reports.json()["runs"][0]["validation_status"] is None
+
+    searched = await client.get(
+        "/api/v1/reports",
+        params={"search": "Persisted Day 6", "sort_by": "issue", "sort_direction": "asc"},
+        headers=_auth(owner),
+    )
+    assert searched.status_code == 200
+    assert searched.json()["pagination"]["total_count"] == 1
+
+    no_search_match = await client.get(
+        "/api/v1/reports", params={"search": "does-not-exist"}, headers=_auth(owner)
+    )
+    assert no_search_match.status_code == 200
+    assert no_search_match.json()["runs"] == []
 
     empty = await client.get("/api/v1/reports", params={"status": "failed"}, headers=_auth(owner))
     assert empty.status_code == 200 and empty.json()["runs"] == []

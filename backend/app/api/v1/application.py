@@ -35,6 +35,9 @@ async def list_reports(
     repository_id: uuid.UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    search: str | None = Query(default=None, max_length=120),
+    sort_by: str = Query(default="started", pattern="^(started|updated|status|issue)$"),
+    sort_direction: str = Query(default="desc", pattern="^(asc|desc)$"),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
 ):
@@ -44,7 +47,8 @@ async def list_reports(
         )
     return await ApplicationService(db).reports(
         current_user.id, status=status, repository_id=repository_id,
-        date_from=date_from, date_to=date_to, page=page, per_page=per_page,
+        date_from=date_from, date_to=date_to, search=search,
+        sort_by=sort_by, sort_direction=sort_direction, page=page, per_page=per_page,
     )
 
 
