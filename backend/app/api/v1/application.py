@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,11 +58,20 @@ async def list_notifications(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
     unread_only: bool = False,
+    category: Literal["workflow", "plan", "publication"] | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
 ):
+    if date_from and date_to and date_from > date_to:
+        raise AppException(
+            "date_from must be on or before date_to.", status_code=400,
+            code="NOTIFICATION_DATE_RANGE_INVALID",
+        )
     return await NotificationService(db).list(
-        current_user.id, unread_only=unread_only, page=page, per_page=per_page
+        current_user.id, unread_only=unread_only, category=category,
+        date_from=date_from, date_to=date_to, page=page, per_page=per_page,
     )
 
 

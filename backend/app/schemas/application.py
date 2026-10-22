@@ -101,9 +101,18 @@ class NotificationResponse(BaseModel):
     read_at: datetime | None
 
 
+class NotificationSummary(BaseModel):
+    total: int
+    unread: int
+    failures: int
+    approvals: int
+    categories: dict[str, int]
+
+
 class NotificationListResponse(BaseModel):
     notifications: list[NotificationResponse]
     unread_count: int
+    summary: NotificationSummary
     pagination: Pagination
 
 
