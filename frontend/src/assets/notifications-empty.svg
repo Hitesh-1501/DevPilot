@@ -1,0 +1,17 @@
+<svg width="420" height="260" viewBox="0 0 420 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tray" x1="108" y1="170" x2="314" y2="230" gradientUnits="userSpaceOnUse"><stop stop-color="#312E81"/><stop offset="1" stop-color="#123C5A"/></linearGradient>
+    <linearGradient id="bell" x1="156" y1="42" x2="270" y2="161" gradientUnits="userSpaceOnUse"><stop stop-color="#8B5CF6"/><stop offset="1" stop-color="#06B6D4"/></linearGradient>
+    <filter id="glow" x="80" y="0" width="265" height="230" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <ellipse cx="210" cy="212" rx="142" ry="27" fill="#050B16" opacity=".75"/>
+  <path d="M122 174H298L326 216C329 221 325 228 319 228H101C95 228 91 221 94 216L122 174Z" fill="url(#tray)" stroke="#4F6C91" stroke-width="2"/>
+  <path d="M120 175H300L284 202H244C239 214 227 221 211 221C195 221 183 214 178 202H137L120 175Z" fill="#111C31" stroke="#6D63E8" stroke-width="2"/>
+  <circle cx="210" cy="113" r="88" fill="#6246EA" opacity=".18" filter="url(#glow)"/>
+  <path d="M164 137H256C247 128 243 116 243 100V88C243 67 228 50 209 50C190 50 175 67 175 88V100C175 116 171 128 164 137Z" fill="url(#bell)" stroke="#C4B5FD" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M197 151C200 160 205 165 211 165C217 165 222 160 225 151" stroke="#67E8F9" stroke-width="5" stroke-linecap="round"/>
+  <path d="M152 136H268" stroke="#DDD6FE" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="112" cy="84" r="5" fill="#22D3EE"/><circle cx="307" cy="111" r="4" fill="#A78BFA"/><circle cx="292" cy="53" r="3" fill="#22D3EE"/>
+  <path d="M108 111L112 124L125 128L112 132L108 145L104 132L91 128L104 124L108 111Z" fill="#8B5CF6" opacity=".8"/>
+  <path d="M315 73L318 82L327 85L318 88L315 97L312 88L303 85L312 82L315 73Z" fill="#06B6D4" opacity=".8"/>
+</svg>
