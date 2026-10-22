@@ -8,6 +8,7 @@ export interface WorkflowSummary {
   issue_title: string;
   plan_id: string;
   status: string;
+  current_stage: string | null;
   task_count: number;
   completed_tasks: number;
   failed_tasks: number;
@@ -49,6 +50,11 @@ export interface ReportsResponse {
   successful_run_count: number;
   terminal_run_count: number;
   success_rate_percent: number | null;
+  failed_run_count: number;
+  average_duration_seconds: number | null;
+  last_updated_at: string | null;
+  stage_counts: Record<string, number>;
+  trend: Array<{ date: string; total: number; successful: number }>;
   pagination: Pagination;
 }
 
@@ -87,6 +93,8 @@ export const getDashboard = async () =>
 
 export const getReports = async (params: {
   status?: string; repository_id?: string; date_from?: string; date_to?: string;
+  search?: string; sort_by?: "started" | "updated" | "status" | "issue";
+  sort_direction?: "asc" | "desc";
   page?: number; per_page?: number;
 }) => (await authenticatedClient.get<ReportsResponse>("/reports", { params })).data;
 
