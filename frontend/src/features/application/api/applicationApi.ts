@@ -95,8 +95,55 @@ export interface SettingsData {
   }>;
 }
 
+export interface ProfileSectionMetadata {
+  status: "available" | "partial" | "unavailable";
+  scope: string;
+  message: string | null;
+  error_code: string | null;
+}
+
+export interface ProfileAnalyticsData {
+  identity: {
+    metadata: ProfileSectionMetadata;
+    username: string | null;
+    name: string | null;
+    avatar_url: string | null;
+    profile_url: string | null;
+    public_repositories: number | null;
+    followers: number | null;
+    following: number | null;
+  };
+  contributions: {
+    metadata: ProfileSectionMetadata;
+    total: number | null;
+    starts_at: string | null;
+    ends_at: string | null;
+    weeks: Array<{ days: Array<{ date: string; count: number; level: string }> }>;
+  };
+  repositories: {
+    metadata: ProfileSectionMetadata;
+    owned_repository_count: number | null;
+    total_stars: number | null;
+  };
+  languages: {
+    metadata: ProfileSectionMetadata;
+    total_bytes: number | null;
+    languages: Array<{ name: string; bytes: number; percentage: number }>;
+  };
+  activity: {
+    metadata: ProfileSectionMetadata;
+    commit_metadata: ProfileSectionMetadata;
+    starts_at: string | null;
+    ends_at: string | null;
+    buckets: Array<{ date: string; commits: number; pull_requests: number; issues: number }>;
+  };
+}
+
 export const getDashboard = async () =>
   (await authenticatedClient.get<DashboardData>("/dashboard")).data;
+
+export const getProfileAnalytics = async () =>
+  (await authenticatedClient.get<ProfileAnalyticsData>("/profile/analytics")).data;
 
 export const getReports = async (params: {
   status?: string; repository_id?: string; date_from?: string; date_to?: string;
