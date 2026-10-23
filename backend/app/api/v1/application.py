@@ -34,10 +34,15 @@ async def get_dashboard(current_user: CurrentUser, db: AsyncSession = Depends(ge
 async def get_profile_analytics(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
+    refresh: bool = Query(default=False),
 ):
     """Return cached, read-only GitHub analytics for the authenticated user."""
 
-    return await ProfileAnalyticsService(db).get(current_user.id)
+    response = await ProfileAnalyticsService(db).get(
+        current_user.id, force_refresh=refresh
+    )
+    await db.commit()
+    return response
 
 
 @router.get("/reports", response_model=ReportListResponse)
