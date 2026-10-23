@@ -289,6 +289,6 @@ async def test_repository_notification_preference_controls_new_events(client: As
 
 @pytest.mark.asyncio
 async def test_application_endpoints_require_authentication(client: AsyncClient):
-    for path in ("/api/v1/dashboard", "/api/v1/reports", "/api/v1/notifications", "/api/v1/settings"):
+    for path in ("/api/v1/dashboard", "/api/v1/profile/analytics", "/api/v1/reports", "/api/v1/notifications", "/api/v1/settings"):
         response = await client.get(path)
         assert response.status_code == 401

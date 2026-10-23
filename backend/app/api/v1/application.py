@@ -13,12 +13,14 @@ from app.schemas.application import (
     DashboardResponse,
     NotificationListResponse,
     NotificationResponse,
+    ProfileAnalyticsResponse,
     ReportListResponse,
     SettingsResponse,
 )
 from app.schemas.auth import MessageResponse
 from app.services.application_service import ApplicationService
 from app.services.notification_service import NotificationService
+from app.services.profile_analytics_service import ProfileAnalyticsService
 
 router = APIRouter(tags=["Application"])
 
@@ -26,6 +28,16 @@ router = APIRouter(tags=["Application"])
 @router.get("/dashboard", response_model=DashboardResponse)
 async def get_dashboard(current_user: CurrentUser, db: AsyncSession = Depends(get_db)):
     return await ApplicationService(db).dashboard(current_user.id)
+
+
+@router.get("/profile/analytics", response_model=ProfileAnalyticsResponse)
+async def get_profile_analytics(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    """Return cached, read-only GitHub analytics for the authenticated user."""
+
+    return await ProfileAnalyticsService(db).get(current_user.id)
 
 
 @router.get("/reports", response_model=ReportListResponse)

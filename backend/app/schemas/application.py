@@ -4,7 +4,7 @@ import uuid
 from datetime import date as Date
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DashboardRepository(BaseModel):
@@ -133,3 +133,80 @@ class SettingsResponse(BaseModel):
     github_avatar_url: str | None
     github_connected_at: datetime | None
     repositories: list[SettingsRepository]
+
+
+class ProfileSectionMetadata(BaseModel):
+    status: str
+    scope: str
+    message: str | None = None
+    error_code: str | None = None
+
+
+class ProfileIdentityAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    username: str | None = None
+    name: str | None = None
+    avatar_url: str | None = None
+    profile_url: str | None = None
+    public_repositories: int | None = None
+    followers: int | None = None
+    following: int | None = None
+
+
+class ProfileContributionDay(BaseModel):
+    date: Date
+    count: int
+    level: str
+
+
+class ProfileContributionWeek(BaseModel):
+    days: list[ProfileContributionDay]
+
+
+class ProfileContributionAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    total: int | None = None
+    starts_at: Date | None = None
+    ends_at: Date | None = None
+    weeks: list[ProfileContributionWeek] = Field(default_factory=list)
+
+
+class ProfileRepositoryAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    owned_repository_count: int | None = None
+    total_stars: int | None = None
+
+
+class ProfileLanguageShare(BaseModel):
+    name: str
+    bytes: int
+    percentage: float
+
+
+class ProfileLanguageAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    total_bytes: int | None = None
+    languages: list[ProfileLanguageShare] = Field(default_factory=list)
+
+
+class ProfileActivityBucket(BaseModel):
+    date: Date
+    commits: int = 0
+    pull_requests: int = 0
+    issues: int = 0
+
+
+class ProfileActivityAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    commit_metadata: ProfileSectionMetadata
+    starts_at: Date | None = None
+    ends_at: Date | None = None
+    buckets: list[ProfileActivityBucket] = Field(default_factory=list)
+
+
+class ProfileAnalyticsResponse(BaseModel):
+    identity: ProfileIdentityAnalytics
+    contributions: ProfileContributionAnalytics
+    repositories: ProfileRepositoryAnalytics
+    languages: ProfileLanguageAnalytics
+    activity: ProfileActivityAnalytics
