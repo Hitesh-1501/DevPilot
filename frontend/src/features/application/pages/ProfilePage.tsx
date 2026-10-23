@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Activity, AtSign, BarChart3, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, Clock3, ExternalLink, FolderGit2, GitCommitHorizontal, Info, Mail, RefreshCw, Settings, ShieldCheck, Star, UserRound, Waypoints, XCircle, type LucideIcon } from "lucide-react";
 import { FaGithub as Github } from "react-icons/fa";
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import { useProfileStore } from "../../auth/store/profileStore";
-import { getDashboard, getNotifications, getProfileAnalytics, type DashboardData, type Notification, type ProfileAnalyticsData } from "../api/applicationApi";
+import { getProfileAnalytics, type Notification, type ProfileAnalyticsData } from "../api/applicationApi";
 import { PremiumMetricCard } from "../components/PremiumMetricCard";
+import { profileQueryKeys, useProfileSupportingData } from "../hooks/useProfileData";
 import { notificationTone, relativeNotificationTime } from "../utils/notificationPresentation";
 import { activityChartScale, contributionLevel, contributionMonthLabels, filterActivityBuckets, filterContributionWeeks, githubProfileUrl, profileActivityDestination, profileActivitySeries, profileIdentity, profileInitials, profileMetrics, sortProfileActivity, topLanguageShares } from "../utils/profilePresentation";
 import "../styles/application.css";
@@ -56,18 +58,44 @@ function RepositoryActivityChart({ data, days }: { data: ProfileAnalyticsData["a
 
 export default function ProfilePage() {
   const profile = useProfileStore((state) => state.profile); const status = useProfileStore((state) => state.status); const ensureProfile = useProfileStore((state) => state.ensureProfile);
-  const [dashboard, setDashboard] = useState<DashboardData | null>(null); const [analytics, setAnalytics] = useState<ProfileAnalyticsData | null>(null); const [activity, setActivity] = useState<Notification[]>([]); const [supportLoading, setSupportLoading] = useState(false); const [supportError, setSupportError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const support = useProfileSupportingData(profile?.id);
+  const dashboard = support.dashboard.data ?? null; const analytics = support.analytics.data ?? null;
+  const activity: Notification[] = useMemo(() => sortProfileActivity(support.activity.data?.notifications ?? []), [support.activity.data]);
+  const supportLoading = support.dashboard.isPending || support.analytics.isPending || support.activity.isPending;
+  const supportError = useMemo(() => {
+    const failures = [
+      support.dashboard.error ? getApiErrorMessage(support.dashboard.error, "Workflow metrics are unavailable.") : null,
+      support.analytics.error ? getApiErrorMessage(support.analytics.error, "GitHub profile analytics are unavailable.") : null,
+      support.activity.error ? getApiErrorMessage(support.activity.error, "Recent activity is unavailable.") : null,
+    ].filter((value): value is string => Boolean(value));
+    return failures.length ? [...new Set(failures)].join(" ") : null;
+  }, [support.activity.error, support.analytics.error, support.dashboard.error]);
   const [contributionMonths, setContributionMonths] = useState(12); const [activityDays, setActivityDays] = useState(30);
   useEffect(() => { if (status === "idle") void ensureProfile(); }, [ensureProfile, status]);
-  const loadSupportingData = useCallback(async () => { setSupportLoading(true); setSupportError(null); const [dashboardResult, analyticsResult, notificationResult] = await Promise.allSettled([getDashboard(), getProfileAnalytics(), getNotifications({ page: 1, per_page: 8 })]); const failures: string[] = []; if (dashboardResult.status === "fulfilled") setDashboard(dashboardResult.value); else failures.push(getApiErrorMessage(dashboardResult.reason, "Workflow metrics are unavailable.")); if (analyticsResult.status === "fulfilled") setAnalytics(analyticsResult.value); else failures.push(getApiErrorMessage(analyticsResult.reason, "GitHub profile analytics are unavailable.")); if (notificationResult.status === "fulfilled") setActivity(sortProfileActivity(notificationResult.value.notifications)); else failures.push(getApiErrorMessage(notificationResult.reason, "Recent activity is unavailable.")); setSupportError(failures.length ? [...new Set(failures)].join(" ") : null); setSupportLoading(false); }, []);
-  useEffect(() => { if (profile?.id) void loadSupportingData(); }, [loadSupportingData, profile?.id]);
+  const refreshAnalytics = useMutation({
+    mutationFn: () => getProfileAnalytics(true),
+    onSuccess: (data) => {
+      if (profile?.id) queryClient.setQueryData(profileQueryKeys.analytics(profile.id), data);
+    },
+  });
+  const retrySupportingData = () => {
+    if (refreshAnalytics.isError) {
+      refreshAnalytics.mutate();
+      return;
+    }
+    if (support.dashboard.isError) void support.dashboard.refetch();
+    if (support.analytics.isError) void support.analytics.refetch();
+    if (support.activity.isError) void support.activity.refetch();
+  };
   const identity = useMemo(() => profile ? profileIdentity(profile) : null, [profile]); const metrics = useMemo(() => profileMetrics(dashboard, analytics), [analytics, dashboard]); const githubUsername = analytics?.identity.username || profile?.username; const githubUrl = githubProfileUrl(githubUsername); const languages = useMemo(() => topLanguageShares(analytics?.languages.languages || []), [analytics]);
   if (status === "idle" || status === "loading") return <main className="application-page profile-page"><header className="profile-heading"><div className="profile-heading__title"><span><UserRound size={26} /></span><div><h1>Profile</h1><p>Manage your account, view your activity, and track your contributions.</p></div></div></header><ProfileSkeleton /></main>;
   if (!profile || !identity) return <main className="application-page profile-page"><header className="profile-heading"><div className="profile-heading__title"><span><UserRound size={26} /></span><div><h1>Profile</h1><p>Manage your account, view your activity, and track your contributions.</p></div></div></header><div className="profile-unavailable" role="alert"><CircleAlert size={34} /><h2>Profile unavailable</h2><p>Your authenticated profile could not be loaded. Refresh it or sign in again.</p><button onClick={() => void ensureProfile()}><RefreshCw size={15} /> Try again</button></div></main>;
   const displayName = analytics?.identity.name?.trim() || identity.displayName; const avatar = analytics?.identity.avatar_url || profile.avatar_url; const connected = Boolean(analytics && analytics.identity.metadata.status !== "unavailable"); const metricLoading = supportLoading && !dashboard && !analytics;
   return <main className="application-page profile-page">
-    <header className="profile-heading"><div className="profile-heading__title"><span><UserRound size={26} /></span><div><h1>Profile</h1><p>Manage your account, view your activity, and track your contributions.</p></div></div><Link to="/settings"><Settings size={15} /> Account Settings</Link></header>
-    {supportError && <div className="application-error profile-error" role="alert"><span><CircleAlert size={17} /><span><strong>Some profile data could not be loaded</strong><small>{supportError}</small></span></span><button disabled={supportLoading} onClick={() => void loadSupportingData()}><RefreshCw className={supportLoading ? "is-spinning" : ""} size={15} /> Retry</button></div>}
+    <header className="profile-heading"><div className="profile-heading__title"><span><UserRound size={26} /></span><div><h1>Profile</h1><p>Manage your account, view your activity, and track your contributions.</p></div></div><div className="profile-heading__actions"><button type="button" disabled={refreshAnalytics.isPending} onClick={() => refreshAnalytics.mutate()} title="Refresh GitHub analytics"><RefreshCw className={refreshAnalytics.isPending ? "is-spinning" : ""} size={15} /> Refresh analytics</button><Link to="/settings"><Settings size={15} /> Account Settings</Link></div></header>
+    {(supportError || refreshAnalytics.isError) && <div className="application-error profile-error" role="alert"><span><CircleAlert size={17} /><span><strong>Some profile data could not be loaded</strong><small>{supportError || getApiErrorMessage(refreshAnalytics.error, "GitHub profile analytics could not be refreshed.")}</small></span></span><button disabled={supportLoading} onClick={retrySupportingData}><RefreshCw className={supportLoading ? "is-spinning" : ""} size={15} /> Retry</button></div>}
+    {analytics?.cache.state === "stale" && <div className="profile-cache-note" role="status"><Info size={15} /><span><strong>Saved GitHub analytics</strong>{analytics.cache.message || "The latest refresh failed, so this page is showing the last saved snapshot."}</span></div>}
     <section className="profile-hero"><div className="profile-hero__identity"><div className="profile-hero__avatar">{avatar ? <img src={avatar} alt="" /> : <span>{profileInitials(displayName, profile.username)}</span>}<i aria-hidden="true" /></div><div><h2>{displayName}</h2><p>{identity.handle}</p>{githubUrl && <a href={githubUrl} target="_blank" rel="noreferrer"><Github size={16} /> {githubUsername}<ExternalLink size={13} /></a>}<small><Info size={13} /> GitHub-managed identity is read-only in DevPilot.</small></div></div><dl className="profile-hero__metadata"><div><dt><Mail size={16} /> Email</dt><dd>{identity.email}</dd></div><div><dt><CalendarDays size={16} /> Joined DevPilot</dt><dd>{formatProfileDate(profile.created_at)}</dd></div><div><dt><Clock3 size={16} /> Last login</dt><dd>{formatProfileDate(profile.last_login_at, true)}</dd></div></dl></section>
     <section className="profile-metrics" aria-label="Profile summary"><PremiumMetricCard icon={FolderGit2} label="Total Repositories" value={metricLoading ? "—" : metrics.repositories ?? "Unavailable"} helper={analytics ? "Owned repositories accessible to GitHub" : "Repositories saved in DevPilot"} tone="violet" /><PremiumMetricCard icon={GitCommitHorizontal} label="Total Contributions" value={metricLoading ? "—" : metrics.contributions ?? "Unavailable"} helper="Contributions in the last 12 months" tone="green" /><PremiumMetricCard icon={Waypoints} label="Workflows Executed" value={metricLoading ? "—" : metrics.workflows ?? "Unavailable"} helper="Persisted DevPilot workflow runs" tone="blue" /><PremiumMetricCard icon={Star} label="Total Stars Earned" value={metricLoading ? "—" : metrics.stars ?? "Unavailable"} helper="Across accessible owned repositories" tone="amber" /></section>
     <div className="profile-chart-grid">

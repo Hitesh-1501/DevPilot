@@ -137,13 +137,22 @@ export interface ProfileAnalyticsData {
     ends_at: string | null;
     buckets: Array<{ date: string; commits: number; pull_requests: number; issues: number }>;
   };
+  cache: {
+    state: "refreshed" | "cached" | "stale" | "unavailable";
+    fetched_at: string | null;
+    expires_at: string | null;
+    source: string;
+    message: string | null;
+  };
 }
 
 export const getDashboard = async () =>
   (await authenticatedClient.get<DashboardData>("/dashboard")).data;
 
-export const getProfileAnalytics = async () =>
-  (await authenticatedClient.get<ProfileAnalyticsData>("/profile/analytics")).data;
+export const getProfileAnalytics = async (refresh = false) =>
+  (await authenticatedClient.get<ProfileAnalyticsData>("/profile/analytics", {
+    params: refresh ? { refresh: true } : undefined,
+  })).data;
 
 export const getReports = async (params: {
   status?: string; repository_id?: string; date_from?: string; date_to?: string;
