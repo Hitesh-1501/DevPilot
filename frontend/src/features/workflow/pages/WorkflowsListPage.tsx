@@ -3,10 +3,11 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Ban, Bot, Check, CheckCircle2, CircleAlert, Clock3, GitBranch, ListChecks, Play, Search, Workflow } from "lucide-react";
 
 import { Badge } from "../../issues/components/Badge";
-import { EmptyState, ErrorState, LoadingState } from "../../issues/components/AsyncState";
+import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
 import type { WorkflowRun } from "../api/workflowApi";
 import { useMyWorkflows } from "../hooks/useWorkflows";
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
+import workflowEmptyIllustration from "../../../assets/workflow-empty.svg";
 import "../../issues/styles/issues-shared.css";
 import "../../issues/styles/ai-analysis.css";
 import "../styles/workflow.css";
@@ -54,20 +55,30 @@ export default function WorkflowsListPage() {
       <div className="workflow-index__context"><Bot size={20} /><span><strong>Human-controlled execution</strong><small>Agents only run from explicit actions inside a saved workflow.</small></span></div>
     </header>
 
-    {runs.length === 0 ? <EmptyState icon={<Bot size={32} aria-hidden="true" />} title="No AI workflows yet" description="Approve an engineering plan on an issue, then start its AI workflow." action={<Link to="/issues" className="ai-analysis-cta">Browse issues</Link>} /> : <>
-      <section className="workflow-index__status-strip" aria-label="Saved workflow status summary">
+    {runs.length > 0 && <section className="workflow-index__status-strip" aria-label="Saved workflow status summary">
         <div className="is-active"><span><Play size={21} /></span><div><small>Active runs</small><strong>{activeRuns}</strong><p><i />Ready or currently executing</p></div></div>
         <div className="is-complete"><span><CheckCircle2 size={21} /></span><div><small>Coding complete</small><strong>{completedRuns}</strong><p><i />Validated proposals saved</p></div></div>
         <div className="is-attention"><span><CircleAlert size={21} /></span><div><small>Needs attention</small><strong>{attentionRuns}</strong><p><i />Failed run or task recorded</p></div></div>
         <div className="is-cancelled"><span><Ban size={21} /></span><div><small>Cancelled</small><strong>{cancelledRuns}</strong><p><i />Preserved as read-only history</p></div></div>
-      </section>
+      </section>}
       <section className="workflow-index__toolbar" aria-label="Workflow filters">
         <label className="workflow-index__search"><Search size={17} /><span className="sr-only">Search workflows</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search issues, repositories, or stages…" /></label>
         <div className="workflow-index__filters" role="group" aria-label="Status filter">{(["all", "active", "completed", "attention", "cancelled"] as RunFilter[]).map((value) => <button type="button" key={value} className={filter === value ? "is-active" : ""} onClick={() => setFilter(value)}>{value === "all" ? "All runs" : value === "attention" ? "Needs attention" : value}</button>)}</div>
         <label className="workflow-index__sort"><span>Sort</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="newest">Last updated</option><option value="oldest">Oldest updated</option></select></label>
       </section>
-
-      <section className="workflow-run-table" aria-label="Saved workflow runs">
+    {runs.length === 0 ? <>
+      <section className="workflow-index-empty" aria-labelledby="workflow-empty-title">
+        <img src={workflowEmptyIllustration} alt="" />
+        <h2 id="workflow-empty-title">No workflows yet</h2>
+        <p>Start with an issue analysis, approve its engineering plan, and your saved run will appear here.</p>
+        <div><Link to="/issues" className="workflow-index-empty__primary"><Bot size={16} />Analyze issue</Link><Link to="/repositories" className="workflow-index-empty__secondary"><GitBranch size={16} />View repositories</Link></div>
+      </section>
+      <section className="workflow-index-empty__support" aria-label="Workflow information">
+        <article><Clock3 size={19} /><div><h3>Workflow History</h3><p>Every approved run remains available as persisted history.</p></div></article>
+        <article><Play size={19} /><div><h3>Recent Runs</h3><p>Active and completed runs will be listed with their latest stage.</p></div></article>
+        <article><CheckCircle2 size={19} /><div><h3>Success Metrics</h3><p>Metrics appear only after real workflow results are recorded.</p></div></article>
+      </section>
+    </> : <section className="workflow-run-table" aria-label="Saved workflow runs">
         <div className="workflow-run-table__head"><span>Issue / run</span><span>Repository</span><span>Tasks</span><span>Current stage</span><span>Last updated</span><span>Status</span><span aria-hidden="true" /></div>
         {visibleRuns.length ? <ul>{visibleRuns.map((run) => {
           const prepared = run.tasks.filter((task) => task.status === "completed").length;
@@ -82,7 +93,6 @@ export default function WorkflowsListPage() {
             <Badge tone={failed ? "red" : RUN_TONE[run.status]}>{failed ? "Needs attention" : RUN_LABEL[run.status]}</Badge><ArrowRight size={17} />
           </Link></li>;
         })}</ul> : <div className="workflow-run-table__empty"><Search size={24} /><strong>No matching workflows</strong><span>Change the search or status filter to see other saved runs.</span><button type="button" onClick={() => {setSearch(""); setFilter("all");}}>Clear filters</button></div>}
-      </section>
-    </>}
+      </section>}
   </div>;
 }

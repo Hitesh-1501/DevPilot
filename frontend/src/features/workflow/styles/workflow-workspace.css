@@ -565,6 +565,20 @@
 /* Section 07 shared workflow-stage correction. */
 .workflow-index__status-strip > div { border-radius: 6px; }
 .workflow-index__status-strip > div > span { border-radius: 8px; }
+.workflow-index-empty { position:relative; display:grid; min-height:430px; place-content:center; justify-items:center; overflow:hidden; padding:32px; border:1px solid rgba(42,82,121,.86); border-radius:12px; background:linear-gradient(155deg,rgba(10,27,49,.97),rgba(6,18,32,.98)); text-align:center; box-shadow:inset 0 1px rgba(255,255,255,.025); }
+.workflow-index-empty::before { position:absolute; inset:30px 18% auto; height:260px; border-radius:50%; background:radial-gradient(ellipse,rgba(91,64,210,.15),transparent 68%); content:""; }
+.workflow-index-empty img { position:relative; width:min(460px,82vw); height:250px; object-fit:contain; margin:-34px 0 -20px; }
+.workflow-index-empty h2 { position:relative; margin:0 0 8px; font-size:22px; }
+.workflow-index-empty p { position:relative; max-width:530px; margin:0; color:var(--text-muted); font-size:12px; line-height:1.6; }
+.workflow-index-empty>div { position:relative; display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:20px; }
+.workflow-index-empty a { display:inline-flex; min-height:40px; align-items:center; gap:8px; padding:0 15px; border:1px solid #6546df; border-radius:8px; color:#fff; font-size:12px; font-weight:650; text-decoration:none; background:linear-gradient(135deg,#6840df,#4f46e5); }
+.workflow-index-empty a.workflow-index-empty__secondary { border-color:rgba(53,79,108,.95); color:var(--text-secondary); background:#0a1727; }
+.workflow-index-empty__support { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:14px; }
+.workflow-index-empty__support article { display:flex; gap:12px; min-height:85px; align-items:center; padding:15px 17px; border:1px solid rgba(41,78,116,.78); border-radius:10px; background:rgba(8,22,39,.92); }
+.workflow-index-empty__support svg { flex:none; color:#9b7cff; }
+.workflow-index-empty__support h3 { margin:0 0 5px; font-size:12px; }
+.workflow-index-empty__support p { margin:0; color:var(--text-muted); font-size:10px; line-height:1.45; }
+@media(max-width:700px){.workflow-index-empty{min-height:390px;padding:20px 16px}.workflow-index-empty img{height:210px}.workflow-index-empty>div,.workflow-index-empty a{width:100%;justify-content:center}.workflow-index-empty__support{grid-template-columns:1fr}}
 
 .workflow-workspace__rail { border-color: rgba(39, 79, 118, .86); background: #071522; }
 .workflow-workspace__rail-title { border-bottom: 1px solid rgba(44, 83, 120, .78); background: linear-gradient(120deg, rgba(21, 34, 63, .96), rgba(7, 21, 34, .96)); }
