@@ -13,9 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import redis_client
 from app.repositories.github_account_repository import GitHubAccountRepository
+from app.repositories.profile_analytics_snapshot_repository import (
+    ProfileAnalyticsSnapshotRepository,
+)
 from app.schemas.application import (
     ProfileActivityAnalytics,
     ProfileActivityBucket,
+    ProfileAnalyticsCacheMetadata,
     ProfileAnalyticsResponse,
     ProfileContributionAnalytics,
     ProfileContributionDay,
@@ -50,7 +54,11 @@ CONTRIBUTION_QUERY = """query ProfileContributions($login: String!, $from: DateT
   }
 }"""
 
-PROFILE_CACHE_SECONDS = 300
+PROFILE_REDIS_CACHE_SECONDS = 900
+PROFILE_SNAPSHOT_TTL = timedelta(hours=1)
+PROFILE_REFRESH_FAILURE_BACKOFF = timedelta(minutes=5)
+PROFILE_SNAPSHOT_PERIOD_DAYS = 30
+PROFILE_SNAPSHOT_SOURCE = "github-profile-v1"
 MAX_REPOSITORY_PAGES = 10
 REPOSITORIES_PER_PAGE = 100
 MAX_LANGUAGE_REPOSITORIES = 20
@@ -109,6 +117,8 @@ def _error_metadata(error: Exception, scope: str) -> ProfileSectionMetadata:
 class ProfileAnalyticsService:
     """Read-only, user-scoped GitHub analytics for the Profile screen."""
 
+    _refresh_locks: dict[uuid.UUID, asyncio.Lock] = {}
+
     def __init__(
         self,
         db: AsyncSession,
@@ -117,22 +127,138 @@ class ProfileAnalyticsService:
         client_factory: Callable[[Any], GitHubClient] = GitHubAccountClientService.create_client,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
+        self.db = db
         self.account_repository = GitHubAccountRepository(db)
+        self.snapshot_repository = ProfileAnalyticsSnapshotRepository(db)
         self.redis = redis
         self.client_factory = client_factory
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
-    async def get(self, user_id: uuid.UUID) -> ProfileAnalyticsResponse:
-        cache_key = f"profile:analytics:{user_id}"
-        cached = await self._cache_get(cache_key)
-        if cached is not None:
-            return cached
-
+    async def get(
+        self, user_id: uuid.UUID, *, force_refresh: bool = False
+    ) -> ProfileAnalyticsResponse:
         account = await self.account_repository.get_by_user_id(user_id)
         if account is None:
             return self._disconnected_response()
 
         now = self.clock().astimezone(timezone.utc)
+        cache_key = f"profile:analytics:{account.id}:{PROFILE_SNAPSHOT_PERIOD_DAYS}"
+        if not force_refresh:
+            cached = await self._cache_get(cache_key)
+            if cached is not None:
+                return cached if cached.cache.state == "stale" else self._with_cache_state(cached, "cached")
+
+        snapshot = await self.snapshot_repository.get(
+            account.id,
+            period_days=PROFILE_SNAPSHOT_PERIOD_DAYS,
+            source=PROFILE_SNAPSHOT_SOURCE,
+        )
+        observed_fetched_at = snapshot.fetched_at if snapshot is not None else None
+        if not force_refresh and snapshot is not None and snapshot.expires_at > now:
+            response = ProfileAnalyticsResponse.model_validate(snapshot.payload)
+            response = self._with_cache_state(
+                response, "stale" if snapshot.error_status else "cached",
+                snapshot.fetched_at, snapshot.expires_at,
+                "GitHub refresh is temporarily unavailable; showing the last saved snapshot."
+                if snapshot.error_status else None,
+            )
+            await self._cache_set(cache_key, response)
+            return response
+
+        lock = self._refresh_locks.setdefault(account.id, asyncio.Lock())
+        async with lock:
+            # Another request may have populated either cache while this one waited.
+            cached = await self._cache_get(cache_key)
+            snapshot = await self.snapshot_repository.get(
+                account.id,
+                period_days=PROFILE_SNAPSHOT_PERIOD_DAYS,
+                source=PROFILE_SNAPSHOT_SOURCE,
+            )
+            refreshed_while_waiting = (
+                force_refresh
+                and snapshot is not None
+                and snapshot.fetched_at != observed_fetched_at
+            )
+            if not force_refresh or refreshed_while_waiting:
+                if cached is not None:
+                    return cached if cached.cache.state == "stale" else self._with_cache_state(cached, "cached")
+                if snapshot is not None and snapshot.expires_at > now:
+                    response = ProfileAnalyticsResponse.model_validate(snapshot.payload)
+                    return self._with_cache_state(
+                        response, "stale" if snapshot.error_status else "cached",
+                        snapshot.fetched_at, snapshot.expires_at,
+                        "GitHub refresh is temporarily unavailable; showing the last saved snapshot."
+                        if snapshot.error_status else None,
+                    )
+
+            try:
+                response = await self._fetch(account, now)
+            except (GitHubError, TimeoutError):
+                if snapshot is not None:
+                    stale = ProfileAnalyticsResponse.model_validate(snapshot.payload)
+                    stale = self._with_cache_state(
+                        stale, "stale", snapshot.fetched_at, snapshot.expires_at,
+                        "GitHub refresh failed; showing the last saved analytics snapshot.",
+                    )
+                    await self._record_refresh_failure(account.id, now, "GITHUB_UNAVAILABLE")
+                    await self._cache_set(cache_key, stale)
+                    return stale
+                return self._disconnected_response(
+                    message="GitHub analytics could not be refreshed and no saved snapshot exists.",
+                    error_code="GITHUB_UNAVAILABLE",
+                )
+
+            if self._contains_unavailable_section(response):
+                if snapshot is not None:
+                    stale = ProfileAnalyticsResponse.model_validate(snapshot.payload)
+                    stale = self._with_cache_state(
+                        stale, "stale", snapshot.fetched_at, snapshot.expires_at,
+                        "Some GitHub sections failed to refresh; showing the last complete snapshot.",
+                    )
+                    error_code = next(
+                        (section.metadata.error_code for section in (
+                            response.identity, response.contributions, response.repositories,
+                            response.languages, response.activity,
+                        ) if section.metadata.status == "unavailable"),
+                        response.activity.commit_metadata.error_code or "GITHUB_ERROR",
+                    )
+                    await self._record_refresh_failure(account.id, now, error_code or "GITHUB_ERROR")
+                    await self._cache_set(cache_key, stale)
+                    return stale
+                return self._with_cache_state(
+                    response, "unavailable", now, None,
+                    "Some GitHub analytics sections are unavailable and no earlier snapshot exists.",
+                )
+
+            expires_at = now + PROFILE_SNAPSHOT_TTL
+            response = self._with_cache_state(response, "refreshed", now, expires_at)
+            await self.snapshot_repository.upsert(
+                account.id,
+                period_days=PROFILE_SNAPSHOT_PERIOD_DAYS,
+                source=PROFILE_SNAPSHOT_SOURCE,
+                payload=response.model_dump(mode="json"),
+                is_partial=self._contains_partial_section(response),
+                error_status=None,
+                fetched_at=now,
+                expires_at=expires_at,
+            )
+            await self.db.flush()
+            await self._cache_set(cache_key, response)
+            return response
+
+    async def _record_refresh_failure(
+        self, account_id: uuid.UUID, now: datetime, error_status: str
+    ) -> None:
+        await self.snapshot_repository.mark_refresh_error(
+            account_id,
+            period_days=PROFILE_SNAPSHOT_PERIOD_DAYS,
+            source=PROFILE_SNAPSHOT_SOURCE,
+            error_status=error_status,
+            retry_at=now + PROFILE_REFRESH_FAILURE_BACKOFF,
+        )
+        await self.db.flush()
+
+    async def _fetch(self, account: Any, now: datetime) -> ProfileAnalyticsResponse:
         async with self.client_factory(account) as client:
             identity = await self._identity(client, account.github_username)
             repositories, repositories_truncated, repository_error = await self._owned_repositories(
@@ -141,23 +267,57 @@ class ProfileAnalyticsService:
             repository_section = self._repository_section(
                 repositories, repositories_truncated, repository_error
             )
-            contributions = await self._contributions(
-                client, account.github_username, now
-            )
+            contributions = await self._contributions(client, account.github_username, now)
             languages = await self._languages(client, repositories, repository_error)
             activity = await self._activity(
                 client, account.github_username, repositories, repository_error, now
             )
-
-        response = ProfileAnalyticsResponse(
+        return ProfileAnalyticsResponse(
             identity=identity,
             contributions=contributions,
             repositories=repository_section,
             languages=languages,
             activity=activity,
         )
-        await self._cache_set(cache_key, response)
-        return response
+
+    @staticmethod
+    def _contains_unavailable_section(response: ProfileAnalyticsResponse) -> bool:
+        return response.activity.commit_metadata.status == "unavailable" or any(
+            section.metadata.status == "unavailable"
+            for section in (
+                response.identity, response.contributions, response.repositories,
+                response.languages, response.activity,
+            )
+        )
+
+    @staticmethod
+    def _contains_partial_section(response: ProfileAnalyticsResponse) -> bool:
+        return any(
+            section.metadata.status == "partial"
+            for section in (
+                response.identity, response.contributions, response.repositories,
+                response.languages, response.activity,
+            )
+        ) or response.activity.commit_metadata.status in {"partial", "unavailable"}
+
+    @staticmethod
+    def _with_cache_state(
+        response: ProfileAnalyticsResponse,
+        state: str,
+        fetched_at: datetime | None = None,
+        expires_at: datetime | None = None,
+        message: str | None = None,
+    ) -> ProfileAnalyticsResponse:
+        prior = response.cache
+        return response.model_copy(update={
+            "cache": ProfileAnalyticsCacheMetadata(
+                state=state,
+                fetched_at=fetched_at or prior.fetched_at,
+                expires_at=expires_at or prior.expires_at,
+                source=PROFILE_SNAPSHOT_SOURCE,
+                message=message,
+            )
+        })
 
     async def _cache_get(self, key: str) -> ProfileAnalyticsResponse | None:
         try:
@@ -168,18 +328,27 @@ class ProfileAnalyticsService:
 
     async def _cache_set(self, key: str, value: ProfileAnalyticsResponse) -> None:
         try:
+            ttl = (
+                int(PROFILE_REFRESH_FAILURE_BACKOFF.total_seconds())
+                if value.cache.state == "stale"
+                else PROFILE_REDIS_CACHE_SECONDS
+            )
             await self.redis.setex(
-                key, PROFILE_CACHE_SECONDS, value.model_dump_json()
+                key, ttl, value.model_dump_json()
             )
         except Exception:
             return
 
     @staticmethod
-    def _disconnected_response() -> ProfileAnalyticsResponse:
+    def _disconnected_response(
+        *,
+        message: str = "Connect GitHub to load profile analytics.",
+        error_code: str = "GITHUB_NOT_CONNECTED",
+    ) -> ProfileAnalyticsResponse:
         unavailable = _metadata(
             "unavailable", "Authenticated GitHub account",
-            message="Connect GitHub to load profile analytics.",
-            error_code="GITHUB_NOT_CONNECTED",
+            message=message,
+            error_code=error_code,
         )
         return ProfileAnalyticsResponse(
             identity=ProfileIdentityAnalytics(metadata=unavailable),
@@ -188,6 +357,9 @@ class ProfileAnalyticsService:
             languages=ProfileLanguageAnalytics(metadata=unavailable),
             activity=ProfileActivityAnalytics(
                 metadata=unavailable, commit_metadata=unavailable
+            ),
+            cache=ProfileAnalyticsCacheMetadata(
+                state="unavailable", source=PROFILE_SNAPSHOT_SOURCE, message=message
             ),
         )
 

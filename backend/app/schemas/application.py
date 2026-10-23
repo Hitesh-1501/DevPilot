@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date as Date
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -204,9 +205,18 @@ class ProfileActivityAnalytics(BaseModel):
     buckets: list[ProfileActivityBucket] = Field(default_factory=list)
 
 
+class ProfileAnalyticsCacheMetadata(BaseModel):
+    state: Literal["refreshed", "cached", "stale", "unavailable"] = "unavailable"
+    fetched_at: datetime | None = None
+    expires_at: datetime | None = None
+    source: str = "github"
+    message: str | None = None
+
+
 class ProfileAnalyticsResponse(BaseModel):
     identity: ProfileIdentityAnalytics
     contributions: ProfileContributionAnalytics
     repositories: ProfileRepositoryAnalytics
     languages: ProfileLanguageAnalytics
     activity: ProfileActivityAnalytics
+    cache: ProfileAnalyticsCacheMetadata = Field(default_factory=ProfileAnalyticsCacheMetadata)
