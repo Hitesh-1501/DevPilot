@@ -4,6 +4,8 @@ import { FaGithub } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { getApiErrorMessage } from "../../../api/errorMessage";
+import { queryClient } from "../../../app/queryClient";
+import { profileQueryKeys } from "../../application/hooks/useProfileData";
 import {
   getRepositories,
   getAllStoredRepositories,
@@ -72,6 +74,7 @@ export default function RepositoriesPage() {
     setNotice(null);
     try {
       const result = await syncRepositories();
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
       setNotice(`GitHub sync completed: ${result.synced_count} repositories updated.`);
       setPage(1);
       if (page === 1) await load();

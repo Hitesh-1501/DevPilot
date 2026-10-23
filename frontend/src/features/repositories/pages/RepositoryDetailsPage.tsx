@@ -3,6 +3,8 @@ import { AlertTriangle, ArrowRight, Bell, Bot, CheckCircle2, Code2, Copy, Extern
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { getApiErrorMessage } from "../../../api/errorMessage";
+import { queryClient } from "../../../app/queryClient";
+import { profileQueryKeys } from "../../application/hooks/useProfileData";
 import { getAllRepositoryBranches, getRepository, getRepositoryConfiguration, saveRepositoryConfiguration, validateRepositoryConfiguration, type ConfigurationRequest, type GitHubBranch, type GitHubConfigurationResponse, type GitHubRepository } from "../../onboarding/api/githubApi";
 import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
 import { listIssues, type Issue } from "../../issues/api/issuesApi";
@@ -89,6 +91,7 @@ export default function RepositoryDetailsPage() {
       const validation = await validateRepositoryConfiguration(repositoryId, request);
       if (!validation.valid) { setError(validation.errors.join(" ") || "The repository configuration is invalid."); return; }
       const saved = await saveRepositoryConfiguration(repositoryId, request);
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
       setConfiguration(saved); setDraft(configurationDraft(saved)); setNotice("Repository settings saved and verified.");
     } catch (saveError) { setError(getApiErrorMessage(saveError, "Unable to save repository settings.")); }
     finally { setSaving(false); }

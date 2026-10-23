@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { queryClient } from "../../../app/queryClient";
+import { profileQueryKeys } from "../../application/hooks/useProfileData";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -200,6 +202,7 @@ export default function ProjectConfigurationPage() {
       // Validation is intentionally separate from persistence.
       // Ready is reached only after this POST returns successfully.
       await saveRepositoryConfiguration(selectedRepository.id, request);
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
 
       window.clearInterval(progressTimer);
       setSaveStatusLabel("All set — taking you to your dashboard…");

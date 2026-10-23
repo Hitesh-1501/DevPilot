@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { listEngineeringPlans } from "../../issues/api/engineeringPlanApi";
+import { profileQueryKeys } from "../../application/hooks/useProfileData";
 import {
   cancelWorkflow,
   createScopeRevision,
@@ -60,8 +61,10 @@ export function usePublicationLifecycle(runId: string | null, enabled: boolean) 
 
 export function usePublicationActions(runId: string) {
   const queryClient = useQueryClient();
-  const update = (data: Awaited<ReturnType<typeof getPublicationLifecycle>>) =>
+  const update = (data: Awaited<ReturnType<typeof getPublicationLifecycle>>) => {
     queryClient.setQueryData(workflowKeys.publication(runId), data);
+    void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
+  };
   return {
     review: useMutation({ mutationFn: (input: Parameters<typeof savePublicationReview>[1]) => savePublicationReview(runId, input), onSuccess: update }),
     documentation: useMutation({ mutationFn: (input: Parameters<typeof savePublicationDocumentation>[1]) => savePublicationDocumentation(runId, input), onSuccess: update }),
@@ -129,6 +132,7 @@ export function useStartWorkflow(repositoryId: string, issueNumber: number) {
       );
       queryClient.setQueryData(workflowKeys.detail(run.id), run);
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
     },
   });
 }
@@ -145,6 +149,7 @@ export function useCancelWorkflow(repositoryId: string, issueNumber: number) {
       );
       queryClient.setQueryData(workflowKeys.detail(run.id), run);
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
     },
   });
 }
@@ -164,6 +169,7 @@ export function useExecuteWorkflowTask(repositoryId: string, issueNumber: number
         queryKey: workflowKeys.issue(repositoryId, issueNumber),
       });
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
     },
     onSettled: (_data, _error, variables) => {
       // An HTTP error can follow a committed failure state. Always re-read the run.
@@ -197,6 +203,7 @@ export function usePostChangeAgents(repositoryId: string, issueNumber: number) {
       );
       queryClient.setQueryData(workflowKeys.detail(run.id), run);
       void queryClient.invalidateQueries({ queryKey: workflowKeys.mine });
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
     },
   });
 }
