@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { getApiErrorMessage } from "../../../api/errorMessage";
+import reportsEmptyIllustration from "../../../assets/reports-empty.svg";
 import { getAllStoredRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
 import { getReports, type ReportsResponse } from "../api/applicationApi";
 import { PremiumMetricCard } from "../components/PremiumMetricCard";
@@ -151,6 +152,12 @@ export default function ReportsPage() {
         <PremiumMetricCard icon={Clock3} label="Avg. execution" value={formatDuration(data.average_duration_seconds)} helper="Finished runs with valid timestamps" tone="violet" />
       </section>
 
+      {data.runs.length === 0 ? <section className="reports-empty-showcase" aria-labelledby="reports-empty-title">
+        <img src={reportsEmptyIllustration} alt="" />
+        <h2 id="reports-empty-title">{hasFilters ? "No reports found" : "No reports yet"}</h2>
+        <p>{hasFilters ? "No saved workflow reports match the current filters. Clear them to review all recorded runs." : "Completed and failed workflow evidence will appear here after a saved engineering run records results."}</p>
+        <div><Link to="/engineering-plan" className="is-primary"><GitBranch size={16} />Go to AI Workflow</Link><button type="button" onClick={clearFilters} disabled={!hasFilters}><Filter size={16} />Clear filters</button></div>
+      </section> : <>
       <section className="reports-charts">
         <article><header><div><h2>Success trend</h2><p>Validated workflow outcomes by start date</p></div><span>{data.successful_run_count} successful</span></header><SuccessTrend data={data.trend} /></article>
         <article><header><div><h2>Stage distribution</h2><p>Persisted current stage for matching runs</p></div></header><StageDistribution counts={data.stage_counts} /></article>
@@ -158,7 +165,7 @@ export default function ReportsPage() {
 
       <section className="reports-table-panel">
         <header><div><h2>Workflow history</h2><p>{data.pagination.total_count} saved {data.pagination.total_count === 1 ? "run" : "runs"}</p></div><form onSubmit={applySearch}><Search size={16} /><input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search issue or repository" aria-label="Search reports" /><button type="submit">Search</button></form></header>
-        {data.runs.length === 0 ? <div className="reports-empty"><span><BarChart3 size={29} /></span><h2>{hasFilters ? "No matching reports" : "No reports yet"}</h2><p>{hasFilters ? "No saved workflow runs match the current filters or search." : "Workflow results will appear here after an approved plan starts a saved run."}</p>{hasFilters && <button type="button" onClick={clearFilters}>Clear filters</button>}</div> : <div className="application-table-wrap reports-table-wrap"><table><thead><tr><th><button onClick={() => changeSort("issue")}>Issue / repository {sortIcon("issue")}</button></th><th><button onClick={() => changeSort("status")}>Workflow status {sortIcon("status")}</button></th><th>Tasks</th><th>Code changes</th><th>Validation</th><th><button onClick={() => changeSort("started")}>Started {sortIcon("started")}</button></th><th>Actions</th></tr></thead><tbody>{data.runs.map((run) => <tr key={run.id}>
+        <div className="application-table-wrap reports-table-wrap"><table><thead><tr><th><button onClick={() => changeSort("issue")}>Issue / repository {sortIcon("issue")}</button></th><th><button onClick={() => changeSort("status")}>Workflow status {sortIcon("status")}</button></th><th>Tasks</th><th>Code changes</th><th>Validation</th><th><button onClick={() => changeSort("started")}>Started {sortIcon("started")}</button></th><th>Actions</th></tr></thead><tbody>{data.runs.map((run) => <tr key={run.id}>
           <td data-label="Issue / repository"><strong>#{run.issue_number} {run.issue_title}</strong><small>{run.repository_full_name}</small></td>
           <td data-label="Workflow status"><span className={`application-status application-status--${reportStatusTone(run.status)}`}>{formatStatus(run.status)}</span><small>{formatStage(run.current_stage)}</small></td>
           <td data-label="Tasks"><strong>{run.completed_tasks}/{run.task_count}</strong><small>{run.failed_tasks ? `${run.failed_tasks} failed` : "completed"}</small></td>
@@ -166,8 +173,9 @@ export default function ReportsPage() {
           <td data-label="Validation">{run.validation_status ? <><span className={`application-status application-status--${reportStatusTone(run.validation_status)}`}>{formatStatus(run.validation_status)}</span><small>Tests: {formatStatus(run.test_status)}{run.review_findings === null ? "" : ` · ${run.review_findings} findings`}</small></> : <><span className="application-status">Not run</span><small>No saved post-change result</small></>}</td>
           <td data-label="Started"><time dateTime={run.created_at}>{new Date(run.created_at).toLocaleDateString()}</time><small>{new Date(run.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></td>
           <td data-label="Actions"><div className="application-links"><Link className="is-primary" to={`/reports/${run.id}?${new URLSearchParams({ from: returnTo })}`}>Report</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>Workflow</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/analysis`}>Analysis</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/engineering-plan?plan=${encodeURIComponent(run.plan_id)}`}>Plan</Link></div></td>
-        </tr>)}</tbody></table></div>}
+        </tr>)}</tbody></table></div>
       </section>
+      </>}
     </>}
     {data && data.pagination.total_pages > 1 && <nav className="application-pagination" aria-label="Reports pagination"><button disabled={!data.pagination.has_previous || loading} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} />Previous</button><span>Page {page} of {data.pagination.total_pages}</span><button disabled={!data.pagination.has_next || loading} onClick={() => setPage((value) => value + 1)}>Next<ChevronRight size={16} /></button></nav>}
   </main>;

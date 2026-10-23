@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, BarChart3, CircleCheck, FileSearch, FolderOpen, GitBranch, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowRight, BarChart3, CircleCheck, CircleDot, FileSearch, FolderOpen, GitBranch, LayoutDashboard, RefreshCw, Sparkles } from "lucide-react";
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import { getDashboard, type DashboardData } from "../../application/api/applicationApi";
 import { formatTimeAgo } from "../../issues/utils/formatTime";
+import { PremiumMetricCard } from "../../application/components/PremiumMetricCard";
 import { RepositoryCard } from "../components/RepositoryCard";
+import activityEmptyIllustration from "../../../assets/dashboard-activity-empty.svg";
+import workflowEmptyIllustration from "../../../assets/dashboard-workflow-empty.svg";
 import "../styles/dashboard.css";
 
 const workflowTone = (status: string) =>
@@ -39,11 +42,15 @@ export default function DashboardPage() {
   );
   const openRun = (run: { repository_id: string; issue_number: number; id: string }) =>
     navigate(`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${encodeURIComponent(run.id)}`);
+  const isWorkspaceEmpty = Boolean(data
+    && data.repository_count === 0
+    && data.open_issue_count === 0
+    && data.workflow_count === 0);
 
   return (
     <div className="dashboard-page">
       <header className="dashboard-heading">
-        <div><h1>Dashboard</h1><p>Overview of your repositories and AI engineering work.</p></div>
+        <div className="dashboard-heading__title"><span><LayoutDashboard size={24} aria-hidden="true" /></span><div><h1>Dashboard</h1><p>Overview of your repositories and AI engineering work.</p></div></div>
         <button type="button" className="dashboard-primary-action" onClick={() => navigate("/issues")}>
           <Sparkles size={18} aria-hidden="true" /> Analyze issue <ArrowRight size={17} aria-hidden="true" />
         </button>
@@ -52,13 +59,28 @@ export default function DashboardPage() {
       {error && <div className="dashboard-alert" role="alert"><span>{error}</span><button type="button" onClick={() => void load()}><RefreshCw size={15} aria-hidden="true" /> Retry</button></div>}
 
       <section className="dashboard-metrics" aria-label="Persisted workspace totals">
-        <button type="button" onClick={() => navigate("/repositories")}><span className="dashboard-metric-icon dashboard-metric-icon--purple"><FolderOpen size={22} aria-hidden="true" /></span><span><small>Connected repositories</small><strong>{count(data?.repository_count)}</strong></span><ArrowRight size={16} aria-hidden="true" /></button>
-        <button type="button" onClick={() => navigate("/issues")}><span className="dashboard-metric-icon dashboard-metric-icon--blue"><FileSearch size={22} aria-hidden="true" /></span><span><small>Open issues</small><strong>{count(data?.open_issue_count)}</strong></span><ArrowRight size={16} aria-hidden="true" /></button>
-        <button type="button" onClick={() => navigate("/engineering-plan")}><span className="dashboard-metric-icon dashboard-metric-icon--cyan"><GitBranch size={22} aria-hidden="true" /></span><span><small>Workflow runs</small><strong>{count(data?.workflow_count)}</strong></span><ArrowRight size={16} aria-hidden="true" /></button>
-        <button type="button" onClick={() => navigate("/reports")}><span className="dashboard-metric-icon dashboard-metric-icon--green"><CircleCheck size={22} aria-hidden="true" /></span><span><small>Completed workflows</small><strong>{count(data?.workflow_status_counts.completed)}</strong></span><ArrowRight size={16} aria-hidden="true" /></button>
+        <button type="button" aria-label="View connected repositories" onClick={() => navigate("/repositories")}><PremiumMetricCard icon={FolderOpen} label="Connected repositories" value={count(data?.repository_count)} helper="Authorized GitHub repositories" tone="violet" /></button>
+        <button type="button" aria-label="View open issues" onClick={() => navigate("/issues")}><PremiumMetricCard icon={CircleDot} label="Open issues" value={count(data?.open_issue_count)} helper="Synchronized open issues" tone="green" /></button>
+        <button type="button" aria-label="View workflow runs" onClick={() => navigate("/engineering-plan")}><PremiumMetricCard icon={GitBranch} label="Workflow runs" value={count(data?.workflow_count)} helper="Saved engineering runs" tone="blue" /></button>
+        <button type="button" aria-label="View completed workflows" onClick={() => navigate("/reports")}><PremiumMetricCard icon={CircleCheck} label="Completed workflows" value={count(data?.workflow_status_counts.completed)} helper="Completed saved runs" tone="amber" /></button>
       </section>
 
-      <div className="dashboard-content-grid">
+      {isWorkspaceEmpty ? <section className="dashboard-zero-grid" aria-label="Get started with DevPilot">
+        <article className="dashboard-zero-card">
+          <div className="dashboard-zero-card__heading"><span><FileSearch size={19} /></span><div><h2>Recent Activity</h2><p>Your latest engineering activity will appear here.</p></div></div>
+          <img src={activityEmptyIllustration} alt="" />
+          <h3>No engineering activity yet</h3>
+          <p>Connect a repository and analyze your first issue to begin a saved engineering workflow.</p>
+          <div className="dashboard-zero-card__actions"><button onClick={() => navigate("/repositories")}><FolderOpen size={16} />Connect repository</button><button className="is-secondary" onClick={() => navigate("/issues")}><Sparkles size={16} />Analyze first issue</button></div>
+        </article>
+        <article className="dashboard-zero-card">
+          <div className="dashboard-zero-card__heading"><span><GitBranch size={19} /></span><div><h2>Workflow Overview</h2><p>Track approved plans from analysis through publication.</p></div></div>
+          <img src={workflowEmptyIllustration} alt="" />
+          <h3>No workflows yet</h3>
+          <p>Approved engineering plans become human-controlled workflow runs with saved stages and results.</p>
+          <div className="dashboard-zero-card__actions"><button onClick={() => navigate("/issues")}><Sparkles size={16} />Analyze first issue</button><button className="is-secondary" onClick={() => navigate("/repositories")}><FolderOpen size={16} />Connect repository</button></div>
+        </article>
+      </section> : <div className="dashboard-content-grid">
         <div className="dashboard-column">
           <section className="dashboard-panel dashboard-panel--repositories" aria-labelledby="dashboard-repositories">
             <div className="dashboard-panel-heading"><div><FolderOpen size={19} aria-hidden="true" /><h2 id="dashboard-repositories">Connected repositories</h2></div><button type="button" onClick={() => navigate("/repositories")}>View all <ArrowRight size={15} aria-hidden="true" /></button></div>
@@ -109,7 +131,7 @@ export default function DashboardPage() {
             {activeRun && <section className="dashboard-panel dashboard-active-run"><div className="dashboard-panel-heading"><div><GitBranch size={19} aria-hidden="true" /><h2>Active workflow</h2></div></div><button type="button" onClick={() => openRun(activeRun)}><strong>#{activeRun.issue_number} {activeRun.issue_title}</strong><span>{activeRun.repository_full_name} · {activeRun.completed_tasks}/{activeRun.task_count} tasks</span><em className={`dashboard-status dashboard-status--${workflowTone(activeRun.status)}`}>{activeRun.status.replaceAll("_", " ")}</em></button></section>}
           </aside>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

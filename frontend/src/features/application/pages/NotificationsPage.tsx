@@ -100,7 +100,13 @@ export default function NotificationsPage() {
       <div className="notifications-tabs" role="tablist" aria-label="Notification category">{tabs.map((tab) => <button key={tab.value} type="button" role="tab" aria-selected={activeTab === tab.value} onClick={() => setTab(tab.value)}>{tab.label}<span>{tabCount(tab.value)}</span></button>)}</div>
       <button className="notifications-read-all" disabled={markingAll || !data?.summary.unread} onClick={() => void readAll()}>{markingAll ? <RefreshCw className="is-spinning" size={15} /> : <CheckCheck size={15} />}{markingAll ? "Updating…" : "Mark all read"}</button>
     </section>
-    <div className="notifications-layout">
+    {data && data.summary.total === 0 && !hasFilters ? <section className="notifications-empty-showcase" aria-labelledby="notifications-empty-title">
+      <img src={emptyNotifications} alt="" />
+      <span>You’re all caught up!</span>
+      <h2 id="notifications-empty-title">No notifications yet</h2>
+      <p>Plan decisions, workflow outcomes and publication updates will appear here when DevPilot records them.</p>
+      <div><button onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? "is-spinning" : ""} size={15} />Refresh</button><button className="is-secondary" onClick={() => navigate("/dashboard")}>Return to Dashboard</button></div>
+    </section> : <div className="notifications-layout">
       <section className="notifications-feed" aria-labelledby="notification-feed-title">
         <header><div><h2 id="notification-feed-title">Activity feed</h2><p>{effectiveUnreadOnly ? "Unread saved events" : "Newest saved events first"}</p></div><button aria-label="Refresh notifications" disabled={loading} onClick={() => void load()}><RefreshCw className={loading ? "is-spinning" : ""} size={15} /> Refresh</button></header>
         {loading && !data ? <div className="notifications-skeleton" aria-label="Loading notifications">{[1, 2, 3, 4].map((item) => <span key={item}><i /><b /><em /></span>)}</div> : data?.notifications.length ? <ul className="notification-feed-list">{data.notifications.map((item) => {
@@ -122,6 +128,6 @@ export default function NotificationsPage() {
         </div>
         <div className="notifications-filter-panel__note"><Inbox size={17} /><p><strong>Real records only</strong><span>Counts and filters come from notifications saved for your account.</span></p></div>
       </aside>
-    </div>
+    </div>}
   </main>;
 }
