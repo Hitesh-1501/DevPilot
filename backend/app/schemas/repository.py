@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -20,6 +21,7 @@ class RepositoryResponse(BaseModel):
     default_branch: str
     html_url: str
     language: str | None
+    github_updated_at: datetime | None
 
 
 class RepositoryPaginationMeta(BaseModel):

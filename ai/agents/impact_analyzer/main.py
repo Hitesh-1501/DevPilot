@@ -17,6 +17,15 @@ def _module(path: str) -> str:
     return "/".join(parts[:2]) if len(parts) > 1 else path
 
 
+def _canonical_path(path: object) -> str:
+    if not isinstance(path, str):
+        return ""
+    normalized = path.strip().replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return PurePosixPath(normalized).as_posix() if normalized else ""
+
+
 def _json_dependencies(content: str | None) -> dict[str, str] | None:
     if content is None:
         return {}
@@ -66,7 +75,7 @@ class ImpactAnalyzerAgent:
         repository_understanding: dict[str, Any] | None,
     ) -> ImpactAnalysisResult:
         changed_paths = {
-            str(file["path"])
+            _canonical_path(file["path"])
             for change in changes
             for file in (change.get("files") or [])
             if file.get("path")
@@ -119,7 +128,8 @@ class ImpactAnalyzerAgent:
         components: list[AffectedComponent] = []
         seen: set[tuple[str, str, str]] = set()
         for relation in (repository_understanding or {}).get("relationships", []):
-            source, target = relation.get("source"), relation.get("target")
+            source = _canonical_path(relation.get("source"))
+            target = _canonical_path(relation.get("target"))
             if source in changed_paths:
                 changed, evidence_path = source, target
             elif target in changed_paths:
@@ -163,6 +173,7 @@ class ImpactAnalyzerAgent:
             regression.append("Run focused tests for each changed module in a disposable environment.")
 
         return ImpactAnalysisResult(
+            changed_files=sorted(changed_paths),
             modified_modules=modules,
             affected_components=components,
             dependency_changes=dependencies,

@@ -18,6 +18,7 @@ def payload(**overrides):
         "files": [{"path": "src/helper.py", "action": "modify", "explanation": "Handle empty input.",
                    "new_content": "def helper(value):\n    return value or ''\n", "patch": None, "original_content": None}],
         "risk_notes": "Review callers.", "dependencies_added": [],
+        "requirement_evidence": [{"requirement": "Handle empty input", "paths": ["src/helper.py"], "explanation": "Return an empty string when the input is missing."}],
     }
     value.update(overrides)
     return value
@@ -66,6 +67,12 @@ def test_structured_contract_rejects_extra_fields():
         CodeChangeResult.model_validate({**payload(), "unexpected": True})
 
 
+def test_unified_diff_preserves_removals_context_and_missing_final_newlines():
+    diff = generate_unified_diff("src/helper.py", "keep\nold", "keep\nnew")
+    assert " keep\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n" in diff
+    assert diff.startswith("--- a/src/helper.py\n+++ b/src/helper.py\n@@")
+
+
 @pytest.mark.asyncio
 async def test_agent_can_create_an_explicit_context_file():
     create = payload()
@@ -76,6 +83,9 @@ async def test_agent_can_create_an_explicit_context_file():
         "patch": None, "original_content": None,
     }]
     create_context = context()
+    create_context["task"]["type"] = "documentation"
+    create_context["task"]["description"] = "Add the approved Markdown smoke marker."
+    create["requirement_evidence"] = [{"requirement": "Add the approved Markdown smoke marker.", "paths": ["devpilot-publication-smoke.md"], "explanation": "Add the requested Markdown marker."}]
     create_context["task"]["related_files"] = ["devpilot-publication-smoke.md"]
     create_context["files"] = [{
         "path": "devpilot-publication-smoke.md", "role": "human-approved new file",
@@ -85,4 +95,4 @@ async def test_agent_can_create_an_explicit_context_file():
     result = await CodingAgent(CodingLLM(create)).generate_code_change(create_context)
 
     assert result.files[0].original_content is None
-    assert result.files[0].patch.startswith("--- a/devpilot-publication-smoke.md")
+    assert result.files[0].patch.startswith("--- /dev/null\n+++ b/devpilot-publication-smoke.md\n")

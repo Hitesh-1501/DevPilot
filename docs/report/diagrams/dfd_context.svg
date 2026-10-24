@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="850" viewBox="0 0 1500 850"><rect width="100%" height="100%" fill="white"/>
+<rect x="20" y="280" width="360" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="200.0" y="352.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Developer</text>
+<text x="200.0" y="389.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Issue selection +</text>
+<text x="200.0" y="426.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">decisions</text>
+<ellipse cx="750.0" cy="380.0" rx="160.0" ry="100.0" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="352.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">0 DevPilot</text>
+<text x="750.0" y="389.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Engineering</text>
+<text x="750.0" y="426.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">execution</text>
+<rect x="1120" y="280" width="360" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1300.0" y="352.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub</text>
+<text x="1300.0" y="389.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Source / identity /</text>
+<text x="1300.0" y="426.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PR</text>
+<rect x="550" y="650" width="400" height="160" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="721.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Gemini provider</text>
+<text x="750.0" y="758.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Structured AI output</text>
+<polyline points="380,335 590,335" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="590,335 576.1840850899567,340.84127513462977 576.1840850899567,329.15872486537023" fill="#475569"/>
+<text x="485" y="318.0" text-anchor="middle" font-family="Arial" font-size="25" font-weight="400">Selections</text>
+<polyline points="590,425 380,425" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="380,425 393.81591491004326,419.15872486537023 393.81591491004326,430.84127513462977" fill="#475569"/>
+<text x="485" y="458.0" text-anchor="middle" font-family="Arial" font-size="25" font-weight="400">Saved outcomes</text>
+<polyline points="910,335 1120,335" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1120,335 1106.1840850899566,340.84127513462977 1106.1840850899566,329.15872486537023" fill="#475569"/>
+<text x="1015" y="318.0" text-anchor="middle" font-family="Arial" font-size="25" font-weight="400">API requests</text>
+<polyline points="1120,425 910,425" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="910,425 923.8159149100433,419.15872486537023 923.8159149100433,430.84127513462977" fill="#475569"/>
+<text x="1015" y="458.0" text-anchor="middle" font-family="Arial" font-size="25" font-weight="400">Source / results</text>
+<polyline points="700,480 700,650" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="700,650 694.1587248653702,636.1840850899567 705.8412751346298,636.1840850899567" fill="#475569"/>
+<text x="490" y="573.0" text-anchor="middle" font-family="Arial" font-size="25" font-weight="400">Bounded context</text>
+<polyline points="800,650 800,480" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="800,480 805.8412751346298,493.81591491004326 794.1587248653702,493.81591491004326" fill="#475569"/>
+<text x="1015" y="573.0" text-anchor="middle" font-family="Arial" font-size="25" font-weight="400">Untrusted model output</text>
+<rect x="20" y="280" width="360" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="200.0" y="352.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Developer</text>
+<text x="200.0" y="389.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Issue selection +</text>
+<text x="200.0" y="426.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">decisions</text>
+<ellipse cx="750.0" cy="380.0" rx="160.0" ry="100.0" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="352.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">0 DevPilot</text>
+<text x="750.0" y="389.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Engineering</text>
+<text x="750.0" y="426.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">execution</text>
+<rect x="1120" y="280" width="360" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1300.0" y="352.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub</text>
+<text x="1300.0" y="389.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Source / identity /</text>
+<text x="1300.0" y="426.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PR</text>
+<rect x="550" y="650" width="400" height="160" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="721.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Gemini provider</text>
+<text x="750.0" y="758.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Structured AI output</text></svg>

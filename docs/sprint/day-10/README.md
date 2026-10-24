@@ -55,3 +55,17 @@ Authenticated visual QA is still required, especially Dashboard, issue detail, a
 Manual procedure: run the backend and frontend locally; sign in through GitHub in your usual browser; open each route using an existing authorized test issue and approved workflow; capture one desktop and one mobile screenshot of Dashboard, AI Analysis, Engineering Plan, and Workflow (including code diff/publication area). Review the screenshots for clipping, hierarchy, and truthful statuses. If the authenticated browser remains inaccessible to Codex, provide those screenshots for correction.
 
 Day 10 visual acceptance remains pending that authenticated pass. Do not start Day 11, merge, push, or deploy on this evidence alone.
+
+## Section 04 progress
+
+Repository and issue management now use the six approved Section 04 targets across all seven route contexts. Repository identity and tabs are shared, branch protection is reported conservatively, global and repository-scoped issue browsing remain distinct, issue Markdown is rendered safely, and settings expose only the branch and Workflow Notifications controls whose runtime behavior is verified. Authenticated browser checks covered real repository, branch, configuration, and Issue #1 records without GitHub writes. Build, lint, and focused configuration tests pass. See the [Section 04 report](section-04/README.md) and [visual comparison](section-04/VISUAL_COMPARISON.md).
+
+The Section 04 browser supplied a narrow tablet viewport; its true 1440 px and 390 px captures remain pending.
+
+## Section 05 progress
+
+AI Analysis and Engineering Plan now have the seven requested functional view states, including URL-addressable Task Breakdown, Plan Review, and Plan Approved views. Section 05.1 fixes accidental regeneration: reopening uses the exact persisted plan, while only explicit regeneration appends a version and requires fresh approval. Required-file candidates can carry an optional saved action and task association, but remain unverified until pinned-revision repository inspection. Authenticated browser checks covered real saved history plus deterministic no-provider loading/error fixtures. See the [Section 05 report](section-05/README.md), [regeneration fix](section-05/REGENERATION_BUG_FIX.md), and [plain-text update](section-05/DAY_10_SECTION_05_1_UPDATE.txt). Day 10 is not complete.
+
+## Section 06 progress
+
+AI Workflow and Coding Agent execution now use a persisted-run workspace with an execution-stage rail, focused central view, and real activity history. Overview, Coordinator, runtime tasks, Coding Agent execution, proposed changes, multi-file diff, coding-complete and failure-recovery states are URL-addressable and safe to inspect without rerunning agents. Selected active runs now poll correctly, while coding progress remains indeterminate because the backend exposes no measurable percentage. Coding completion hands off explicitly to the existing post-coding review and publication lifecycle without claiming tests passed or a pull request exists. See the [Section 06 report](section-06/README.md), [route/state audit](section-06/ROUTES_AND_EXECUTION_STATES.md), and [navigation rules](section-06/NAVIGATION_AND_STATES.md). Section 07 has not started, and Day 10 is not complete.

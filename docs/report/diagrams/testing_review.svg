@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1190" viewBox="0 0 1500 1190"><rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Validated saved</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">proposals</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Impact Analyzer</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Evidence +</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">recommendations</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Testing Agent</text>
+<text x="250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Plan allowed checks</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="369.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Explicit isolated</text>
+<text x="750.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">execution</text>
+<text x="750.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Allowed Python commands</text>
+<text x="750.0" y="480.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">only</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Unavailable /</text>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">unsupported</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Persist not_run; no</text>
+<text x="250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">coverage</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Actual command result</text>
+<text x="750.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Passed / failed /</text>
+<text x="750.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">timeout</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="929.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">AI review + developer</text>
+<text x="250.0" y="966.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">decision</text>
+<text x="250.0" y="1003.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Advisory versus human</text>
+<text x="250.0" y="1040.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">approval</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Publication gate</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Failed blocks; not_run</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">acknowledged</text>
+<polyline points="460,135.0 540,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,135.0 526.1840850899567,140.84127513462977 526.1840850899567,129.15872486537023" fill="#475569"/>
+<polyline points="750.0,235 750.0,280 500,280 500,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="460,415.0 540,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,415.0 526.1840850899567,420.84127513462977 526.1840850899567,409.15872486537023" fill="#475569"/>
+<polyline points="250.0,515 250.0,595" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="250.0,595 244.15872486537023,581.1840850899567 255.84127513462977,581.1840850899567" fill="#475569"/>
+<polyline points="750.0,515 750.0,595" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750.0,595 744.1587248653702,581.1840850899567 755.8412751346298,581.1840850899567" fill="#475569"/>
+<polyline points="750.0,795 750.0,840 480,840 480,975.0 460,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,975.0 473.81591491004326,969.1587248653702 473.81591491004326,980.8412751346298" fill="#475569"/>
+<polyline points="250.0,795 250.0,875" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="250.0,875 244.15872486537023,861.1840850899567 255.84127513462977,861.1840850899567" fill="#475569"/>
+<polyline points="460,975.0 540,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,975.0 526.1840850899567,980.8412751346298 526.1840850899567,969.1587248653702" fill="#475569"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Validated saved</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">proposals</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Impact Analyzer</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Evidence +</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">recommendations</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Testing Agent</text>
+<text x="250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Plan allowed checks</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="369.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Explicit isolated</text>
+<text x="750.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">execution</text>
+<text x="750.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Allowed Python commands</text>
+<text x="750.0" y="480.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">only</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Unavailable /</text>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">unsupported</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Persist not_run; no</text>
+<text x="250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">coverage</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Actual command result</text>
+<text x="750.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Passed / failed /</text>
+<text x="750.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">timeout</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="929.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">AI review + developer</text>
+<text x="250.0" y="966.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">decision</text>
+<text x="250.0" y="1003.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Advisory versus human</text>
+<text x="250.0" y="1040.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">approval</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Publication gate</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Failed blocks; not_run</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">acknowledged</text></svg>

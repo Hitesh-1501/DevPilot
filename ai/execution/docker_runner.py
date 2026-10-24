@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -70,7 +71,13 @@ class DockerTestRunner:
     @staticmethod
     def _validate_command(command: list[str], artifacts: dict[str, str]) -> None:
         allowed_compile = command == ["python", "-m", "compileall", "-q", "."]
-        test_paths = [path for path in artifacts if PurePosixPath(path).name.startswith("test_") and path.endswith(".py")]
+        test_paths = [
+            path for path in artifacts
+            if path.endswith(".py") and (
+                PurePosixPath(path).name.startswith("test_")
+                or PurePosixPath(path).name.endswith("_test.py")
+            )
+        ]
         allowed_pytest = (
             len(command) >= 5
             and command[:5] == ["python", "-m", "pytest", "-q", "-p"]
@@ -79,7 +86,20 @@ class DockerTestRunner:
             and command[6:]
             and set(command[6:]).issubset(set(test_paths))
         )
-        if not (allowed_compile or allowed_pytest):
+        allowed_node_check = (
+            len(command) == 3
+            and command[:2] == ["node", "--check"]
+            and command[2] in artifacts
+            and command[2].endswith((".js", ".mjs", ".cjs"))
+        )
+        allowed_typescript = (
+            command == [
+                "tsc", "--noEmit", "--pretty", "false", "--incremental", "false",
+                "--project", "tsconfig.json",
+            ]
+            and "tsconfig.json" in artifacts
+        )
+        if not (allowed_compile or allowed_pytest or allowed_node_check or allowed_typescript):
             raise DockerExecutionError("The requested test command is not allowlisted.")
 
     @staticmethod
@@ -90,8 +110,8 @@ class DockerTestRunner:
         }
 
     def run(self, artifacts: dict[str, str], commands: list[list[str]]) -> list[TestCommandResult]:
-        if not commands or len(commands) > 2:
-            raise DockerExecutionError("One or two server-selected commands are required.")
+        if not commands or len(commands) > 4:
+            raise DockerExecutionError("One to four server-selected commands are required.")
         for command in commands:
             self._validate_command(command, artifacts)
         if shutil.which("docker") is None:
@@ -169,7 +189,17 @@ class DockerTestRunner:
         text = output.decode("utf-8", errors="replace")
         if len(output) == self.limits.max_output_bytes:
             text += "\n[output truncated by DevPilot]"
+        passed_count = _summary_count(text, "passed")
+        failed_count = _summary_count(text, "failed")
+        skipped_count = _summary_count(text, "skipped")
         return TestCommandResult(
             command=" ".join(command), status=status, exit_code=exit_code,
             duration_ms=int((time.monotonic() - started) * 1000), output=text,
+            passed_count=passed_count, failed_count=failed_count,
+            skipped_count=skipped_count,
         )
+
+
+def _summary_count(output: str, label: str) -> int | None:
+    matches = re.findall(rf"(?<!\w)(\d+)\s+{label}(?!\w)", output, flags=re.IGNORECASE)
+    return int(matches[-1]) if matches else None

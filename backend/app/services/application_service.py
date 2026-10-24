@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from collections import Counter, defaultdict
 from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,7 @@ from app.schemas.application import (
     SettingsRepository,
     SettingsResponse,
     WorkflowSummary,
+    ReportTrendPoint,
 )
 
 
@@ -33,6 +35,7 @@ def _workflow_summary(row) -> WorkflowSummary:
         issue_title=issue_title,
         plan_id=run.plan_id,
         status=run.status,
+        current_stage=run.current_stage,
         task_count=len(tasks),
         completed_tasks=sum(task.get("status") == "completed" for task in tasks),
         failed_tasks=sum(task.get("status") == "failed" for task in tasks),
@@ -45,6 +48,27 @@ def _workflow_summary(row) -> WorkflowSummary:
         created_at=run.created_at,
         updated_at=run.updated_at,
         completed_at=run.completed_at,
+    )
+
+
+def _is_successful_report_run(row) -> bool:
+    status, _, tasks, context, *_ = row
+    post_change = (context or {}).get("post_change") or {}
+    return bool(
+        status == "completed"
+        and tasks
+        and all(task.get("status") == "completed" for task in tasks)
+        and any(bool(task.get("code_change")) for task in tasks)
+        and post_change.get("status") == "completed"
+    )
+
+
+def _is_failed_report_run(row) -> bool:
+    status, _, tasks, context, *_ = row
+    return bool(
+        status == "failed"
+        or any(task.get("status") == "failed" for task in (tasks or []))
+        or ((context or {}).get("post_change") or {}).get("status") == "failed"
     )
 
 
@@ -77,25 +101,39 @@ class ApplicationService:
         )
 
     async def reports(self, user_id: uuid.UUID, **filters) -> ReportListResponse:
-        rows, total, status_counts, terminal_rows = await self.repository.reports(user_id, **filters)
+        rows, total, status_counts, aggregate_rows = await self.repository.reports(user_id, **filters)
         page, per_page = filters["page"], filters["per_page"]
         pages = math.ceil(total / per_page) if total else 0
+        terminal_rows = [row for row in aggregate_rows if row[0] in {"completed", "failed", "cancelled"}]
         terminal = len(terminal_rows)
-        successful = sum(
-            status == "completed"
-            and bool(tasks)
-            and all(
-                task.get("status") == "completed" and bool(task.get("code_change"))
-                for task in (tasks or [])
-            )
-            for status, tasks in terminal_rows
-        )
+        successful = sum(_is_successful_report_run(row) for row in terminal_rows)
+        failed = sum(_is_failed_report_run(row) for row in aggregate_rows)
+        durations = [
+            (completed_at - created_at).total_seconds()
+            for *_, created_at, _, completed_at in aggregate_rows
+            if completed_at is not None and completed_at >= created_at
+        ]
+        stage_counts = Counter((current_stage or "not_started") for _, current_stage, *_ in aggregate_rows)
+        daily = defaultdict(lambda: {"total": 0, "successful": 0})
+        for row in aggregate_rows:
+            created_at = row[4]
+            daily[created_at.date()]["total"] += 1
+            daily[created_at.date()]["successful"] += int(_is_successful_report_run(row))
+        last_updated_at = max((row[5] for row in aggregate_rows), default=None)
         return ReportListResponse(
             runs=[_workflow_summary(row) for row in rows],
             status_counts=status_counts,
             successful_run_count=successful,
             terminal_run_count=terminal,
             success_rate_percent=(round(successful * 100 / terminal, 1) if terminal else None),
+            failed_run_count=failed,
+            average_duration_seconds=(round(sum(durations) / len(durations), 1) if durations else None),
+            last_updated_at=last_updated_at,
+            stage_counts=dict(stage_counts),
+            trend=[
+                ReportTrendPoint(date=day, total=counts["total"], successful=counts["successful"])
+                for day, counts in sorted(daily.items())
+            ],
             pagination=Pagination(
                 page=page, per_page=per_page, total_count=total, total_pages=pages,
                 has_next=page < pages, has_previous=page > 1,

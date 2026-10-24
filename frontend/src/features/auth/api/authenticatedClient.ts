@@ -5,6 +5,7 @@ import { useOnboardingStore } from "../../onboarding/store/onboardingStore";
 import { useProfileStore } from "../store/profileStore";
 import { useAuthStore } from "../store/authStore";
 import { refreshAccessToken } from "./authApi";
+import { rememberSessionExpired } from "../utils/sessionNotice";
 
 export const authenticatedClient = axios.create({
   baseURL: API_BASE_URL,
@@ -72,6 +73,7 @@ async function getRefreshedAccessToken(): Promise<string> {
 function redirectToLogin() {
   if (redirectingToLogin) return;
   redirectingToLogin = true;
+  rememberSessionExpired();
 
   useOnboardingStore.getState().resetOnboarding();
   useProfileStore.getState().clearProfile();

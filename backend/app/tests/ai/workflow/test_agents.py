@@ -127,6 +127,7 @@ def test_single_task_carries_human_approved_new_file_scope():
         "rollback_plan": "Discard the proposal.",
         "required_files": [{
             "path": "devpilot-publication-smoke.md",
+            "action": "create",
             "rationale": "Exact human-approved smoke marker.",
         }],
         "estimated_effort": "Small unmeasured change.",
@@ -137,6 +138,73 @@ def test_single_task_carries_human_approved_new_file_scope():
 
     assert result.authorized_create_files == ["devpilot-publication-smoke.md"]
     assert "devpilot-publication-smoke.md" in result.related_files
+
+
+def test_task_preserves_twelve_approved_verified_files_and_rejects_larger_scope():
+    paths = [f"src/feature/File{index}.kt" for index in range(12)]
+    plan = make_plan([task("T1", title="Update the approved Kotlin feature files")])
+    plan.tasks[0].proposed_files = paths
+    plan.review_details = PlanReviewDetails.model_validate({
+        "business_impact": "Apply one bounded feature correction.",
+        "implementation_risk": "medium",
+        "risk_rationale": "Multiple related Kotlin files are involved.",
+        "rollback_plan": "Discard the saved proposal.",
+        "required_files": [
+            {"path": path, "action": "modify", "rationale": "Approved feature scope."}
+            for path in paths
+        ],
+        "estimated_effort": "Bounded multi-file change.",
+    })
+    understanding = RepositoryUnderstanding(
+        summary="Feature",
+        analysis_mode="ai",
+        relevant_files=[
+            RelevantFile(path=path, relevance="high", role="Feature source", reason="Approved task", confidence=.9)
+            for path in paths
+        ],
+        source_paths=paths,
+    )
+
+    result = TaskBreakdownAgent().break_down(plan, make_analysis(), understanding)[0]
+
+    assert result.related_files == paths
+    assert result.related_files_verified is True
+
+    extra = "src/feature/File12.kt"
+    plan.tasks[0].proposed_files.append(extra)
+    plan.review_details.required_files.append(
+        type(plan.review_details.required_files[0]).model_validate(
+            {"path": extra, "action": "modify", "rationale": "Exceeds the bounded task scope."}
+        )
+    )
+    with pytest.raises(ValueError, match="bounded Coding Agent limit is 12"):
+        TaskBreakdownAgent().break_down(plan, make_analysis(), understanding)
+
+
+def test_unverified_actionless_candidate_does_not_authorize_file_creation():
+    plan = make_plan([task("T1", title="Prepare a repository marker")])
+    plan.tasks[0].proposed_files = ["unverified-marker.md"]
+    plan.review_details = PlanReviewDetails.model_validate({
+        "business_impact": "Record a proposed file candidate.",
+        "implementation_risk": "low",
+        "risk_rationale": "The candidate still requires repository verification.",
+        "rollback_plan": "Discard the proposal.",
+        "required_files": [{
+            "path": "unverified-marker.md",
+            "rationale": "AI-proposed path without a recorded create action.",
+        }],
+        "estimated_effort": "Small unmeasured change.",
+    })
+
+    result = TaskBreakdownAgent().break_down(
+        plan,
+        make_analysis(),
+        _verified_understanding(),
+    )[0]
+
+    assert result.authorized_create_files == []
+    assert result.related_files == ["unverified-marker.md"]
+    assert result.related_files_verified is False
 
 
 def test_coordinator_blocks_unapproved_and_out_of_order():

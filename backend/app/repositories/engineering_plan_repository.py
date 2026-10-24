@@ -48,6 +48,18 @@ class EngineeringPlanRepository:
 
         return result.scalar_one_or_none()
 
+    async def get_latest_by_analysis_id(
+        self,
+        analysis_id: uuid.UUID,
+    ) -> EngineeringPlan | None:
+        result = await self.db.execute(
+            select(EngineeringPlan)
+            .where(EngineeringPlan.analysis_id == analysis_id)
+            .order_by(EngineeringPlan.created_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
     async def list_by_issue_id(
         self,
         issue_id: uuid.UUID,

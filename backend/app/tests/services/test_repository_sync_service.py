@@ -52,6 +52,7 @@ async def test_repository_sync_creates_repository():
                     "Hitesh-1501/AIExpenseTracker"
                 ),
                 "language": "Kotlin",
+                "updated_at": "2026-10-13T08:30:00Z",
             }
 
             service = RepositorySyncService(db)
@@ -73,6 +74,10 @@ async def test_repository_sync_creates_repository():
             assert repository.visibility == "public"
             assert repository.default_branch == "master"
             assert repository.language == "Kotlin"
+            assert repository.github_updated_at is not None
+            assert repository.github_updated_at.isoformat() == (
+                "2026-10-13T08:30:00+00:00"
+            )
 
             # Cleanup
             await db.delete(repository)
@@ -126,6 +131,7 @@ async def test_repository_sync_updates_existing_repository():
                     "test-user/SyncTestRepository"
                 ),
                 "language": "Kotlin",
+                "updated_at": "2026-10-12T08:30:00Z",
             }
 
             service = RepositorySyncService(db)
@@ -152,6 +158,7 @@ async def test_repository_sync_updates_existing_repository():
                 "default_branch": "develop",
                 "private": True,
                 "language": "Java",
+                "updated_at": "2026-10-13T09:45:00Z",
             }
 
             # Second synchronization → UPDATE
@@ -178,6 +185,10 @@ async def test_repository_sync_updates_existing_repository():
             assert updated_repository.default_branch == "develop"
             assert updated_repository.visibility == "private"
             assert updated_repository.language == "Java"
+            assert updated_repository.github_updated_at is not None
+            assert updated_repository.github_updated_at.isoformat() == (
+                "2026-10-13T09:45:00+00:00"
+            )
 
             # Cleanup
             await db.delete(updated_repository)

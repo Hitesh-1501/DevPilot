@@ -24,6 +24,27 @@ def test_no_model_can_claim_repository_verification():
         RequiredFile(path="src/app.py", rationale="Claim", provenance="repository_verified")
 
 
+def test_optional_file_action_is_strict_and_backward_compatible():
+    assert RequiredFile(path="src/app.py", rationale="Candidate").action is None
+    assert RequiredFile(path="src/app.py", rationale="Candidate", action="modify").action == "modify"
+    assert RequiredFile(path="src/app.py", rationale="Candidate").relevance is None
+    assert RequiredFile(path="src/app.py", rationale="Candidate", relevance="high").relevance == "high"
+    with pytest.raises(ValidationError):
+        RequiredFile(path="src/app.py", rationale="Candidate", action="rename")
+    with pytest.raises(ValidationError):
+        RequiredFile(path="src/app.py", rationale="Candidate", relevance="certain")
+
+
+def test_task_file_candidates_must_reference_plan_candidates():
+    payload = {
+        **_VALID_PLAN_PAYLOAD,
+        "tasks": [{**_VALID_PLAN_PAYLOAD["tasks"][0], "proposed_files": ["src/missing.py"]}],
+    }
+    plan = EngineeringPlanResult.model_validate(payload)
+    with pytest.raises(EngineeringPlanValidationError, match="not present"):
+        validate_engineering_plan(plan)
+
+
 def test_legacy_plan_readable_but_not_approvable():
     legacy = EngineeringPlanResult.model_validate({**_VALID_PLAN_PAYLOAD, "review_details": None})
     validate_engineering_plan(legacy)

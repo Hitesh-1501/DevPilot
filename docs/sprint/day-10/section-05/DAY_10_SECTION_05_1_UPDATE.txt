@@ -1,0 +1,38 @@
+DevPilot Day 10 - Section 05.1 Update
+Date: 2026-10-14
+Branch: codex/day-10-ui-redesign
+
+Implemented
+- Fixed accidental Engineering Plan regeneration when reopening a saved plan.
+- Analysis now reads saved plan history and opens the exact persisted plan.
+- Ordinary backend plan generation is idempotent for an analysis.
+- Explicit Regenerate Plan creates an append-only version and requires fresh approval.
+- Approved-plan regeneration requires confirmation and preserves the old approval.
+- Refined Task Breakdown into a connected numbered timeline with clear dependency and AI-estimate labels.
+- Replaced completed-looking approved-task checkmarks with neutral Included in plan labels.
+- Added direct navigation among Plan Overview, Task Breakdown, Approved Plan, and Analysis.
+- Added backward-compatible optional Required File actions: Create, Modify, Delete.
+- Added per-task proposed file candidates tied to the exact plan version.
+- Added safe validation for task/file associations and retained protected-path checks.
+- Kept proposed files explicitly AI-proposed and unverified until pinned-revision repository inspection.
+- Added deterministic development-only loading and provider-error visual fixtures; no Gemini call is made.
+
+Persistence and migrations
+- No database migration was required.
+- New optional values are stored in the existing engineering_plans JSONB tasks and review_details fields.
+- Historical plans without the new fields remain readable.
+
+Verification
+- Backend plan API/service/repository: 33 passed on devpilot_db_pytest_test.
+- Planner contract, prompt, task-breakdown scope: 31 passed.
+- Frontend production build: passed (2,045 modules).
+- Frontend ESLint: passed.
+- Authenticated browser: saved-plan reopening, exact plan navigation, task timeline, approved state, loading fixture, error fixture, and safe fixture exit verified.
+- No live Gemini or GitHub mutation was performed.
+
+Known limitation
+- A pre-existing async provider-timeout test stalled in the local Python 3.13 pytest-asyncio environment. It is not reported as passing. Directly affected contract/workflow and guarded database tests passed.
+
+Status
+- Ready for user review.
+- Do not start Section 06, merge, push, or deploy yet.

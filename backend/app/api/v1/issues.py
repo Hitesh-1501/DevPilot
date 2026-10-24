@@ -175,7 +175,7 @@ async def sync_repository_issues(
     this local copy rather than calling GitHub on every request.
     """
 
-    repository, github_account = await _get_owned_repository(
+    repository, _ = await _get_owned_repository(
         db, current_user, repository_id
     )
 
@@ -613,6 +613,13 @@ async def generate_engineering_plan(
             "issue's most recent completed analysis if omitted."
         ),
     ),
+    regenerate: bool = Query(
+        default=False,
+        description=(
+            "Create a new append-only plan version even when this analysis "
+            "already has a saved plan. Reserved for an explicit user action."
+        ),
+    ),
 ) -> EngineeringPlanResponse:
     """Run the Engineering Planner agent against an issue analysis.
 
@@ -621,13 +628,13 @@ async def generate_engineering_plan(
     `EngineeringPlanService` → the `ai/` engine (generation +
     validation) → a new `EngineeringPlan` row in PostgreSQL.
 
-    Calling this again for the same issue — with the same or a
-    different `analysis_id` — creates a new plan rather than
-    overwriting the last one (see `EngineeringPlan`'s docstring); this
-    is the "regeneration" case, handled by simply always appending.
+    Ordinary generation is idempotent for an analysis: if a saved plan
+    already exists, it is returned without constructing an AI provider.
+    Explicit ``regenerate=true`` creates a new append-only version and
+    preserves every prior plan and approval decision.
     """
 
-    repository, _ = await _get_owned_repository(
+    repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
 
@@ -640,7 +647,9 @@ async def generate_engineering_plan(
     plan_service = EngineeringPlanService(db)
 
     try:
-        plan = await plan_service.generate_plan(repository, issue, analysis)
+        plan = await plan_service.generate_plan(
+            repository, issue, analysis, regenerate=regenerate,
+        )
     except EngineeringPlanApprovalError as error:
         raise AppException(message=str(error), status_code=400, code="ENGINEERING_PLAN_STALE_ANALYSIS") from error
 

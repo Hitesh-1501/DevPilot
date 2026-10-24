@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1100" viewBox="0 0 1500 1100"><rect width="100%" height="100%" fill="white"/>
+<rect x="25" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="166.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">users</text>
+<text x="245.0" y="203.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<rect x="525" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">github_accounts</text>
+<text x="745.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK user_id</text>
+<rect x="1025" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">repositories</text>
+<text x="1245.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK github_account_id</text>
+<rect x="25" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">user_sessions</text>
+<text x="245.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK user_id</text>
+<rect x="525" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">notifications</text>
+<text x="745.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK user_id</text>
+<rect x="1025" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">project_configurations</text>
+<text x="1245.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<rect x="25" y="715" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="827.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">issues</text>
+<text x="245.0" y="864.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="901.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<rect x="525" y="715" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="827.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">issue_analyses</text>
+<text x="745.0" y="864.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="901.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<polyline points="465,175 525,175" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="525,175 511.18408508995674,180.84127513462977 511.18408508995674,169.15872486537023" fill="#475569"/>
+<polyline points="965,175 1025,175" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1025,175 1011.1840850899567,180.84127513462977 1011.1840850899567,169.15872486537023" fill="#475569"/>
+<polyline points="245,315 245,375" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="245,375 239.15872486537023,361.18408508995674 250.84127513462977,361.18408508995674" fill="#475569"/>
+<polyline points="420,315 420,342 745,342 745,375" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="745,375 739.1587248653702,361.18408508995674 750.8412751346298,361.18408508995674" fill="#475569"/>
+<polyline points="1245,315 1245,375" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1245,375 1239.1587248653702,361.18408508995674 1250.8412751346298,361.18408508995674" fill="#475569"/>
+<polyline points="1450,315 1450,354 490,354 490,855 465,855" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="465,855 478.81591491004326,849.1587248653702 478.81591491004326,860.8412751346298" fill="#475569"/>
+<polyline points="465,855 525,855" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="525,855 511.18408508995674,860.8412751346298 511.18408508995674,849.1587248653702" fill="#475569"/>
+<rect x="25" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="166.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">users</text>
+<text x="245.0" y="203.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<rect x="525" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">github_accounts</text>
+<text x="745.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK user_id</text>
+<rect x="1025" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">repositories</text>
+<text x="1245.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK github_account_id</text>
+<rect x="25" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">user_sessions</text>
+<text x="245.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK user_id</text>
+<rect x="525" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">notifications</text>
+<text x="745.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK user_id</text>
+<rect x="1025" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">project_configurations</text>
+<text x="1245.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<rect x="25" y="715" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="827.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">issues</text>
+<text x="245.0" y="864.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="901.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<rect x="525" y="715" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="827.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">issue_analyses</text>
+<text x="745.0" y="864.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="901.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<rect x="477.0" y="134" width="36.0" height="28" fill="white"/>
+<text x="495" y="155.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:1</text>
+<rect x="975.0" y="134" width="40.0" height="28" fill="white"/>
+<text x="995" y="155.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:N</text>
+<rect x="280.0" y="333" width="40.0" height="28" fill="white"/>
+<text x="300" y="354.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:N</text>
+<rect x="605.0" y="311" width="40.0" height="28" fill="white"/>
+<text x="625" y="332.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:N</text>
+<rect x="1279.5" y="333" width="61.0" height="28" fill="white"/>
+<text x="1310" y="354.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:0..1</text>
+<rect x="1100.0" y="325" width="40.0" height="28" fill="white"/>
+<text x="1120" y="346.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:N</text>
+<rect x="475.0" y="814" width="40.0" height="28" fill="white"/>
+<text x="495" y="835.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:N</text>
+<text x="750" y="1087.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">Maximum cardinalities shown; optional child rows may be absent. Cross-figure keys are listed.</text></svg>

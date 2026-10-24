@@ -54,6 +54,23 @@ class TaskStatus(str, Enum):
     FAILED = "failed"
 
 
+def coding_stage_status(tasks: list[dict], saved_status: str = "pending") -> str:
+    """Aggregate proposal progress; RUNNING can be paused for human dispatch."""
+    if not tasks:
+        return saved_status
+    statuses = [task.get("status") for task in tasks]
+    if all(status == TaskStatus.COMPLETED.value for status in statuses):
+        return StageStatus.COMPLETED.value
+    # Task records are the authoritative current outcome. A failed activity
+    # event and an older saved stage value remain history, but must not keep
+    # the stage failed after the same task succeeds on retry.
+    if TaskStatus.FAILED.value in statuses:
+        return StageStatus.FAILED.value
+    if any(status in {TaskStatus.IN_PROGRESS.value, TaskStatus.COMPLETED.value} for status in statuses):
+        return StageStatus.RUNNING.value
+    return StageStatus.PENDING.value
+
+
 # key, label, responsible agent. Order = timeline order.
 STAGE_DEFINITIONS: list[tuple[WorkflowStage, str, str]] = [
     (WorkflowStage.REPOSITORY_ANALYSIS, "Repository Analysis", "Repository Understanding Agent"),
@@ -95,6 +112,7 @@ class ExecutableTask(BaseModel):
     related_files: list[str] = Field(default_factory=list)
     related_files_verified: bool = False  # files were read by the AI
     authorized_create_files: list[str] = Field(default_factory=list)
+    scope_resolutions: list[dict[str, Any]] = Field(default_factory=list)
     expected_outcome: str
     status: TaskStatus = TaskStatus.PENDING
     order: int = 0
@@ -133,6 +151,7 @@ class RepositoryUnderstanding(BaseModel):
     relationships: list[FileRelationship] = Field(default_factory=list)
     affected_areas: list[str] = Field(default_factory=list)
     task_files: dict[str, list[str]] = Field(default_factory=dict)
+    task_scope_resolutions: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     confidence: float | None = None
     files_read: int = 0
     content_chars_sent: int = 0

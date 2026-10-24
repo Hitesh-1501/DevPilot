@@ -40,15 +40,12 @@ class Settings(BaseSettings):
 
     OPENAI_API_KEY: str | None = None
 
-    # Gemini is DevPilot's only wired-up model provider today — see
-    # ai/llm/gemini_client.py. GEMINI_API_KEY is intentionally optional:
-    # unset, the app falls back to a mock client instead of failing to
-    # start, so it stays runnable/testable without a live API key.
+
     GEMINI_API_KEY: str | None = None
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.6-flash"
 
     TEST_RUNNER_ENABLED: bool = False
-    TEST_RUNNER_IMAGE: str = "devpilot-test-runner:day9-1"
+    TEST_RUNNER_IMAGE: str = "devpilot-test-runner:section7"
 
     GITHUB_TOKEN: str | None = None
 
@@ -77,4 +74,4 @@ class Settings(BaseSettings):
     )
 
 
-settings = Settings()
+settings = Settings(**{})

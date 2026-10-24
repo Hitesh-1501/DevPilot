@@ -9,6 +9,7 @@ from app.models.engineering_plan import EngineeringPlan
 from app.models.workflow import WorkflowEvent, WorkflowRun
 from app.models.notification import Notification
 from app.models.publication import WorkflowDocumentationDraft, WorkflowPublication, WorkflowReviewDecision
+from app.models.profile_analytics_snapshot import ProfileAnalyticsSnapshot
 
 __all__ = [
     "GitHubAccount",
@@ -25,4 +26,5 @@ __all__ = [
     "WorkflowDocumentationDraft",
     "WorkflowPublication",
     "WorkflowReviewDecision",
+    "ProfileAnalyticsSnapshot",
 ]

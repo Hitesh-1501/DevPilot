@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ChevronRight, ExternalLink, MessageSquare, Pencil, Sparkles } from "lucide-react";
+import { CalendarDays, ChevronRight, CircleDot, ExternalLink, FileText, MessageSquare, Pencil, Sparkles, Tag, UserRound } from "lucide-react";
 
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import { getRepository, type GitHubRepository } from "../../onboarding/api/githubApi";
 import { getAllIssueComments, getIssue, type Issue, type IssueComment } from "../api/issuesApi";
 import { PriorityBadge, StatusBadge, LabelChip } from "../components/Badge";
 import { ErrorState, LoadingState } from "../components/AsyncState";
+import { IssueMarkdown } from "../components/IssueMarkdown";
 import { derivePriorityFromLabels } from "../utils/priority";
 import { formatDate, formatTimeAgo } from "../utils/formatTime";
 import "../styles/issues-shared.css";
@@ -112,10 +113,8 @@ export default function IssueDetailPage() {
       <div className="issue-detail-grid">
         <div className="issue-detail-main">
           <section className="issue-detail-card">
-            <h2>Description</h2>
-            <p className="issue-detail-body">
-              {issue.body?.trim() ? issue.body : "No description provided."}
-            </p>
+            <div className="issue-detail-card__heading"><span><FileText size={20} /></span><h2>Description</h2></div>
+            {issue.body?.trim() ? <IssueMarkdown value={issue.body} /> : <p className="issue-detail-empty">No description provided.</p>}
           </section>
 
           <section className="issue-detail-card">
@@ -129,7 +128,7 @@ export default function IssueDetailPage() {
             ) : commentsError ? (
               <ErrorState message={commentsError} onRetry={loadComments} />
             ) : comments.length === 0 ? (
-              <p className="issue-detail-empty">No comments yet.</p>
+              <div className="issue-discussion-empty"><span><MessageSquare size={26} /></span><strong>No comments yet</strong><p>Discussion from GitHub will appear here after synchronization.</p></div>
             ) : (
               <ul className="issue-detail-comments">
                 {comments.map((comment) => (
@@ -138,7 +137,7 @@ export default function IssueDetailPage() {
                       <strong>{comment.author_login ?? "unknown"}</strong>
                       <span>{formatTimeAgo(comment.created_at)}</span>
                     </div>
-                    <p>{comment.body}</p>
+                    {comment.body?.trim() ? <IssueMarkdown value={comment.body} /> : <p>No comment text.</p>}
                   </li>
                 ))}
               </ul>
@@ -147,22 +146,22 @@ export default function IssueDetailPage() {
         </div>
 
         <aside className="issue-detail-sidebar">
-          <h2>Issue Information</h2>
+          <h2><CircleDot size={17} /> Issue information</h2>
           <dl>
             <div>
-              <dt>Repository</dt>
-              <dd>{repository?.name ?? "—"}</dd>
+              <dt><MessageSquare size={15} /> Repository</dt>
+              <dd><Link to={`/repositories/${repositoryId}`}>{repository?.name ?? "—"}</Link></dd>
             </div>
             <div>
-              <dt>Reporter</dt>
+              <dt><UserRound size={15} /> Reporter</dt>
               <dd>{issue.author_login ?? "Unknown"}</dd>
             </div>
             <div>
-              <dt>Assignee</dt>
+              <dt><UserRound size={15} /> Assignee</dt>
               <dd>{issue.assignee_login ?? "Unassigned"}</dd>
             </div>
             <div>
-              <dt>Labels</dt>
+              <dt><Tag size={15} /> Labels</dt>
               <dd>
                 {issue.labels.length > 0 ? (
                   <span className="issue-detail-sidebar__labels">
@@ -188,11 +187,11 @@ export default function IssueDetailPage() {
               </dd>
             </div>
             <div>
-              <dt>Created</dt>
+              <dt><CalendarDays size={15} /> Created</dt>
               <dd>{formatDate(issue.github_created_at)}</dd>
             </div>
             <div>
-              <dt>Updated</dt>
+              <dt><CalendarDays size={15} /> Updated</dt>
               <dd>{formatDate(issue.github_updated_at)}</dd>
             </div>
           </dl>

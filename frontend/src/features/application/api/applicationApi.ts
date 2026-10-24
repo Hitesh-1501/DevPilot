@@ -8,6 +8,7 @@ export interface WorkflowSummary {
   issue_title: string;
   plan_id: string;
   status: string;
+  current_stage: string | null;
   task_count: number;
   completed_tasks: number;
   failed_tasks: number;
@@ -49,6 +50,11 @@ export interface ReportsResponse {
   successful_run_count: number;
   terminal_run_count: number;
   success_rate_percent: number | null;
+  failed_run_count: number;
+  average_duration_seconds: number | null;
+  last_updated_at: string | null;
+  stage_counts: Record<string, number>;
+  trend: Array<{ date: string; total: number; successful: number }>;
   pagination: Pagination;
 }
 
@@ -66,6 +72,13 @@ export interface Notification {
 export interface NotificationsResponse {
   notifications: Notification[];
   unread_count: number;
+  summary: {
+    total: number;
+    unread: number;
+    failures: number;
+    approvals: number;
+    categories: Record<string, number>;
+  };
   pagination: Pagination;
 }
 
@@ -82,15 +95,76 @@ export interface SettingsData {
   }>;
 }
 
+export interface ProfileSectionMetadata {
+  status: "available" | "partial" | "unavailable";
+  scope: string;
+  message: string | null;
+  error_code: string | null;
+}
+
+export interface ProfileAnalyticsData {
+  identity: {
+    metadata: ProfileSectionMetadata;
+    username: string | null;
+    name: string | null;
+    avatar_url: string | null;
+    profile_url: string | null;
+    public_repositories: number | null;
+    followers: number | null;
+    following: number | null;
+  };
+  contributions: {
+    metadata: ProfileSectionMetadata;
+    total: number | null;
+    starts_at: string | null;
+    ends_at: string | null;
+    weeks: Array<{ days: Array<{ date: string; count: number; level: string }> }>;
+  };
+  repositories: {
+    metadata: ProfileSectionMetadata;
+    owned_repository_count: number | null;
+    total_stars: number | null;
+  };
+  languages: {
+    metadata: ProfileSectionMetadata;
+    total_bytes: number | null;
+    languages: Array<{ name: string; bytes: number; percentage: number }>;
+  };
+  activity: {
+    metadata: ProfileSectionMetadata;
+    commit_metadata: ProfileSectionMetadata;
+    starts_at: string | null;
+    ends_at: string | null;
+    buckets: Array<{ date: string; commits: number; pull_requests: number; issues: number }>;
+  };
+  cache: {
+    state: "refreshed" | "cached" | "stale" | "unavailable";
+    fetched_at: string | null;
+    expires_at: string | null;
+    source: string;
+    message: string | null;
+  };
+}
+
 export const getDashboard = async () =>
   (await authenticatedClient.get<DashboardData>("/dashboard")).data;
 
+export const getProfileAnalytics = async (refresh = false) =>
+  (await authenticatedClient.get<ProfileAnalyticsData>("/profile/analytics", {
+    params: refresh ? { refresh: true } : undefined,
+  })).data;
+
 export const getReports = async (params: {
   status?: string; repository_id?: string; date_from?: string; date_to?: string;
+  search?: string; sort_by?: "started" | "updated" | "status" | "issue";
+  sort_direction?: "asc" | "desc";
   page?: number; per_page?: number;
 }) => (await authenticatedClient.get<ReportsResponse>("/reports", { params })).data;
 
-export const getNotifications = async (params: { unread_only?: boolean; page?: number; per_page?: number } = {}) =>
+export const getNotifications = async (params: {
+  unread_only?: boolean; category?: "workflow" | "plan" | "publication";
+  date_from?: string; date_to?: string; page?: number; per_page?: number;
+} = {}) =>
   (await authenticatedClient.get<NotificationsResponse>("/notifications", { params })).data;
 
 export const markNotificationRead = async (id: string) =>

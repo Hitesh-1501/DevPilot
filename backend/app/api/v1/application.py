@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,12 +13,14 @@ from app.schemas.application import (
     DashboardResponse,
     NotificationListResponse,
     NotificationResponse,
+    ProfileAnalyticsResponse,
     ReportListResponse,
     SettingsResponse,
 )
 from app.schemas.auth import MessageResponse
 from app.services.application_service import ApplicationService
 from app.services.notification_service import NotificationService
+from app.services.profile_analytics_service import ProfileAnalyticsService
 
 router = APIRouter(tags=["Application"])
 
@@ -25,6 +28,21 @@ router = APIRouter(tags=["Application"])
 @router.get("/dashboard", response_model=DashboardResponse)
 async def get_dashboard(current_user: CurrentUser, db: AsyncSession = Depends(get_db)):
     return await ApplicationService(db).dashboard(current_user.id)
+
+
+@router.get("/profile/analytics", response_model=ProfileAnalyticsResponse)
+async def get_profile_analytics(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    refresh: bool = Query(default=False),
+):
+    """Return cached, read-only GitHub analytics for the authenticated user."""
+
+    response = await ProfileAnalyticsService(db).get(
+        current_user.id, force_refresh=refresh
+    )
+    await db.commit()
+    return response
 
 
 @router.get("/reports", response_model=ReportListResponse)
@@ -35,6 +53,9 @@ async def list_reports(
     repository_id: uuid.UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    search: str | None = Query(default=None, max_length=120),
+    sort_by: str = Query(default="started", pattern="^(started|updated|status|issue)$"),
+    sort_direction: str = Query(default="desc", pattern="^(asc|desc)$"),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
 ):
@@ -44,7 +65,8 @@ async def list_reports(
         )
     return await ApplicationService(db).reports(
         current_user.id, status=status, repository_id=repository_id,
-        date_from=date_from, date_to=date_to, page=page, per_page=per_page,
+        date_from=date_from, date_to=date_to, search=search,
+        sort_by=sort_by, sort_direction=sort_direction, page=page, per_page=per_page,
     )
 
 
@@ -53,11 +75,20 @@ async def list_notifications(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
     unread_only: bool = False,
+    category: Literal["workflow", "plan", "publication"] | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
 ):
+    if date_from and date_to and date_from > date_to:
+        raise AppException(
+            "date_from must be on or before date_to.", status_code=400,
+            code="NOTIFICATION_DATE_RANGE_INVALID",
+        )
     return await NotificationService(db).list(
-        current_user.id, unread_only=unread_only, page=page, per_page=per_page
+        current_user.id, unread_only=unread_only, category=category,
+        date_from=date_from, date_to=date_to, page=page, per_page=per_page,
     )
 
 

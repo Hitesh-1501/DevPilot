@@ -1,0 +1,1289 @@
+{
+  "master_sha256": "977dcbf227e27f6852a6004169469dfd52b36e9c111305ef624076c939e07bdf",
+  "logo_bytes_identical": true,
+  "logo_anchor_identical": true,
+  "institutional_fixed_text_preserved": true,
+  "template_opaque_parts": {
+    "word/theme/theme1.xml": true,
+    "word/numbering.xml": false,
+    "word/fontTable.xml": false,
+    "word/footnotes.xml": false,
+    "word/endnotes.xml": false,
+    "customXml/item1.xml": true
+  },
+  "forbidden_placeholder_tokens": [],
+  "unclosed_fields": 0,
+  "sections": [
+    {
+      "size_inches": [
+        8.2708,
+        11.6944
+      ],
+      "margins_inches": {
+        "top_margin": 1.0,
+        "bottom_margin": 1.0,
+        "left_margin": 1.3,
+        "right_margin": 0.7
+      }
+    },
+    {
+      "size_inches": [
+        8.2708,
+        11.6944
+      ],
+      "margins_inches": {
+        "top_margin": 1.5,
+        "bottom_margin": 1.3,
+        "left_margin": 1.3,
+        "right_margin": 0.7
+      }
+    },
+    {
+      "size_inches": [
+        8.2681,
+        11.6931
+      ],
+      "margins_inches": {
+        "top_margin": 1.0,
+        "bottom_margin": 1.15,
+        "left_margin": 1.5,
+        "right_margin": 0.6
+      }
+    },
+    {
+      "size_inches": [
+        8.2681,
+        11.6931
+      ],
+      "margins_inches": {
+        "top_margin": 1.0,
+        "bottom_margin": 1.15,
+        "left_margin": 1.5,
+        "right_margin": 0.6
+      }
+    }
+  ],
+  "styles": {
+    "Report Body": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": 1.5
+    },
+    "Report First": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": 1.5
+    },
+    "Report Chapter": {
+      "font": "Times New Roman",
+      "pt": 20.0,
+      "line_spacing": 1.5
+    },
+    "Report Section": {
+      "font": "Times New Roman",
+      "pt": 18.0,
+      "line_spacing": 1.5
+    },
+    "Report Subsection": {
+      "font": "Times New Roman",
+      "pt": null,
+      "line_spacing": 1.5
+    },
+    "Chapter Label": {
+      "font": "Times New Roman",
+      "pt": 16.0,
+      "line_spacing": 1.5
+    },
+    "Report Caption": {
+      "font": "Garamond",
+      "pt": 12.0,
+      "line_spacing": 1.5
+    },
+    "Report Table": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": null
+    },
+    "Report Code": {
+      "font": "Courier New",
+      "pt": 9.0,
+      "line_spacing": null
+    },
+    "Report Reference": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": 1.5
+    },
+    "Report Code Label": {
+      "font": "Times New Roman",
+      "pt": 14.0,
+      "line_spacing": 1.5
+    },
+    "toc 1": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": null
+    },
+    "toc 2": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": null
+    },
+    "toc 3": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": null
+    },
+    "table of figures": {
+      "font": "Times New Roman",
+      "pt": 12.0,
+      "line_spacing": null
+    }
+  },
+  "table_headers_repeated": true,
+  "table_rows_no_split": true,
+  "figure_caption_count": 26,
+  "table_caption_count": 17,
+  "abstract_words": 128,
+  "abstract_italic": true,
+  "pages": 65,
+  "arabic_start_physical": 9,
+  "logical_footer_pages": [
+    "",
+    "",
+    "I",
+    "II",
+    "III",
+    "IV",
+    "V",
+    "VI",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "30",
+    "31",
+    "32",
+    "33",
+    "34",
+    "35",
+    "36",
+    "37",
+    "38",
+    "39",
+    "40",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51",
+    "52",
+    "53",
+    "54",
+    "55",
+    "56",
+    "57"
+  ],
+  "empty_content_pages": [],
+  "out_of_bounds_text": [],
+  "index_fields_checked": 118,
+  "index_failures": [],
+  "index_field_details": [
+    {
+      "bookmark": "index_Page_Index",
+      "target": "Page Index",
+      "cached": "II",
+      "physical_candidates": [
+        4
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "index_List_of_Figures",
+      "target": "List of Figures",
+      "cached": "IV",
+      "physical_candidates": [
+        6
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "index_List_of_Tables",
+      "target": "List of Tables",
+      "cached": "V",
+      "physical_candidates": [
+        7
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "index_Abbreviations",
+      "target": "Abbreviations",
+      "cached": "VI",
+      "physical_candidates": [
+        8
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "index_Nomenclature",
+      "target": "Nomenclature",
+      "cached": "VI",
+      "physical_candidates": [
+        8
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982092",
+      "target": "Abstract",
+      "cached": "1",
+      "physical_candidates": [
+        9
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982093",
+      "target": "1 Introduction",
+      "cached": "2",
+      "physical_candidates": [
+        10
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982094",
+      "target": "1.1 Background and Motivation",
+      "cached": "2",
+      "physical_candidates": [
+        10
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982095",
+      "target": "1.2 Problem Definition",
+      "cached": "3",
+      "physical_candidates": [
+        11
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982096",
+      "target": "1.3 Scope and Objective",
+      "cached": "3",
+      "physical_candidates": [
+        11
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982097",
+      "target": "1.4 Organization of Report",
+      "cached": "4",
+      "physical_candidates": [
+        12
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982098",
+      "target": "1.5 Selection of Life Cycle Model",
+      "cached": "4",
+      "physical_candidates": [
+        12
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982099",
+      "target": "1.6 Summary",
+      "cached": "5",
+      "physical_candidates": [
+        13
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982100",
+      "target": "2 Literature Review",
+      "cached": "6",
+      "physical_candidates": [
+        14
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982101",
+      "target": "2.1 Repository Level Software Engineering Evaluation",
+      "cached": "6",
+      "physical_candidates": [
+        14
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982102",
+      "target": "2.2 Agent Computer Interfaces",
+      "cached": "6",
+      "physical_candidates": [
+        14
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982103",
+      "target": "2.3 Reasoning and Acting",
+      "cached": "7",
+      "physical_candidates": [
+        15
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982104",
+      "target": "2.4 Multi Agent Software Development",
+      "cached": "7",
+      "physical_candidates": [
+        15
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982105",
+      "target": "2.5 Framework and Platform Foundations",
+      "cached": "8",
+      "physical_candidates": [
+        16
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982106",
+      "target": "2.6 Identified Technical Gap",
+      "cached": "8",
+      "physical_candidates": [
+        16
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982107",
+      "target": "2.7 Summary",
+      "cached": "9",
+      "physical_candidates": [
+        17
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982108",
+      "target": "3 Project Planning and Management",
+      "cached": "10",
+      "physical_candidates": [
+        18
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982109",
+      "target": "3.1 Feasibility Study and Risk analysis",
+      "cached": "10",
+      "physical_candidates": [
+        18
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982110",
+      "target": "3.2 Project Scheduling",
+      "cached": "11",
+      "physical_candidates": [
+        19
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982111",
+      "target": "3.3 Effort Allocation and Cost Estimation",
+      "cached": "12",
+      "physical_candidates": [
+        20
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982112",
+      "target": "3.4 Development Resources and Configuration Management",
+      "cached": "13",
+      "physical_candidates": [
+        21
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982113",
+      "target": "4 System Analysis and Design",
+      "cached": "14",
+      "physical_candidates": [
+        22
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982114",
+      "target": "4.1 Requirement Collection and Identification",
+      "cached": "14",
+      "physical_candidates": [
+        22
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982115",
+      "target": "4.2 Hardware and Software Requirement",
+      "cached": "16",
+      "physical_candidates": [
+        24
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982116",
+      "target": "4.3 System Architecture",
+      "cached": "17",
+      "physical_candidates": [
+        25
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982117",
+      "target": "4.3.1 Data and Evidence Boundaries",
+      "cached": "18",
+      "physical_candidates": [
+        26
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982118",
+      "target": "4.4 Data Flow Diagram",
+      "cached": "19",
+      "physical_candidates": [
+        27
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982119",
+      "target": "4.5 UML Diagrams",
+      "cached": "20",
+      "physical_candidates": [
+        28
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982120",
+      "target": "4.6 Database Design",
+      "cached": "24",
+      "physical_candidates": [
+        32
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982121",
+      "target": "4.7 API Interaction and Security Design",
+      "cached": "26",
+      "physical_candidates": [
+        34
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982122",
+      "target": "4.8 Summary",
+      "cached": "27",
+      "physical_candidates": [
+        35
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982123",
+      "target": "5 Coding and Implementation",
+      "cached": "28",
+      "physical_candidates": [
+        36
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982124",
+      "target": "5.1 Algorithms/ Step",
+      "cached": "28",
+      "physical_candidates": [
+        36
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982125",
+      "target": "5.1.1 Coding Proposal Algorithm",
+      "cached": "29",
+      "physical_candidates": [
+        37
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982126",
+      "target": "5.1.2 Unified Diff Generation",
+      "cached": "30",
+      "physical_candidates": [
+        38
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982127",
+      "target": "5.2 Modules in Project",
+      "cached": "30",
+      "physical_candidates": [
+        38
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982128",
+      "target": "5.2.1 Authentication and Repository Configuration",
+      "cached": "31",
+      "physical_candidates": [
+        39
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982129",
+      "target": "5.2.2 Issue Analysis and Engineering Planning",
+      "cached": "32",
+      "physical_candidates": [
+        40
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982130",
+      "target": "5.2.3 Repository Understanding and Task Handling",
+      "cached": "32",
+      "physical_candidates": [
+        40
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982131",
+      "target": "5.2.4 Verification and Post-change Agents",
+      "cached": "32",
+      "physical_candidates": [
+        40
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982132",
+      "target": "5.2.5 Testing Agent and Controlled Execution",
+      "cached": "33",
+      "physical_candidates": [
+        41
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982133",
+      "target": "5.2.6 Human Review and Publication",
+      "cached": "33",
+      "physical_candidates": [
+        41
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982134",
+      "target": "5.3 Workflow State and Recovery",
+      "cached": "34",
+      "physical_candidates": [
+        42
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982135",
+      "target": "5.4 Reports Notifications and Settings",
+      "cached": "35",
+      "physical_candidates": [
+        43
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982136",
+      "target": "6 Testing",
+      "cached": "36",
+      "physical_candidates": [
+        44
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982137",
+      "target": "6.1 Black Box, White Box Testing",
+      "cached": "36",
+      "physical_candidates": [
+        44
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982138",
+      "target": "6.2 Automated / Manual Testing",
+      "cached": "37",
+      "physical_candidates": [
+        45
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982139",
+      "target": "6.3 Testing and Review Process",
+      "cached": "39",
+      "physical_candidates": [
+        47
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982140",
+      "target": "6.4 Known Failures and Regression Corrections",
+      "cached": "40",
+      "physical_candidates": [
+        48
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982141",
+      "target": "6.5 Limitations of the Evaluation",
+      "cached": "40",
+      "physical_candidates": [
+        48
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982142",
+      "target": "6.6 Summary",
+      "cached": "40",
+      "physical_candidates": [
+        48
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982143",
+      "target": "7 Results and Discussion",
+      "cached": "41",
+      "physical_candidates": [
+        49
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982144",
+      "target": "7.1 Application Entry and Repository Context",
+      "cached": "41",
+      "physical_candidates": [
+        49
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982145",
+      "target": "7.2 Analysis Planning and Human Approval",
+      "cached": "43",
+      "physical_candidates": [
+        51
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982146",
+      "target": "7.3 Workflow Preparation and Evidence",
+      "cached": "46",
+      "physical_candidates": [
+        54
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982147",
+      "target": "7.4 Code Proposals and Failure Presentation",
+      "cached": "47",
+      "physical_candidates": [
+        55
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982148",
+      "target": "7.5 Recorded GitHub Publication Outcome",
+      "cached": "49",
+      "physical_candidates": [
+        57
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982149",
+      "target": "7.6 Discussion of Achieved Objectives",
+      "cached": "50",
+      "physical_candidates": [
+        58
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982150",
+      "target": "7.7 Summary",
+      "cached": "50",
+      "physical_candidates": [
+        58
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982151",
+      "target": "8 Conclusion and Future Scope",
+      "cached": "51",
+      "physical_candidates": [
+        59
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982152",
+      "target": "8.1 Conclusion",
+      "cached": "51",
+      "physical_candidates": [
+        59
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982153",
+      "target": "8.2 Limitations",
+      "cached": "51",
+      "physical_candidates": [
+        59
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982154",
+      "target": "8.3 Future Scope",
+      "cached": "52",
+      "physical_candidates": [
+        60
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982155",
+      "target": "8.4 Final Remarks",
+      "cached": "52",
+      "physical_candidates": [
+        60
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982156",
+      "target": "References",
+      "cached": "53",
+      "physical_candidates": [
+        61
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982157",
+      "target": "Publications and Certifications",
+      "cached": "54",
+      "physical_candidates": [
+        62
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982158",
+      "target": "Appendices",
+      "cached": "55",
+      "physical_candidates": [
+        63
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982159",
+      "target": "A Evidence and Reproducibility",
+      "cached": "55",
+      "physical_candidates": [
+        63
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982160",
+      "target": "B API Route Inventory",
+      "cached": "55",
+      "physical_candidates": [
+        63
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982161",
+      "target": "C Screenshot and Diagram Evidence",
+      "cached": "57",
+      "physical_candidates": [
+        65
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982162",
+      "target": "Figure 4.1 Overall implemented system architecture",
+      "cached": "17",
+      "physical_candidates": [
+        25
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982163",
+      "target": "Figure 4.2 DevPilot module responsibilities and handoffs",
+      "cached": "18",
+      "physical_candidates": [
+        26
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982164",
+      "target": "Figure 4.3 Context data flow for developer and external services",
+      "cached": "19",
+      "physical_candidates": [
+        27
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982165",
+      "target": "Figure 4.4 Level one processes and actual persistent stores",
+      "cached": "20",
+      "physical_candidates": [
+        28
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982166",
+      "target": "Figure 4.5 Supported authenticated developer use cases",
+      "cached": "21",
+      "physical_candidates": [
+        29
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982167",
+      "target": "Figure 4.6 GitHub OAuth and repository onboarding flow",
+      "cached": "22",
+      "physical_candidates": [
+        30
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982168",
+      "target": "Figure 4.7 Issue analysis planning history and approval flow",
+      "cached": "23",
+      "physical_candidates": [
+        31
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982169",
+      "target": "Figure 4.8 Agent handoff and dependency controlled task methods",
+      "cached": "24",
+      "physical_candidates": [
+        32
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982170",
+      "target": "Figure 4.9 Identity repository issue and notification entity relationships",
+      "cached": "25",
+      "physical_candidates": [
+        33
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982171",
+      "target": "Figure 4.10 Planning workflow and publication entity relationships",
+      "cached": "25",
+      "physical_candidates": [
+        33
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982172",
+      "target": "Figure 5.1 Coding task claim validation and proposal lifecycle",
+      "cached": "29",
+      "physical_candidates": [
+        37
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982173",
+      "target": "Figure 5.2 Complete human approval and GitHub publication sequence",
+      "cached": "34",
+      "physical_candidates": [
+        42
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982174",
+      "target": "Figure 5.3 Workflow state transitions cancellation and recovery boundaries",
+      "cached": "35",
+      "physical_candidates": [
+        43
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982175",
+      "target": "Figure 6.1 Testing review and truthful publication quality gates",
+      "cached": "39",
+      "physical_candidates": [
+        47
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982176",
+      "target": "Figure 7.1 Actual implemented landing page capture",
+      "cached": "41",
+      "physical_candidates": [
+        49
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982177",
+      "target": "Figure 7.2 Actual GitHub sign in interface capture",
+      "cached": "42",
+      "physical_candidates": [
+        50
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982178",
+      "target": "Figure 7.3 Repository selection interface with deterministic local API fixture",
+      "cached": "42",
+      "physical_candidates": [
+        50
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982179",
+      "target": "Figure 7.4 Earlier actual issue detail showing the publication smoke test scope",
+      "cached": "43",
+      "physical_candidates": [
+        51
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982180",
+      "target": "Figure 7.5 Saved issue context and AI analysis findings in the real application",
+      "cached": "44",
+      "physical_candidates": [
+        52
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982181",
+      "target": "Figure 7.6 Saved engineering plan overview with current approval status",
+      "cached": "44",
+      "physical_candidates": [
+        52
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982182",
+      "target": "Figure 7.7 Saved engineering plan task breakdown and dependencies",
+      "cached": "45",
+      "physical_candidates": [
+        53
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982183",
+      "target": "Figure 7.8 Persisted plan approval with explicit workflow handoff",
+      "cached": "45",
+      "physical_candidates": [
+        53
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982184",
+      "target": "Figure 7.9 Latest Start AI Workflow screen with a saved three task approved plan",
+      "cached": "46",
+      "physical_candidates": [
+        54
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982185",
+      "target": "Figure 7.10 Actual saved repository understanding view with bounded file evidence",
+      "cached": "47",
+      "physical_candidates": [
+        55
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982186",
+      "target": "Figure 7.11 Actual saved unified diff for the Markdown marker proposal",
+      "cached": "48",
+      "physical_candidates": [
+        56
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982187",
+      "target": "Figure 7.12 Actual persisted workflow failure state available for inspection",
+      "cached": "48",
+      "physical_candidates": [
+        56
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982188",
+      "target": "Table 1.1 Scope and implementation boundaries",
+      "cached": "4",
+      "physical_candidates": [
+        12
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982189",
+      "target": "Table 2.1 Comparison of relevant approaches",
+      "cached": "8",
+      "physical_candidates": [
+        16
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982190",
+      "target": "Table 3.1 Risk register and mitigation",
+      "cached": "11",
+      "physical_candidates": [
+        19
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982191",
+      "target": "Table 3.2 Documented development schedule",
+      "cached": "12",
+      "physical_candidates": [
+        20
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982192",
+      "target": "Table 3.3 Resource and effort estimation basis",
+      "cached": "12",
+      "physical_candidates": [
+        20
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982193",
+      "target": "Table 4.1 Functional requirements",
+      "cached": "14",
+      "physical_candidates": [
+        22
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982194",
+      "target": "Table 4.2 Non-functional requirements",
+      "cached": "15",
+      "physical_candidates": [
+        23
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982195",
+      "target": "Table 4.3 Technology and environment requirements",
+      "cached": "16",
+      "physical_candidates": [
+        24
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982196",
+      "target": "Table 4.4 Actual database entities and relationships",
+      "cached": "25",
+      "physical_candidates": [
+        33
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982197",
+      "target": "Table 4.5 Principal API operation groups",
+      "cached": "27",
+      "physical_candidates": [
+        35
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982198",
+      "target": "Table 5.1 Implementation modules and principal source areas",
+      "cached": "31",
+      "physical_candidates": [
+        39
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982199",
+      "target": "Table 6.1 Representative functional and safety test cases",
+      "cached": "36",
+      "physical_candidates": [
+        44
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982200",
+      "target": "Table 6.2 Recorded verification runs and interpretation",
+      "cached": "38",
+      "physical_candidates": [
+        46
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982201",
+      "target": "Table 7.1 Recorded bounded live publication evidence",
+      "cached": "49",
+      "physical_candidates": [
+        57
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982202",
+      "target": "Table 7.2 Implemented capabilities and remaining limits",
+      "cached": "50",
+      "physical_candidates": [
+        58
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982203",
+      "target": "Table A.1 Report source inventory",
+      "cached": "55",
+      "physical_candidates": [
+        63
+      ],
+      "verified": true
+    },
+    {
+      "bookmark": "_Toc242982204",
+      "target": "Table B.1 Complete current API route inventory",
+      "cached": "55",
+      "physical_candidates": [
+        63
+      ],
+      "verified": true
+    }
+  ],
+  "pdf_field_errors": [],
+  "docx_sha256": "e229f0511687e2840ba3b86faf6307c0338eb19c96c3dd1eed6211df5dcd8edc",
+  "pdf_sha256": "61b7f29e451ae84d10defa7a34742ef9d41576e8329a64ede4d352b82b418469"
+}

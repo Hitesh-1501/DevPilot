@@ -21,12 +21,14 @@ class _FakeLLMClient(LLMClient):
     def __init__(self, result=None, error=None):
         self._result = result
         self._error = error
+        self.calls = 0
 
     @property
     def model_name(self) -> str:
         return "fake-model"
 
     async def generate_structured(self, *, system_prompt, user_prompt, response_model):
+        self.calls += 1
         if self._error is not None:
             raise self._error
         return response_model.model_validate(self._result)
@@ -45,6 +47,7 @@ _VALID_PLAN_PAYLOAD = {
             "priority": "high",
             "dependencies": [],
             "estimated_complexity": "medium",
+            "proposed_files": ["src/upload.py"],
         }
     ],
     "testing_strategy": ["Save a large file."],
@@ -133,6 +136,8 @@ async def test_generate_plan_persists_a_completed_plan():
             assert plan.summary == "Fix it."
             assert len(plan.tasks) == 1
             assert plan.tasks[0]["id"] == "T1"
+            assert plan.tasks[0]["proposed_files"] == ["src/upload.py"]
+            assert plan.review_details["required_files"][0]["action"] == "modify"
 
             await db.rollback()
         except Exception:
@@ -226,7 +231,7 @@ async def test_generate_plan_is_append_only():
             service = EngineeringPlanService(db)
 
             first = await service.generate_plan(repository, issue, analysis)
-            second = await service.generate_plan(repository, issue, analysis)
+            second = await service.generate_plan(repository, issue, analysis, regenerate=True)
 
             assert first.id != second.id
 
@@ -236,6 +241,33 @@ async def test_generate_plan_is_append_only():
             latest = await service.get_latest_plan(issue.id)
             assert latest.id == second.id
 
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_generation_is_idempotent_for_an_analysis_unless_explicitly_regenerated():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = await _create_repo_issue_and_analysis(db)
+            client = _FakeLLMClient(result=_VALID_PLAN_PAYLOAD)
+            service = EngineeringPlanService(db, llm_client=client)
+
+            first = await service.generate_plan(repository, issue, analysis)
+            reopened = await service.generate_plan(repository, issue, analysis)
+
+            assert reopened.id == first.id
+            assert client.calls == 1
+            assert len(await service.list_plans(issue.id)) == 1
+
+            regenerated = await service.generate_plan(
+                repository, issue, analysis, regenerate=True
+            )
+            assert regenerated.id != first.id
+            assert client.calls == 2
+            assert len(await service.list_plans(issue.id)) == 2
             await db.rollback()
         except Exception:
             await db.rollback()

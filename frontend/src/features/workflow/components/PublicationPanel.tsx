@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, GitPullRequest, RefreshCw, Save, Send } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, FileCheck2, GitPullRequest, RefreshCw, Save, Send, ShieldCheck } from "lucide-react";
 
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import type { PostChangeResult, PublicationLifecycle } from "../api/workflowApi";
 import { usePublicationActions } from "../hooks/useWorkflows";
+import { ConfirmDialog } from "../../onboarding/components/ConfirmDialog";
 
 interface Props {
   runId: string;
   generated: PostChangeResult;
   lifecycle: PublicationLifecycle;
+  mode?: "documentation" | "publication";
+  onOpenPublication?: () => void;
+  onComplete?: () => void;
 }
 
 const mutationError = (actions: ReturnType<typeof usePublicationActions>) => {
@@ -19,7 +23,7 @@ const mutationError = (actions: ReturnType<typeof usePublicationActions>) => {
     : null;
 };
 
-export function PublicationPanel({ runId, generated, lifecycle }: Props) {
+export function PublicationPanel({ runId, generated, lifecycle, mode = "publication", onOpenPublication, onComplete }: Props) {
   const actions = usePublicationActions(runId);
   const draft = lifecycle.documentation;
   const publication = lifecycle.publication;
@@ -36,6 +40,7 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
   const [commitMessage, setCommitMessage] = useState(publication?.commit_message ?? generatedDocs?.pr_title ?? "");
   const [acknowledge, setAcknowledge] = useState(false);
   const [confirmation, setConfirmation] = useState("");
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
 
   useEffect(() => {
     if (!draft) return;
@@ -53,19 +58,23 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
   const statusAllowsApproval = publication?.status === "awaiting_approval" || publication?.status === "approval_expired" || needsRenewedApproval;
   const statusAllowsPublish = publication?.status === "approved" || (publication?.status === "changes_committed" && !needsRenewedApproval);
   const statusAllowsReconciliation = publication?.status === "publishing" || publication?.status === "needs_reconciliation";
+  const published = publication?.status === "pr_created";
 
   return (
-    <section className="workflow-card publication" aria-labelledby="publication-heading">
-      <div className="workflow-card__heading">
-        <h2 id="publication-heading"><GitPullRequest size={18} /> Publication review</h2>
+    <section className={`workflow-card publication publication--${mode}`} aria-labelledby="publication-heading">
+      <div className="publication__hero">
+        <span className="publication__hero-icon">{mode === "documentation" ? <FileCheck2 size={25} /> : <GitPullRequest size={25} />}</span>
+        <div><span className="workflow-kicker">{mode === "documentation" ? "Saved documentation" : "Human-controlled GitHub handoff"}</span>
+        <h2 id="publication-heading">{mode === "documentation" ? "Prepare the review and PR draft" : published ? "Pull request created" : "Publication Agent"}</h2>
+        <p>{mode === "documentation" ? "Review the generated notes and save a versioned draft for the exact proposal." : "Validate the saved review, documentation and destination before any GitHub write."}</p></div>
         <span className={`post-change__status post-change__status--${publication?.status ?? "not-ready"}`}>
-          {publication?.status?.replaceAll("_", " ") ?? "not prepared"}
+          {publication?.status?.replaceAll("_", " ") ?? (lifecycle.ready ? "ready to prepare" : "prerequisites required")}
         </span>
       </div>
 
       {error && <div className="workflow-note"><AlertTriangle size={16} />{error}</div>}
 
-      <div className="post-change__section">
+      {mode === "documentation" && <div className="post-change__section publication__review-decision">
         <h3>Human quality decision</h3>
         <p>AI findings are advisory. Your decision is saved against the exact validated proposal.</p>
         <label>Decision
@@ -82,9 +91,9 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
           onClick={() => actions.review.mutate({ decision, rationale })}>
           <Save size={15} /> Save review decision
         </button>
-      </div>
+      </div>}
 
-      <div className="post-change__section">
+      {mode === "documentation" && <div className="post-change__section publication__draft">
         <h3>Versioned documentation draft</h3>
         <p>{draft ? `Saved version ${draft.version}. Saving requires this exact version.` : "Not saved yet."}</p>
         <label>PR title<input value={title} maxLength={256} onChange={(event) => setTitle(event.target.value)} /></label>
@@ -103,9 +112,14 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
           })}>
           <Save size={15} /> Save draft
         </button>
-      </div>
+      </div>}
 
-      <div className="post-change__section">
+      {mode === "documentation" && <div className="publication__handoff">
+        <div><ShieldCheck size={19} /><span><strong>{lifecycle.ready ? "Documentation handoff is ready" : "Publication prerequisites remain"}</strong><small>{lifecycle.ready ? "The saved human review and draft match this exact proposal." : `${lifecycle.blockers.length} saved prerequisite${lifecycle.blockers.length === 1 ? "" : "s"} must be resolved.`}</small></span></div>
+        <button type="button" className="workflow-button workflow-button--primary" disabled={!onOpenPublication} onClick={onOpenPublication}>Open Publication Agent <ArrowRight size={15} /></button>
+      </div>}
+
+      {mode === "publication" && <div className="post-change__section publication__readiness">
         <h3>Readiness</h3>
         {lifecycle.blockers.length ? (
           <ul>{lifecycle.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
@@ -118,9 +132,9 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
           onClick={() => actions.prepare.mutate(commitMessage)}>
           Prepare publication
         </button>
-      </div>
+      </div>}
 
-      {publication && (
+      {mode === "publication" && publication && (
         <div className="post-change__section publication__confirmation">
           <h3>Final GitHub write approval</h3>
           <p><strong>Repository:</strong> {publication.source_repository}</p>
@@ -151,7 +165,7 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
           )}
           {statusAllowsPublish && (
             <button type="button" className="issue-detail-action publication__write" disabled={busy || confirmation !== "PUBLISH"}
-              onClick={() => actions.publish.mutate(publication.approval_digest)}>
+              onClick={() => setPublishDialogOpen(true)}>
               <Send size={15} /> {actions.publish.isPending ? "Publishing…" : "Publish commit and create PR"}
             </button>
           )}
@@ -163,8 +177,22 @@ export function PublicationPanel({ runId, generated, lifecycle }: Props) {
           )}
           {publication.error_message && <div className="workflow-note"><AlertTriangle size={16} />{publication.error_message}</div>}
           {publication.pr_url && <a className="issue-detail-action" href={publication.pr_url} target="_blank" rel="noreferrer">Pull request #{publication.pr_number}<ExternalLink size={14} /></a>}
+          {published && onComplete && <button type="button" className="workflow-button workflow-button--primary" onClick={onComplete}>View workflow completion <ArrowRight size={15} /></button>}
         </div>
       )}
+      <ConfirmDialog
+        open={publishDialogOpen}
+        title="Publish this exact proposal?"
+        message="This writes the approved commit to the isolated branch and creates the pull request. The saved approval and proposal digest will be revalidated by the backend."
+        confirmLabel="Publish commit and create PR"
+        cancelLabel="Return to review"
+        tone="danger"
+        onCancel={() => setPublishDialogOpen(false)}
+        onConfirm={() => {
+          setPublishDialogOpen(false);
+          if (publication && statusAllowsPublish && confirmation === "PUBLISH" && !busy) actions.publish.mutate(publication.approval_digest);
+        }}
+      />
     </section>
   );
 }

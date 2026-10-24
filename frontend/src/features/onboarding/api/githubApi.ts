@@ -19,10 +19,15 @@ export interface GitHubRepository {
   default_branch?: string;
   html_url?: string;
   language?: string | null;
+  github_updated_at?: string | null;
   permissions?: GitHubRepositoryPermissions;
 }
 
 export interface RepositoryPagination {
+  page?: number;
+  per_page?: number;
+  total_count?: number;
+  total_pages?: number;
   has_next: boolean;
   has_previous: boolean;
   next?: string | null;
@@ -102,10 +107,11 @@ export const getRepositories = async (
   page = 1,
   perPage = 100,
   search?: string,
+  filters?: { visibility?: string; language?: string },
 ): Promise<RepositoriesResponse> => {
   const { data } = await authenticatedClient.get<RepositoriesResponse>(
     "/github/repositories",
-    { params: { page, per_page: perPage, search: search || undefined } },
+    { params: { page, per_page: perPage, search: search || undefined, visibility: filters?.visibility, language: filters?.language } },
   );
   return data;
 };

@@ -1,4 +1,5 @@
 import { authenticatedClient } from "../../auth/api/authenticatedClient";
+import type { EngineeringPlan } from "../../issues/api/engineeringPlanApi";
 
 export type WorkflowStatus =
   | "pending"
@@ -29,12 +30,40 @@ export interface WorkflowTask {
   related_files: string[];
   related_files_verified: boolean;
   authorized_create_files: string[];
+  scope_resolutions?: Array<{
+    requested_path: string;
+    status: "exact" | "unique_basename" | "ambiguous" | "missing" | "invalid" | "unavailable";
+    resolved_path?: string | null;
+    matches: string[];
+  }>;
   expected_outcome: string;
   status: "pending" | "ready" | "in_progress" | "completed" | "failed";
   order: number;
   agent: string;
   branch: WorkflowBranch | null;
   code_change: CodeChange | null;
+  findings_artifact?: { task_id: string; plan_id: string; source_revision: string; status: "review_required" | "reviewed"; findings: Array<{ path: string; observation: string; provenance: string }>; limitations: string; reviewed_at: string | null } | null;
+  verification?: {
+    proposal?: string;
+    patch?: string;
+    implementation_acceptance?: string;
+    tests?: string;
+    human_review?: string;
+    source_revision?: string;
+    task_snapshot_sha256?: string;
+    model_used?: string;
+    validated_files?: string[];
+    validation_warnings?: string[];
+    proposal_sha256?: string;
+    test_proposal_verification?: "verified" | "failed" | "not_run";
+    test_workspace_digest?: string | null;
+    test_source_revision?: string | null;
+  } | null;
+  diagnostic?: {
+    code: string; message: string; phase: string; retryable: boolean; blocked: boolean;
+    next_action?: string;
+    path_resolution?: { requested_path: string; status: string; resolved_path?: string | null; matches: string[] };
+  } | null;
 }
 
 export interface WorkflowBranch {
@@ -62,9 +91,12 @@ export interface CodeChange {
   files: FileChange[];
   risk_notes: string | null;
   dependencies_added: string[];
+  outcome?: "proposal" | "clarification_required";
+  requirement_evidence?: Array<{ requirement: string; paths: string[]; explanation: string }>;
 }
 
 export interface WorkflowEvent {
+  task_id?: string | null;
   sequence: number;
   stage: string;
   agent: string;
@@ -114,7 +146,12 @@ export interface RepositoryUnderstanding {
 export interface PostChangeResult {
   status: "completed" | "failed";
   error: string | null;
+  error_code?: string | null;
+  error_retryable?: boolean | null;
+  error_http_status?: number | null;
+  failed_stage?: "review" | "documentation" | null;
   impact: null | {
+    changed_files?: string[];
     modified_modules: string[];
     affected_components: Array<{
       component: string;
@@ -151,11 +188,20 @@ export interface PostChangeResult {
       exit_code: number | null;
       duration_ms: number;
       output: string;
+      passed_count?: number | null;
+      failed_count?: number | null;
+      skipped_count?: number | null;
     }>;
     coverage_percent: number | null;
     coverage_tool: string | null;
     regression_status: "not_run" | "passed" | "failed";
     execution_environment: string;
+    execution_availability?: "available" | "unavailable";
+    proposal_verification?: "verified" | "failed" | "not_run";
+    source_revision?: string | null;
+    workspace_digest?: string | null;
+    verified_files?: string[];
+    limitations?: string[];
   };
   review: null | {
     summary: string;
@@ -190,6 +236,7 @@ export interface WorkflowRun {
   issue_number: number;
   issue_title: string;
   plan_id: string;
+  source_revision: string | null;
   status: WorkflowStatus;
   current_stage: string | null;
   current_task_id: string | null;
@@ -260,11 +307,13 @@ export const startWorkflow = async (
   repositoryId: string,
   issueNumber: number,
   planId?: string,
+  requestId?: string,
 ): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>("/workflows", {
     repository_id: repositoryId,
     issue_number: issueNumber,
     plan_id: planId ?? null,
+    request_id: requestId ?? null,
   });
   return data;
 };
@@ -294,6 +343,17 @@ export const executeWorkflowTask = async (runId: string, taskId: string): Promis
     `/workflows/${runId}/tasks/${encodeURIComponent(taskId)}/execute`,
     undefined,
     { timeout: 70_000 },
+  );
+  return data;
+};
+
+export const createScopeRevision = async (
+  runId: string,
+  selections: Record<string, string> = {},
+): Promise<EngineeringPlan> => {
+  const { data } = await authenticatedClient.post<EngineeringPlan>(
+    `/workflows/${runId}/scope-revision`,
+    { selections },
   );
   return data;
 };
@@ -361,3 +421,8 @@ export const reconcilePublication = async (
   (await authenticatedClient.post<PublicationLifecycle>(`/workflows/${runId}/publication/reconcile`, {
     approval_digest: approvalDigest,
   }, { timeout: 30_000 })).data;
+
+export async function reviewInspectionFindings(runId: string, taskId: string): Promise<WorkflowRun> {
+  const { data } = await authenticatedClient.post<WorkflowRun>(`/workflows/${runId}/tasks/${taskId}/review-findings`);
+  return data;
+}

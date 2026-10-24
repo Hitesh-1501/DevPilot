@@ -7,19 +7,10 @@ from ai.agents.engineering_planner.validation import validate_engineering_plan
 from ai.agents.issue_analyzer.schemas import IssueAnalysisResult
 from ai.graph.state import ExecutableTask, RepositoryUnderstanding, TaskStatus
 from ai.tools.tokens import tokenize, tokens_match
+from ai.agents.task_breakdown.execution import execution_method
 
-MAX_RELATED_FILES = 5
+MAX_RELATED_FILES = 12
 PRIORITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-
-OUTCOME_BY_TYPE = {
-    "backend": "Backend change implemented and covered by the plan's tests.",
-    "frontend": "UI change implemented and rendering correctly.",
-    "database": "Schema change defined with a safe migration path.",
-    "testing": "Tests written and passing for the changed behaviour.",
-    "documentation": "Documentation updated to match the change.",
-    "devops": "Build/deploy configuration updated and verified.",
-    "other": "Task completed as described.",
-}
 
 PATH_HINTS = {
     "frontend": ("frontend/", "src/components", "src/pages", "src/features"),
@@ -44,21 +35,35 @@ class TaskBreakdownAgent:
         areas = analysis.affected_areas if analysis else []
 
         tasks: list[ExecutableTask] = []
-        required_paths = (
-            [item.path for item in plan.review_details.required_files]
-            if plan.review_details else []
+        required_files = (
+            {item.path: item for item in plan.review_details.required_files}
+            if plan.review_details else {}
         )
+        required_paths = list(required_files)
         source_paths = set(understanding.source_paths if understanding else [])
 
         for position, task in enumerate(order, start=1):
             task_type = task.type.value
             related, verified = self._related(task, areas, understanding)
             task_text = f"{task.title}\n{task.description}".casefold()
-            scoped_required = [
-                path for path in required_paths
-                if path.casefold() in task_text
+            scoped_required = list(task.proposed_files) or [
+                path for path in required_paths if path.casefold() in task_text
             ]
-            authorized_creates = [path for path in scoped_required if path not in source_paths]
+            scope_resolutions = (
+                list(understanding.task_scope_resolutions.get(task.id, []))
+                if understanding else []
+            )
+            if len(scoped_required) > MAX_RELATED_FILES:
+                raise ValueError(
+                    f"Task {task.id} authorizes {len(scoped_required)} files; "
+                    f"the bounded Coding Agent limit is {MAX_RELATED_FILES}. "
+                    "Split the approved task into smaller dependency-ordered tasks."
+                )
+            authorized_creates = [
+                path for path in scoped_required
+                if path not in source_paths
+                and required_files[path].action == "create"
+            ]
             if scoped_required:
                 # Human-approved plan scope outranks model-ranked repository
                 # context. Existing candidates must also have been read before
@@ -83,13 +88,13 @@ class TaskBreakdownAgent:
                     related_files=related,
                     related_files_verified=verified,
                     authorized_create_files=authorized_creates,
-                    expected_outcome=OUTCOME_BY_TYPE.get(task_type, OUTCOME_BY_TYPE["other"]),
+                    scope_resolutions=scope_resolutions,
+                    expected_outcome=task.description,
                     status=TaskStatus.READY if not task.dependencies else TaskStatus.PENDING,
                     order=position,
-                    # Plan tasks are repository implementation work, including
-                    # adding tests or documentation files. Specialized validation
-                    # agents run after every proposed patch is complete.
-                    agent="coding_agent",
+                    # Derive the supported executor from approved intent;
+                    # classification never edits the approved plan itself.
+                    agent=execution_method(task.model_dump(mode="json")),
                 )
             )
 

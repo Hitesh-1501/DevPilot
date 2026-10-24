@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { BarChart3, Bell, CircleAlert, FolderOpen, House, Settings, Workflow } from "lucide-react";
+import { BarChart3, Bell, CircleAlert, FolderOpen, House, MoreVertical, Settings, Workflow } from "lucide-react";
 import logoSrc from "../assets/devpilot-logo.png";
 import { useProfileStore } from "../features/auth/store/profileStore";
 
@@ -25,6 +25,10 @@ export function AppSidebar({ mobileOpen = false, onNavigate }: { mobileOpen?: bo
   const location = useLocation();
   const profile = useProfileStore((state) => state.profile);
   const current = activeNavigation(location.pathname);
+  const workflowContext = /^\/issues\/([^/]+)\/(\d+)\/(workflow|engineering-plan)$/.exec(location.pathname);
+  const workflowTarget = workflowContext
+    ? `/issues/${workflowContext[1]}/${workflowContext[2]}/workflow${workflowContext[3] === "workflow" ? location.search : "?view=overview"}`
+    : "/engineering-plan";
 
   return (
     <aside className={`app-sidebar${mobileOpen ? " is-mobile-open" : ""}`} id="app-navigation" aria-label="Main navigation">
@@ -35,9 +39,9 @@ export function AppSidebar({ mobileOpen = false, onNavigate }: { mobileOpen?: bo
 
       <nav className="app-sidebar__nav" aria-label="Workspace">
         {navigation.map(({ label, to, icon: Icon }) => (
-          <Link key={to} to={to} className={`app-sidebar__link${current === to ? " is-active" : ""}`} aria-current={current === to ? "page" : undefined} title={label} onClick={onNavigate}>
-            <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
-            <span>{label}</span>
+          <Link key={to} to={to === "/engineering-plan" ? workflowTarget : to} className={`app-sidebar__link${current === to ? " is-active" : ""}`} aria-current={current === to ? "page" : undefined} title={label} onClick={onNavigate}>
+            <span className="app-sidebar__link-icon"><Icon size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="app-sidebar__link-label">{label}</span>
           </Link>
         ))}
       </nav>
@@ -45,6 +49,7 @@ export function AppSidebar({ mobileOpen = false, onNavigate }: { mobileOpen?: bo
       <Link className="app-sidebar__account" to="/profile" onClick={onNavigate} title="View profile">
         {profile?.avatar_url ? <img src={profile.avatar_url} alt="" /> : <span className="app-sidebar__account-fallback">{(profile?.username?.[0] ?? "?").toUpperCase()}</span>}
         <span className="app-sidebar__account-copy"><strong>{profile?.name || profile?.username || "Account"}</strong><small>{profile?.email || "View profile"}</small></span>
+        <MoreVertical className="app-sidebar__account-more" size={18} aria-hidden="true" />
       </Link>
     </aside>
   );

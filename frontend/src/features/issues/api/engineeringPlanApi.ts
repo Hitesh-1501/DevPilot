@@ -21,6 +21,18 @@ export interface EngineeringTask {
   priority: TaskPriority;
   dependencies: string[];
   estimated_complexity: TaskComplexity;
+  proposed_files: string[];
+}
+
+export interface ProposedPlanFile {
+  path: string;
+  provenance: "ai_suggestion";
+  rationale: string;
+  action?: "create" | "modify" | "delete" | null;
+  relevance?: "low" | "medium" | "high" | null;
+  resolution_status?: "unverified" | "exact" | "unique_basename" | "ambiguous" | "missing" | "invalid" | "unavailable" | "absent_create";
+  requested_path?: string | null;
+  resolution_matches?: string[];
 }
 
 export interface EngineeringPlan {
@@ -39,7 +51,7 @@ export interface EngineeringPlan {
     implementation_risk: "low" | "medium" | "high" | "unknown";
     risk_rationale: string;
     rollback_plan: string;
-    required_files: { path: string; provenance: "ai_suggestion"; rationale: string }[];
+    required_files: ProposedPlanFile[];
     estimated_effort: string;
   } | null;
   error_message: string | null;
@@ -54,11 +66,12 @@ export const generateEngineeringPlan = async (
   repositoryId: string,
   issueNumber: number,
   analysisId?: string,
+  regenerate = false,
 ): Promise<EngineeringPlan> => {
   const { data } = await authenticatedClient.post<EngineeringPlan>(
     `/github/repositories/${repositoryId}/issues/${issueNumber}/engineering-plan`,
     null,
-    { params: analysisId ? { analysis_id: analysisId } : undefined, timeout: 60000 },
+    { params: { ...(analysisId ? { analysis_id: analysisId } : {}), regenerate }, timeout: 60000 },
   );
   return data;
 };

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date as Date
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DashboardRepository(BaseModel):
@@ -33,6 +35,7 @@ class WorkflowSummary(BaseModel):
     issue_title: str
     plan_id: uuid.UUID
     status: str
+    current_stage: str | None
     task_count: int
     completed_tasks: int
     failed_tasks: int
@@ -72,7 +75,18 @@ class ReportListResponse(BaseModel):
     successful_run_count: int
     terminal_run_count: int
     success_rate_percent: float | None
+    failed_run_count: int
+    average_duration_seconds: float | None
+    last_updated_at: datetime | None
+    stage_counts: dict[str, int]
+    trend: list["ReportTrendPoint"]
     pagination: Pagination
+
+
+class ReportTrendPoint(BaseModel):
+    date: Date
+    total: int
+    successful: int
 
 
 class NotificationResponse(BaseModel):
@@ -88,9 +102,18 @@ class NotificationResponse(BaseModel):
     read_at: datetime | None
 
 
+class NotificationSummary(BaseModel):
+    total: int
+    unread: int
+    failures: int
+    approvals: int
+    categories: dict[str, int]
+
+
 class NotificationListResponse(BaseModel):
     notifications: list[NotificationResponse]
     unread_count: int
+    summary: NotificationSummary
     pagination: Pagination
 
 
@@ -111,3 +134,89 @@ class SettingsResponse(BaseModel):
     github_avatar_url: str | None
     github_connected_at: datetime | None
     repositories: list[SettingsRepository]
+
+
+class ProfileSectionMetadata(BaseModel):
+    status: str
+    scope: str
+    message: str | None = None
+    error_code: str | None = None
+
+
+class ProfileIdentityAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    username: str | None = None
+    name: str | None = None
+    avatar_url: str | None = None
+    profile_url: str | None = None
+    public_repositories: int | None = None
+    followers: int | None = None
+    following: int | None = None
+
+
+class ProfileContributionDay(BaseModel):
+    date: Date
+    count: int
+    level: str
+
+
+class ProfileContributionWeek(BaseModel):
+    days: list[ProfileContributionDay]
+
+
+class ProfileContributionAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    total: int | None = None
+    starts_at: Date | None = None
+    ends_at: Date | None = None
+    weeks: list[ProfileContributionWeek] = Field(default_factory=list)
+
+
+class ProfileRepositoryAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    owned_repository_count: int | None = None
+    total_stars: int | None = None
+
+
+class ProfileLanguageShare(BaseModel):
+    name: str
+    bytes: int
+    percentage: float
+
+
+class ProfileLanguageAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    total_bytes: int | None = None
+    languages: list[ProfileLanguageShare] = Field(default_factory=list)
+
+
+class ProfileActivityBucket(BaseModel):
+    date: Date
+    commits: int = 0
+    pull_requests: int = 0
+    issues: int = 0
+
+
+class ProfileActivityAnalytics(BaseModel):
+    metadata: ProfileSectionMetadata
+    commit_metadata: ProfileSectionMetadata
+    starts_at: Date | None = None
+    ends_at: Date | None = None
+    buckets: list[ProfileActivityBucket] = Field(default_factory=list)
+
+
+class ProfileAnalyticsCacheMetadata(BaseModel):
+    state: Literal["refreshed", "cached", "stale", "unavailable"] = "unavailable"
+    fetched_at: datetime | None = None
+    expires_at: datetime | None = None
+    source: str = "github"
+    message: str | None = None
+
+
+class ProfileAnalyticsResponse(BaseModel):
+    identity: ProfileIdentityAnalytics
+    contributions: ProfileContributionAnalytics
+    repositories: ProfileRepositoryAnalytics
+    languages: ProfileLanguageAnalytics
+    activity: ProfileActivityAnalytics
+    cache: ProfileAnalyticsCacheMetadata = Field(default_factory=ProfileAnalyticsCacheMetadata)
