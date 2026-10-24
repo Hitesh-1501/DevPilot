@@ -182,6 +182,12 @@
 .workflow-diff-rationale { font-size: 11px; color: var(--text-muted); margin-top: 5px; }
 .workflow-diff-rationale p { line-height: 1.6; }
 .workflow-review__stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* Section 09 Batch C: readable controls and safe narrow diff overflow. */
+.workflow-coding :is(small,.workflow-coding__kind,.workflow-coding__guide small,.workflow-coding__path-diagnostic>span,.workflow-coding__branch,.workflow-coding__next-action small,.workflow-coding__revision,.workflow-coding__navigation){font-size:12px}
+.workflow-review--diff :where(.workflow-diff-files small,.workflow-diff-header span,.workflow-diff-rationale,.workflow-diff-provenance,.workflow-patch-copy .workflow-button,.workflow-patch-copy [role=status],.workflow-diff-paths){font-size:12px}
+.workflow-review--diff .workflow-diff{max-width:100%;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+.workflow-review--diff .workflow-diff-header>div{min-width:0}.workflow-review--diff .workflow-diff-header strong{overflow-wrap:anywhere}
 @media (max-width: 760px) {
   .workflow-review__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .workflow-review__filters { align-items: stretch; flex-direction: column; }

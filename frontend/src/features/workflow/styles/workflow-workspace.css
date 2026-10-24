@@ -793,6 +793,21 @@
 .documentation-preview__notice > span:last-child { padding: 5px 9px; border: 1px solid var(--warning-border); border-radius: 999px; color: var(--warning); font-size: 10px; }
 .documentation-preview__editor { display: grid; align-content: start; gap: 14px; padding: 19px; }
 .documentation-preview__editor label { display: grid; gap: 7px; color: var(--text-secondary); font-size: 11px; }
+
+/* Section 09 Batch C: keep saved workflow evidence readable at every width. */
+.workflow-workspace :is(.workflow-workspace__rail-title small,.workflow-stage-copy small,.workflow-stage-tags>span,.workflow-downstream__state,.workflow-activity__heading span,.workflow-activity__heading>b,.workflow-activity__summary span,.workflow-event-expand,.workflow-activity__events time,.workflow-activity__event-meta>span,.workflow-coordinator-guide small,.workflow-repository-evidence small,.workflow-ai-label,.workflow-task-rows__eyebrow,.workflow-task-rows__scope-diagnostic,.workflow-index__context small,.workflow-index__filters button,.workflow-index__sort,.workflow-run-table__head,.workflow-run-table small,.workflow-run-table time,.workflow-run-table__repo,.impact-card--files small,.impact-card--evidence small,.impact-evidence-columns li,.impact-evidence-columns p,.impact-card__empty,.impact-handoff p,.workflow-downstream__rules small,.downstream-failure__diagnostic,.impact-card__subheading,.downstream-unavailable__boundary small,.agent-result__facts small,.agent-result__facts span,.agent-result__panel header p,.agent-result__environment,.agent-result__empty,.agent-result__recommendations p,.agent-result__score small,.agent-result__rationale,.review-findings li>div,.review-findings code,.review-findings p,.review-findings li>strong,.agent-result__provenance p,.testing-hero__facts small,.testing-card header p,.testing-card--binding dt,.testing-card--binding dd code,.testing-card--binding li code,.testing-counts span,.testing-card--results>p,.testing-next p,.documentation-preview__notice p,.documentation-preview__notice>span:last-child,.documentation-preview__editor label){font-size:12px}
+.workflow-workspace :is(code,.workflow-task-rows__body,.workflow-task-rows__files,.workflow-event__message,.workflow-review__file,.publication__files li){min-width:0;overflow-wrap:anywhere}
+.workflow-activity__events{overscroll-behavior:contain;scrollbar-gutter:stable}
+.publication__confirmation :where(code,input,button),.publication__readiness code{max-width:100%}
+.publication__confirmation code,.publication__digest{display:inline-block;overflow-wrap:anywhere;word-break:break-word}
+.publication__confirmation .issue-detail-action{min-height:40px;white-space:normal}
+
+@media(max-width:760px){
+  .workflow-workspace__rail .workflow-timeline-toggle small,.workflow-workspace__rail button .workflow-stage-copy small{font-size:12px}
+  .workflow-activity__events{max-height:min(400px,55vh)}
+  .publication__hero .post-change__status{max-width:100%;white-space:normal}
+  .publication__confirmation .issue-detail-action,.publication__confirmation .workflow-button{width:100%;margin-right:0;justify-content:center}
+}
 .documentation-preview__editor input,.documentation-preview__editor textarea { width: 100%; border: 1px solid var(--workflow-line); border-radius: 7px; background: #071522; color: var(--text-primary); }
 .documentation-preview__boundary { display: flex; gap: 10px; padding: 13px; border: 1px solid rgba(37, 131, 94, .48); border-radius: 7px; background: rgba(16, 85, 62, .12); }
 .documentation-preview__boundary svg { flex: none; color: var(--success); }

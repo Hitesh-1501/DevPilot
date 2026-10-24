@@ -98,9 +98,11 @@
 .repository-recent-issues { grid-column: 1 / -1; padding: 0; overflow: hidden; }
 .repository-recent-issues__heading { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:20px 22px; border-bottom:1px solid #2c3b52; }
 .repository-recent-issues ul { list-style:none; margin:0; padding:0 22px; }
-.repository-recent-issues li { display:grid; grid-template-columns:34px minmax(0,1fr) auto 20px; align-items:center; gap:12px; min-height:64px; border-bottom:1px solid rgba(48,65,91,.7); cursor:pointer; }
+.repository-recent-issues li { border-bottom:1px solid rgba(48,65,91,.7); }
 .repository-recent-issues li:last-child { border-bottom:0; }
-.repository-recent-issues li:hover { background:rgba(86,73,214,.06); }
+.repository-recent-issues li>button { display:grid; grid-template-columns:34px minmax(0,1fr) auto 20px; align-items:center; gap:12px; width:100%; min-height:64px; padding:0; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.repository-recent-issues li>button:hover { background:rgba(86,73,214,.06); }
+.repository-recent-issues li>button:focus-visible { outline:2px solid var(--secondary,#8b5cf6); outline-offset:-2px; background:rgba(86,73,214,.09); }
 .repository-recent-issues li div { display:grid; gap:4px; }
 .repository-recent-issues li small { color:var(--text-muted); }
 .repository-recent-issues li em { padding:5px 12px; border-radius:999px; background:rgba(24,148,93,.16); color:#45e5a0; font-size:12px; font-style:normal; text-transform:capitalize; }
