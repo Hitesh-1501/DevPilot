@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, Check, ChevronRight, Code2, Copy, FileCode2, FileText, Files, Search, ShieldCheck } from "lucide-react";
 import type { FileChange, WorkflowRun, WorkflowTask } from "../api/workflowApi";
 import { inspectFilePatch, parseUnifiedDiff } from "../utils/unifiedDiff";
+import { copyTextWithFeedback } from "../../../utils/actionFeedback";
 
 type Entry = { task: WorkflowTask; file: FileChange };
 const entriesFor = (run: WorkflowRun, taskId?: string | null): Entry[] => run.tasks
@@ -13,10 +14,10 @@ const FileIcon = ({path}: {path: string}) => /\.(md|txt|xml|json|ya?ml)$/i.test(
 function CopyPatch({ patch, valid }: {patch: string | null; valid: boolean}) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const copy = async () => {
-    try { await navigator.clipboard.writeText(patch ?? ""); setState("copied"); }
-    catch { setState("failed"); }
+    const feedback = await copyTextWithFeedback(patch ?? "", "Patch copied to the clipboard.", "Clipboard unavailable. Expand Raw patch below to select the exact patch.");
+    setState(feedback.tone === "success" ? "copied" : "failed");
   };
-  return <div className="workflow-patch-copy"><button type="button" className="workflow-button" disabled={!valid} onClick={() => void copy()}>{state === "copied" ? <Check size={15} /> : <Copy size={15} />}{state === "copied" ? "Copied" : "Copy patch"}</button><span role="status">{state === "failed" ? "Clipboard unavailable. Expand Raw patch below to select the exact patch." : ""}</span></div>;
+  return <div className="workflow-patch-copy"><button type="button" className="workflow-button" disabled={!valid} onClick={() => void copy()}>{state === "copied" ? <Check size={15} /> : <Copy size={15} />}{state === "copied" ? "Copied" : "Copy patch"}</button><span role="status" aria-live="polite">{state === "copied" ? "Patch copied to the clipboard." : state === "failed" ? "Clipboard unavailable. Expand Raw patch below to select the exact patch." : ""}</span></div>;
 }
 
 /** Lightweight tokens preserve the exact displayed diff text; no HTML injection. */

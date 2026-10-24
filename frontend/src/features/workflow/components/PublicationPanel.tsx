@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, FileCheck2, GitP
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import type { PostChangeResult, PublicationLifecycle } from "../api/workflowApi";
 import { usePublicationActions } from "../hooks/useWorkflows";
+import { ConfirmDialog } from "../../onboarding/components/ConfirmDialog";
 
 interface Props {
   runId: string;
@@ -39,6 +40,7 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
   const [commitMessage, setCommitMessage] = useState(publication?.commit_message ?? generatedDocs?.pr_title ?? "");
   const [acknowledge, setAcknowledge] = useState(false);
   const [confirmation, setConfirmation] = useState("");
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
 
   useEffect(() => {
     if (!draft) return;
@@ -163,7 +165,7 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
           )}
           {statusAllowsPublish && (
             <button type="button" className="issue-detail-action publication__write" disabled={busy || confirmation !== "PUBLISH"}
-              onClick={() => actions.publish.mutate(publication.approval_digest)}>
+              onClick={() => setPublishDialogOpen(true)}>
               <Send size={15} /> {actions.publish.isPending ? "Publishing…" : "Publish commit and create PR"}
             </button>
           )}
@@ -178,6 +180,19 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
           {published && onComplete && <button type="button" className="workflow-button workflow-button--primary" onClick={onComplete}>View workflow completion <ArrowRight size={15} /></button>}
         </div>
       )}
+      <ConfirmDialog
+        open={publishDialogOpen}
+        title="Publish this exact proposal?"
+        message="This writes the approved commit to the isolated branch and creates the pull request. The saved approval and proposal digest will be revalidated by the backend."
+        confirmLabel="Publish commit and create PR"
+        cancelLabel="Return to review"
+        tone="danger"
+        onCancel={() => setPublishDialogOpen(false)}
+        onConfirm={() => {
+          setPublishDialogOpen(false);
+          if (publication && statusAllowsPublish && confirmation === "PUBLISH" && !busy) actions.publish.mutate(publication.approval_digest);
+        }}
+      />
     </section>
   );
 }
