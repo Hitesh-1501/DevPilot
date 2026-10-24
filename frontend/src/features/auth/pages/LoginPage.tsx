@@ -4,6 +4,7 @@ import { FaGithub } from "react-icons/fa";
 import logoSrc from "../../../assets/devpilot-logo.png";
 import loginIllustration from "../../../assets/login-github-ai-illustration.png";
 import { getGitHubLoginUrl } from "../api/authApi";
+import { consumeSessionNotice } from "../utils/sessionNotice";
 import "../styles/login.css";
 
 const assurances = [
@@ -14,6 +15,7 @@ const assurances = [
 
 export default function LoginPage() {
   const [isConnecting, setIsConnecting] = useState(false);
+  const [sessionNotice] = useState(() => consumeSessionNotice());
 
   const handleGitHubLogin = () => {
     if (isConnecting) return;
@@ -38,6 +40,8 @@ export default function LoginPage() {
               <h1 id="login-title">Connect your <span>GitHub</span> account</h1>
               <p>Authorize DevPilot through GitHub to synchronize repositories and begin a human-reviewed AI engineering workflow.</p>
             </header>
+
+            {sessionNotice && <p className="devpilot-login__session-notice" role="alert">{sessionNotice}</p>}
 
             <button type="button" className={`devpilot-login__github-button${isConnecting ? " is-connecting" : ""}`} onClick={handleGitHubLogin} disabled={isConnecting} aria-busy={isConnecting}>
               {isConnecting ? <Loader2 className="devpilot-login__spinner" size={23} aria-hidden="true" /> : <FaGithub size={24} aria-hidden="true" />}
