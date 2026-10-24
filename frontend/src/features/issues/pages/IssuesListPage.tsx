@@ -20,6 +20,29 @@ type PriorityFilter = "all" | "critical" | "high" | "medium" | "low";
 const STATUS_OPTIONS: { value: IssueState; label: string }[] = [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }, { value: "all", label: "All Statuses" }];
 const PRIORITY_OPTIONS: { value: PriorityFilter; label: string }[] = [{ value: "all", label: "All Priorities" }, { value: "critical", label: "Critical" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }];
 
+export function MobileIssueCards({ issues, repositories, onOpen, onAnalyze }: {
+  issues: Issue[];
+  repositories: Map<string, GitHubRepository>;
+  onOpen: (issue: Issue) => void;
+  onAnalyze: (issue: Issue) => void;
+}) {
+  return <ul className="issues-mobile-list" aria-label="Issues">
+    {issues.map((issue) => <li key={issue.id}>
+      <button type="button" className="issues-mobile-card__main" onClick={() => onOpen(issue)}>
+        <span className="issues-mobile-card__number">#{issue.number}</span>
+        <strong>{issue.title}</strong>
+        <span className="issues-mobile-card__repository"><FolderOpen size={14} aria-hidden="true" />{repositories.get(issue.repository_id)?.name ?? "Repository"}</span>
+      </button>
+      <div className="issues-mobile-card__meta">
+        <span><small>Priority</small><PriorityBadge priority={derivePriorityFromLabels(issue.labels)} /></span>
+        <span><small>Status</small><StatusBadge state={issue.state} /></span>
+        <span><small>Updated</small><time dateTime={issue.github_updated_at}>{formatTimeAgo(issue.github_updated_at)}</time></span>
+        <button type="button" className="issues-table__analyze" onClick={() => onAnalyze(issue)}>Analyze</button>
+      </div>
+    </li>)}
+  </ul>;
+}
+
 export default function IssuesListPage() {
   const navigate = useNavigate();
   const { repositoryId: routeRepositoryId } = useParams();
@@ -86,6 +109,6 @@ export default function IssuesListPage() {
       <div className="issues-select"><select value={priorityFilter} onChange={(event) => { setPriorityFilter(event.target.value as PriorityFilter); setPage(1); }} aria-label="Filter by priority">{PRIORITY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown size={15} /></div>
     </div>
     {notice && <div className="repositories-notice" role="status">{notice}</div>}
-    <div className="issues-table-card">{loading ? <LoadingState label="Loading issues…" /> : error ? <ErrorState message={error} onRetry={load} /> : issues.length === 0 ? <div className="issues-zero-state"><img src={issuesEmptyIllustration} alt="" /><h2>{repositories.length === 0 ? "No repositories connected" : "No issues found"}</h2><p>{repositories.length === 0 ? "Connect an authorized GitHub repository before synchronizing issues." : search ? "No issues match the current search and filters." : "Sync GitHub issues to begin analysis, planning and workflow execution."}</p><div><button type="button" onClick={() => void handleSync()} disabled={syncing || repositories.length === 0}><RefreshCw size={16} />{syncing ? "Syncing…" : "Sync GitHub issues"}</button><button type="button" className="is-secondary" onClick={() => navigate("/repositories")}><FolderOpen size={16} />{repositories.length ? "View repositories" : "Connect repository"}</button></div></div> : <><table className="issues-table"><thead><tr><th>#</th><th>Title</th><th>Repository</th><th>Priority</th><th>Status</th><th>Updated</th><th aria-label="Action" /></tr></thead><tbody>{issues.map((issue) => { const repository = repositoryById.get(issue.repository_id); return <tr key={issue.id} onClick={() => navigate(`/issues/${issue.repository_id}/${issue.number}`)}><td>#{issue.number}</td><td className="issues-table__title">{issue.title}</td><td>{repository?.name ?? "Repository"}</td><td><PriorityBadge priority={derivePriorityFromLabels(issue.labels)} /></td><td><StatusBadge state={issue.state} /></td><td>{formatTimeAgo(issue.github_updated_at)}</td><td><button className="issues-table__analyze" onClick={(event) => { event.stopPropagation(); navigate(`/issues/${issue.repository_id}/${issue.number}/analysis`); }}>Analyze</button></td></tr>; })}</tbody></table><div className="issues-table-footer"><span>Showing {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, totalCount)} of {totalCount} issues</span><Pagination page={page} totalPages={totalPages} onPageChange={setPage} /></div></>}</div>
+    <div className="issues-table-card">{loading ? <LoadingState label="Loading issues…" /> : error ? <ErrorState message={error} onRetry={load} /> : issues.length === 0 ? <div className="issues-zero-state"><img src={issuesEmptyIllustration} alt="" /><h2>{repositories.length === 0 ? "No repositories connected" : "No issues found"}</h2><p>{repositories.length === 0 ? "Connect an authorized GitHub repository before synchronizing issues." : search ? "No issues match the current search and filters." : "Sync GitHub issues to begin analysis, planning and workflow execution."}</p><div><button type="button" onClick={() => void handleSync()} disabled={syncing || repositories.length === 0}><RefreshCw size={16} />{syncing ? "Syncing…" : "Sync GitHub issues"}</button><button type="button" className="is-secondary" onClick={() => navigate("/repositories")}><FolderOpen size={16} />{repositories.length ? "View repositories" : "Connect repository"}</button></div></div> : <><table className="issues-table"><thead><tr><th>#</th><th>Title</th><th>Repository</th><th>Priority</th><th>Status</th><th>Updated</th><th aria-label="Action" /></tr></thead><tbody>{issues.map((issue) => { const repository = repositoryById.get(issue.repository_id); return <tr key={issue.id} onClick={() => navigate(`/issues/${issue.repository_id}/${issue.number}`)}><td>#{issue.number}</td><td className="issues-table__title"><button type="button" className="issues-table__open" onClick={(event) => { event.stopPropagation(); navigate(`/issues/${issue.repository_id}/${issue.number}`); }}>{issue.title}</button></td><td>{repository?.name ?? "Repository"}</td><td><PriorityBadge priority={derivePriorityFromLabels(issue.labels)} /></td><td><StatusBadge state={issue.state} /></td><td>{formatTimeAgo(issue.github_updated_at)}</td><td><button type="button" className="issues-table__analyze" onClick={(event) => { event.stopPropagation(); navigate(`/issues/${issue.repository_id}/${issue.number}/analysis`); }}>Analyze</button></td></tr>; })}</tbody></table><MobileIssueCards issues={issues} repositories={repositoryById} onOpen={(issue) => navigate(`/issues/${issue.repository_id}/${issue.number}`)} onAnalyze={(issue) => navigate(`/issues/${issue.repository_id}/${issue.number}/analysis`)} /><div className="issues-table-footer"><span>Showing {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, totalCount)} of {totalCount} issues</span><Pagination page={page} totalPages={totalPages} onPageChange={setPage} /></div></>}</div>
   </div>;
 }
