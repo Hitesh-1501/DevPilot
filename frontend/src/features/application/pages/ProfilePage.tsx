@@ -72,12 +72,15 @@ export default function ProfilePage() {
     return failures.length ? [...new Set(failures)].join(" ") : null;
   }, [support.activity.error, support.analytics.error, support.dashboard.error]);
   const [contributionMonths, setContributionMonths] = useState(12); const [activityDays, setActivityDays] = useState(30);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   useEffect(() => { if (status === "idle") void ensureProfile(); }, [ensureProfile, status]);
   const refreshAnalytics = useMutation({
     mutationFn: () => getProfileAnalytics(true),
     onSuccess: (data) => {
       if (profile?.id) queryClient.setQueryData(profileQueryKeys.analytics(profile.id), data);
+      setRefreshNotice("GitHub analytics refreshed.");
     },
+    onError: () => setRefreshNotice(null),
   });
   const retrySupportingData = () => {
     if (refreshAnalytics.isError) {
@@ -93,7 +96,8 @@ export default function ProfilePage() {
   if (!profile || !identity) return <main className="application-page profile-page"><header className="profile-heading"><div className="profile-heading__title"><span><UserRound size={26} /></span><div><h1>Profile</h1><p>Manage your account, view your activity, and track your contributions.</p></div></div></header><div className="profile-unavailable" role="alert"><CircleAlert size={34} /><h2>Profile unavailable</h2><p>Your authenticated profile could not be loaded. Refresh it or sign in again.</p><button onClick={() => void ensureProfile()}><RefreshCw size={15} /> Try again</button></div></main>;
   const displayName = analytics?.identity.name?.trim() || identity.displayName; const avatar = analytics?.identity.avatar_url || profile.avatar_url; const connected = Boolean(analytics && analytics.identity.metadata.status !== "unavailable"); const metricLoading = supportLoading && !dashboard && !analytics;
   return <main className="application-page profile-page">
-    <header className="profile-heading"><div className="profile-heading__title"><span><UserRound size={26} /></span><div><h1>Profile</h1><p>Manage your account, view your activity, and track your contributions.</p></div></div><div className="profile-heading__actions"><button type="button" disabled={refreshAnalytics.isPending} onClick={() => refreshAnalytics.mutate()} title="Refresh GitHub analytics"><RefreshCw className={refreshAnalytics.isPending ? "is-spinning" : ""} size={15} /> Refresh analytics</button><Link to="/settings"><Settings size={15} /> Account Settings</Link></div></header>
+    <header className="profile-heading"><div className="profile-heading__title"><span><UserRound size={26} /></span><div><h1>Profile</h1><p>Manage your account, view your activity, and track your contributions.</p></div></div><div className="profile-heading__actions"><button type="button" disabled={refreshAnalytics.isPending} onClick={() => { setRefreshNotice(null); refreshAnalytics.mutate(); }} title="Refresh GitHub analytics"><RefreshCw className={refreshAnalytics.isPending ? "is-spinning" : ""} size={15} /> Refresh analytics</button><Link to="/settings"><Settings size={15} /> Account Settings</Link></div></header>
+    {refreshNotice && <p className="sr-only" role="status" aria-live="polite">{refreshNotice}</p>}
     {(supportError || refreshAnalytics.isError) && <div className="application-error profile-error" role="alert"><span><CircleAlert size={17} /><span><strong>Some profile data could not be loaded</strong><small>{supportError || getApiErrorMessage(refreshAnalytics.error, "GitHub profile analytics could not be refreshed.")}</small></span></span><button disabled={supportLoading} onClick={retrySupportingData}><RefreshCw className={supportLoading ? "is-spinning" : ""} size={15} /> Retry</button></div>}
     {analytics?.cache.state === "stale" && <div className="profile-cache-note" role="status"><Info size={15} /><span><strong>Saved GitHub analytics</strong>{analytics.cache.message || "The latest refresh failed, so this page is showing the last saved snapshot."}</span></div>}
     <section className="profile-hero"><div className="profile-hero__identity"><div className="profile-hero__avatar">{avatar ? <img src={avatar} alt="" /> : <span>{profileInitials(displayName, profile.username)}</span>}<i aria-hidden="true" /></div><div><h2>{displayName}</h2><p>{identity.handle}</p>{githubUrl && <a href={githubUrl} target="_blank" rel="noreferrer"><Github size={16} /> {githubUsername}<ExternalLink size={13} /></a>}<small><Info size={13} /> GitHub-managed identity is read-only in DevPilot.</small></div></div><dl className="profile-hero__metadata"><div><dt><Mail size={16} /> Email</dt><dd>{identity.email}</dd></div><div><dt><CalendarDays size={16} /> Joined DevPilot</dt><dd>{formatProfileDate(profile.created_at)}</dd></div><div><dt><Clock3 size={16} /> Last login</dt><dd>{formatProfileDate(profile.last_login_at, true)}</dd></div></dl></section>

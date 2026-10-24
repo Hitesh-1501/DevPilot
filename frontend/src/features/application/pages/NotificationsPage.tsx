@@ -37,17 +37,18 @@ export default function NotificationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const category = activeTab === "workflow" || activeTab === "plan" || activeTab === "publication" ? activeTab : undefined;
   const effectiveUnreadOnly = unreadOnly || activeTab === "unread";
   const dateFrom = useMemo(() => notificationDateFrom(dateRange), [dateRange]);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
-    try { setData(await getNotifications({ unread_only: effectiveUnreadOnly || undefined, category, date_from: dateFrom, page, per_page: 20 })); }
+  const load = useCallback(async (announce = false) => {
+    setLoading(true); setError(null); if (announce) setActionNotice(null);
+    try { setData(await getNotifications({ unread_only: effectiveUnreadOnly || undefined, category, date_from: dateFrom, page, per_page: 20 })); if (announce) setActionNotice("Notifications refreshed."); }
     catch (reason) { setError(getApiErrorMessage(reason, "Notifications are unavailable.")); }
     finally { setLoading(false); }
   }, [category, dateFrom, effectiveUnreadOnly, page]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(false); }, [load]);
 
   const setTab = (value: NotificationCategory) => { setActiveTab(value); setPage(1); };
   const open = async (item: Notification) => {
@@ -71,7 +72,7 @@ export default function NotificationsPage() {
   const readAll = async () => {
     if (markingAll || !data?.summary.unread) return;
     setMarkingAll(true); setError(null);
-    try { await markAllNotificationsRead(); window.dispatchEvent(new Event("devpilot:notifications-changed")); await load(); }
+    try { await markAllNotificationsRead(); window.dispatchEvent(new Event("devpilot:notifications-changed")); await load(false); setActionNotice("All notifications marked as read."); }
     catch (reason) { setError(getApiErrorMessage(reason, "Notifications could not be marked as read.")); }
     finally { setMarkingAll(false); }
   };
@@ -90,6 +91,7 @@ export default function NotificationsPage() {
       <div className="notifications-hero__art"><img src={notificationHeaderIllustration} alt="" /><span><strong>Saved activity</strong><small>Persisted DevPilot events</small></span></div>
     </header>
     {error && <div className="application-error notifications-error" role="alert"><span><strong>Notifications need attention</strong>{error}</span><button onClick={() => void load()}>Try again</button></div>}
+    {actionNotice && <p className="sr-only" role="status" aria-live="polite">{actionNotice}</p>}
     <section className="notifications-metrics" aria-label="Notification summary">
       <PremiumMetricCard icon={Bell} label="Total" value={data?.summary.total ?? "—"} helper="Persisted notifications" tone="blue" />
       <PremiumMetricCard icon={BellRing} label="Unread" value={data?.summary.unread ?? "—"} helper="Waiting for review" tone="violet" />
@@ -105,10 +107,10 @@ export default function NotificationsPage() {
       <span>You’re all caught up!</span>
       <h2 id="notifications-empty-title">No notifications yet</h2>
       <p>Plan decisions, workflow outcomes and publication updates will appear here when DevPilot records them.</p>
-      <div><button onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? "is-spinning" : ""} size={15} />Refresh</button><button className="is-secondary" onClick={() => navigate("/dashboard")}>Return to Dashboard</button></div>
+      <div><button onClick={() => void load(true)} disabled={loading}><RefreshCw className={loading ? "is-spinning" : ""} size={15} />Refresh</button><button className="is-secondary" onClick={() => navigate("/dashboard")}>Return to Dashboard</button></div>
     </section> : <div className="notifications-layout">
       <section className="notifications-feed" aria-labelledby="notification-feed-title">
-        <header><div><h2 id="notification-feed-title">Activity feed</h2><p>{effectiveUnreadOnly ? "Unread saved events" : "Newest saved events first"}</p></div><button aria-label="Refresh notifications" disabled={loading} onClick={() => void load()}><RefreshCw className={loading ? "is-spinning" : ""} size={15} /> Refresh</button></header>
+        <header><div><h2 id="notification-feed-title">Activity feed</h2><p>{effectiveUnreadOnly ? "Unread saved events" : "Newest saved events first"}</p></div><button aria-label="Refresh notifications" disabled={loading} onClick={() => void load(true)}><RefreshCw className={loading ? "is-spinning" : ""} size={15} /> Refresh</button></header>
         {loading && !data ? <div className="notifications-skeleton" aria-label="Loading notifications">{[1, 2, 3, 4].map((item) => <span key={item}><i /><b /><em /></span>)}</div> : data?.notifications.length ? <ul className="notification-feed-list">{data.notifications.map((item) => {
           const destination = safeNotificationDestination(item.resource_url); const tone = notificationTone(item.kind); const categoryName = notificationCategory(item.kind);
           return <li key={item.id} className={item.is_read ? "" : "is-unread"} data-tone={tone}><button type="button" disabled={openingId === item.id} onClick={() => void open(item)} aria-label={`${item.is_read ? "Open" : "Mark as read and open"} ${item.title}`}>

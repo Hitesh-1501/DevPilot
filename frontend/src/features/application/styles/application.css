@@ -160,3 +160,27 @@
 @media(max-width:850px){.profile-chart-grid>.profile-panel{min-height:282px}.profile-chart-grid{gap:12px}}
 @media(max-width:600px){.profile-panel>header>div:nth-child(2){flex:1}.profile-range-control select{max-width:124px;padding-left:8px;font-size:8px}.profile-chart-grid>.profile-panel{min-height:276px}.profile-chart-skeleton{min-height:196px}.profile-heatmap__canvas{min-height:132px}}
 @media(max-width:390px){.profile-panel>header{flex-wrap:wrap}.profile-panel__action{width:100%;margin-left:44px!important}.profile-range-control,.profile-range-control select{width:100%;max-width:none}.profile-chart-grid>.profile-panel{min-height:286px}.profile-activity-chart svg{min-width:560px}}
+
+/* Section 09 Batch C: readable supporting text without changing page structure. */
+:is(.reports-page,.report-detail-page) :where(p,small,time,label,input,select,button,.application-status,.reports-trend__labels,.reports-donut>span,.reports-stage-chart li,.reports-table-wrap th,.reports-table-wrap td::before,.report-progression small,.report-progression time,.report-detail-donut>span,.report-detail-distribution li,.report-detail-validation dt,.report-detail-callout,.report-detail-action,.report-detail-files li>a,.report-detail-notes__body a,.report-detail-table-wrap th,.report-detail-table-wrap td::before){font-size:12px}
+.reports-table-wrap td>small,.reports-table-wrap td>time+small,.report-detail-files li>div small,.report-detail-notes__body small{line-height:1.45}
+
+.notifications-page :where(p,small,time,label,select,button,.notifications-tabs button span,.notification-feed__copy i,.notification-feed__outcome,.notification-feed__read,.notifications-pagination){font-size:12px}
+.notification-feed__copy p,.notification-feed__copy small{line-height:1.45}
+.notification-feed__copy{min-width:0}.notification-feed__copy :is(strong,p,small){overflow-wrap:anywhere}
+
+.settings-page :where(p,small,dt,dd,label,input,select,button,a,.settings-badge,.settings-provider-feedback,.settings-repository-list__heading,.settings-repository-tabs button>span){font-size:12px}
+.settings-repository-name,.settings-repository-branch{min-width:0}.settings-repository-name :is(strong,small),.settings-repository-branch :is(strong,small){overflow-wrap:anywhere}
+
+.profile-page :where(p,small,time,dt,dd,label,select,button,a,.profile-period,.profile-panel-link,.profile-section-note,.profile-chart-legend span,.profile-heatmap__months,.profile-heatmap__days,.profile-heatmap__footer){font-size:12px}
+.profile-activity-list :is(strong,small,time){font-size:12px;line-height:1.4}
+.profile-activity-chart text{font-size:10px}.profile-chart-legend span small{font-size:11px}
+.profile-github-identity>div,.profile-activity-list li>a>span:nth-child(2),.profile-activity-list li>div>span:nth-child(2){min-width:0}
+
+@media(max-width:600px){
+  .reports-page,.report-detail-page,.notifications-page,.settings-page,.profile-page{overflow-x:hidden}
+  .reports-table-wrap,.report-detail-table-wrap,.profile-heatmap__scroll,.profile-activity-chart__scroll{overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+  .notification-feed__outcome{white-space:normal;text-align:center}
+  .settings-repository-list article{align-items:flex-start}
+  .profile-activity-list strong,.profile-activity-list small{white-space:normal;overflow-wrap:anywhere}
+}
