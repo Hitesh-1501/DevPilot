@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, ChevronDown, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
 import { useProfileStore } from "../features/auth/store/profileStore";
 import { signOut } from "../features/auth/utils/signOut";
 import { getNotifications } from "../features/application/api/applicationApi";
+import { rovingIndexForKey } from "../utils/keyboard";
 
 interface AppHeaderProps {
   onToggleNavigation?: () => void;
@@ -28,6 +29,8 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
   const [unreadCount, setUnreadCount] = useState(0);
   const [search, setSearch] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuInitialIndexRef = useRef(0);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -41,6 +44,26 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (menuOpen) {
+      const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+      items?.[menuInitialIndexRef.current === -1 ? items.length - 1 : 0]?.focus();
+    }
+  }, [menuOpen]);
+
+  const closeAccountMenu = (restoreFocus = false) => {
+    setMenuOpen(false);
+    if (restoreFocus) window.requestAnimationFrame(() => menuTriggerRef.current?.focus());
+  };
+
+  const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") { event.preventDefault(); closeAccountMenu(true); return; }
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    const current = Math.max(0, items.indexOf(document.activeElement as HTMLButtonElement));
+    const next = rovingIndexForKey(current, event.key, items.length);
+    if (next !== null) { event.preventDefault(); items[next]?.focus(); }
+  };
 
   useEffect(() => {
     let active = true;
@@ -76,6 +99,7 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
       <div className="app-header__actions">
         {primaryAction && (
           <button
+            ref={menuTriggerRef}
             type="button"
             className="app-header__primary-action"
             aria-label={primaryAction.label}
@@ -104,9 +128,17 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
           <button
             type="button"
             className="app-header__profile-trigger"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => { menuInitialIndexRef.current = 0; setMenuOpen((open) => !open); }}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
+            aria-controls="account-menu"
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                menuInitialIndexRef.current = event.key === "ArrowUp" ? -1 : 0;
+                setMenuOpen(true);
+              }
+            }}
           >
             {avatarUrl ? <img className="app-header__avatar app-header__avatar-image" src={avatarUrl} alt="" /> : <span className="app-header__avatar">{(username?.[0] ?? "?").toUpperCase()}</span>}
             <span className="app-header__profile-copy"><strong>{profile?.name || username || "Account"}</strong><small>{profile?.email || "View profile"}</small></span>
@@ -114,7 +146,7 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
           </button>
 
           {menuOpen && (
-            <div className="app-header__profile-menu" role="menu">
+            <div id="account-menu" className="app-header__profile-menu" role="menu" onKeyDown={handleMenuKeyDown}>
               <button
                 type="button"
                 role="menuitem"
