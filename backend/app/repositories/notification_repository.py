@@ -21,19 +21,40 @@ class NotificationRepository:
             )
         )
 
-    async def list_for_user(self, user_id: uuid.UUID, *, unread_only: bool, page: int, per_page: int):
+    async def list_for_user(
+        self, user_id: uuid.UUID, *, unread_only: bool, kinds: set[str] | None,
+        created_from: datetime | None, created_to: datetime | None,
+        page: int, per_page: int,
+    ):
         filters = [Notification.user_id == user_id]
         if unread_only:
             filters.append(Notification.is_read.is_(False))
+        if kinds:
+            filters.append(Notification.kind.in_(kinds))
+        if created_from is not None:
+            filters.append(Notification.created_at >= created_from)
+        if created_to is not None:
+            filters.append(Notification.created_at < created_to)
         total = await self.db.scalar(select(func.count(Notification.id)).where(*filters)) or 0
-        unread = await self.db.scalar(select(func.count(Notification.id)).where(
-            Notification.user_id == user_id, Notification.is_read.is_(False)
-        )) or 0
         items = list((await self.db.execute(
             select(Notification).where(*filters).order_by(Notification.created_at.desc())
             .offset((page - 1) * per_page).limit(per_page)
         )).scalars())
-        return items, total, unread
+        return items, total
+
+    async def summary_for_user(self, user_id: uuid.UUID) -> tuple[int, int, dict[str, int]]:
+        total = await self.db.scalar(select(func.count(Notification.id)).where(
+            Notification.user_id == user_id
+        )) or 0
+        unread = await self.db.scalar(select(func.count(Notification.id)).where(
+            Notification.user_id == user_id, Notification.is_read.is_(False)
+        )) or 0
+        rows = (await self.db.execute(
+            select(Notification.kind, func.count(Notification.id))
+            .where(Notification.user_id == user_id)
+            .group_by(Notification.kind)
+        )).all()
+        return total, unread, {kind: count for kind, count in rows}
 
     async def mark_read(self, user_id: uuid.UUID, notification_id: uuid.UUID) -> Notification | None:
         item = (await self.db.execute(select(Notification).where(

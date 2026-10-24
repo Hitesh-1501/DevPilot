@@ -16,6 +16,12 @@ class LLMGenerationError(Exception):
     layer itself never swallows errors silently.
     """
 
+    def __init__(self, message: str, *, code: str = "AI_GENERATION_FAILED", retryable: bool = True, http_status: int | None = None):
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
+        self.http_status = http_status
+
 
 class LLMClient(ABC):
     """Provider-agnostic contract every AI agent depends on.

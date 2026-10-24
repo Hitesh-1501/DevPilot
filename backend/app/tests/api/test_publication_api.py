@@ -7,9 +7,11 @@ from unittest.mock import patch
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.tests.api.test_workflows_api import (
     CodingLLM,
+    FIRST_PROPOSAL,
     PostChangeLLM,
     TASKS,
     _auth,
@@ -20,6 +22,7 @@ from app.tests.api.test_workflows_api import (
 from app.tests.ai.workflow.helpers import AUTH_FORM, FILES
 from app.database.session import AsyncSessionLocal
 from app.models.publication import WorkflowPublication
+from app.models.workflow import WorkflowRun
 from github.utils.exceptions import GitHubConnectionError, GitHubNotFoundError, GitHubPermissionError
 
 
@@ -89,7 +92,7 @@ class DeterministicGitHub:
             return {
                 "encoding": "base64",
                 "content": base64.b64encode(
-                    (FILES[AUTH_FORM] + "\n// validated proposal\n").encode()
+                    FIRST_PROPOSAL.encode()
                 ).decode(),
             }
         raise AssertionError((endpoint, params))
@@ -137,6 +140,13 @@ class PullRequestFailureGitHub(DeterministicGitHub):
             self.mutations.append(("POST", endpoint))
             raise GitHubPermissionError("PR permission denied", status_code=403)
         return await super().post(endpoint, json=json, params=params)
+
+
+class PermissionDeniedGitHub(DeterministicGitHub):
+    async def get(self, endpoint, *, params=None):
+        if endpoint == "/repos/acme/shop":
+            return {"default_branch": "main", "permissions": {"push": False}}
+        return await super().get(endpoint, params=params)
 
 
 @pytest.mark.asyncio
@@ -225,6 +235,83 @@ async def test_changes_requested_blocks_publication_preparation(client: AsyncCli
     )
     assert blocked.status_code == 400
     assert "human reviewer" in blocked.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_failed_testing_evidence_blocks_publication_preparation(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        context = dict(stored.context)
+        post_change = dict(context["post_change"])
+        testing = dict(post_change["testing"])
+        testing.update({
+            "status": "failed",
+            "regression_status": "failed",
+            "summary": "The isolated regression command failed.",
+        })
+        post_change["testing"] = testing
+        context["post_change"] = post_change
+        stored.context = context
+        flag_modified(stored, "context")
+        await db.commit()
+
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The proposal was reviewed; failed tests still block publication."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+    lifecycle = await client.get(url, headers=_auth(seed))
+    assert lifecycle.status_code == 200
+    assert lifecycle.json()["testing_status"] == "failed"
+    assert lifecycle.json()["ready"] is False
+    assert "Failed tests block publication." in lifecycle.json()["blockers"]
+
+    github = DeterministicGitHub()
+    with patch("app.services.publication_service.GitHubAccountClientService.create_client", return_value=github):
+        blocked = await client.post(
+            f"{url}/prepare", json={"commit_message": "Must remain local"}, headers=_auth(seed)
+        )
+    assert blocked.status_code == 400
+    assert github.mutations == []
+
+
+@pytest.mark.asyncio
+async def test_publication_permission_denial_is_safe_and_session_expiry_makes_no_remote_call(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    await client.put(
+        f"{url}/review",
+        json={"decision": "approved", "rationale": "The exact validated proposal is acceptable."},
+        headers=_auth(seed),
+    )
+    await client.put(f"{url}/documentation", json=_draft(), headers=_auth(seed))
+
+    denied_github = PermissionDeniedGitHub()
+    with patch(
+        "app.services.publication_service.GitHubAccountClientService.create_client",
+        return_value=denied_github,
+    ):
+        denied = await client.post(
+            f"{url}/prepare",
+            json={"commit_message": "Must remain local"},
+            headers=_auth(seed),
+        )
+    assert denied.status_code == 403
+    assert "permission was denied" in denied.text.lower()
+    assert denied_github.mutations == []
+
+    with patch(
+        "app.services.publication_service.GitHubAccountClientService.create_client"
+    ) as create_client:
+        expired = await client.post(
+            f"{url}/execute",
+            json={"approval_digest": "0" * 64},
+        )
+    assert expired.status_code == 401
+    create_client.assert_not_called()
 
 
 @pytest.mark.asyncio

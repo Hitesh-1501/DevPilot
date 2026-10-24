@@ -16,14 +16,25 @@ from app.models.user import User
 
 
 class _FakeLLMClient(LLMClient):
+    def __init__(self):
+        self.calls = 0
+
     @property
     def model_name(self) -> str:
         return "fake-model"
 
     async def generate_structured(self, *, system_prompt, user_prompt, response_model):
+        self.calls += 1
+        review_details = {
+            **REVIEW_DETAILS,
+            "required_files": [
+                {**file, "relevance": "high"}
+                for file in REVIEW_DETAILS["required_files"]
+            ],
+        }
         return response_model.model_validate(
             {
-                "review_details": REVIEW_DETAILS,
+                "review_details": review_details,
                 "summary": "Fix it.",
                 "approach": "Stream instead of buffering.",
                 "tasks": [
@@ -35,6 +46,7 @@ class _FakeLLMClient(LLMClient):
                         "priority": "high",
                         "dependencies": [],
                         "estimated_complexity": "medium",
+                        "proposed_files": ["src/upload.py"],
                     }
                 ],
                 "testing_strategy": ["Save a large file."],
@@ -215,9 +227,10 @@ async def test_generate_plan_from_latest_analysis(client: AsyncClient):
                 await _create_issue_with_analysis(db)
             )
 
+            fake_client = _FakeLLMClient()
             with patch(
                 "app.services.engineering_plan_service.get_llm_client",
-                return_value=_FakeLLMClient(),
+                return_value=fake_client,
             ):
                 response = await client.post(
                     f"/api/v1/github/repositories/{repository.id}"
@@ -246,9 +259,10 @@ async def test_generate_plan_with_explicit_analysis_id(client: AsyncClient):
                 await _create_issue_with_analysis(db)
             )
 
+            fake_client = _FakeLLMClient()
             with patch(
                 "app.services.engineering_plan_service.get_llm_client",
-                return_value=_FakeLLMClient(),
+                return_value=fake_client,
             ):
                 response = await client.post(
                     f"/api/v1/github/repositories/{repository.id}"
@@ -325,9 +339,10 @@ async def test_regenerating_a_plan_creates_new_history_entry(
                 await _create_issue_with_analysis(db)
             )
 
+            fake_client = _FakeLLMClient()
             with patch(
                 "app.services.engineering_plan_service.get_llm_client",
-                return_value=_FakeLLMClient(),
+                return_value=fake_client,
             ):
                 first = await client.post(
                     f"/api/v1/github/repositories/{repository.id}"
@@ -338,11 +353,13 @@ async def test_regenerating_a_plan_creates_new_history_entry(
                     f"/api/v1/github/repositories/{repository.id}"
                     f"/issues/{issue.number}/engineering-plan",
                     headers={"Authorization": f"Bearer {token}"},
+                    params={"regenerate": "true"},
                 )
 
             assert first.status_code == 200
             assert second.status_code == 200
             assert first.json()["id"] != second.json()["id"]
+            assert fake_client.calls == 2
 
             latest_response = await client.get(
                 f"/api/v1/github/repositories/{repository.id}"
@@ -360,6 +377,44 @@ async def test_regenerating_a_plan_creates_new_history_entry(
             assert len(history) == 2
             assert history[0]["id"] == second.json()["id"]
             assert history[1]["id"] == first.json()["id"]
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_repeated_generation_without_regenerate_returns_saved_plan(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, _, token = await _create_issue_with_analysis(db)
+            fake_client = _FakeLLMClient()
+            url = (
+                f"/api/v1/github/repositories/{repository.id}"
+                f"/issues/{issue.number}/engineering-plan"
+            )
+            with patch(
+                "app.services.engineering_plan_service.get_llm_client",
+                return_value=fake_client,
+            ):
+                first = await client.post(
+                    url, headers={"Authorization": f"Bearer {token}"}
+                )
+                reopened = await client.post(
+                    url, headers={"Authorization": f"Bearer {token}"}
+                )
+                history = await client.get(
+                    url + "s", headers={"Authorization": f"Bearer {token}"}
+                )
+
+            assert first.status_code == 200
+            assert reopened.status_code == 200
+            assert reopened.json()["id"] == first.json()["id"]
+            assert reopened.json()["tasks"][0]["proposed_files"] == ["src/upload.py"]
+            assert reopened.json()["review_details"]["required_files"][0]["action"] == "modify"
+            assert reopened.json()["review_details"]["required_files"][0]["relevance"] == "high"
+            assert fake_client.calls == 1
+            assert len(history.json()["plans"]) == 1
         finally:
             await db.rollback()
 

@@ -10,6 +10,7 @@ export interface ProjectConfiguration {
   aiAnalysis: boolean;
   automaticIssueAnalysis: boolean;
   draftPullRequests: boolean;
+  workflowNotifications: boolean;
 }
 
 interface OnboardingState {
@@ -33,9 +34,14 @@ interface OnboardingState {
 
 const initialConfiguration: ProjectConfiguration = {
   defaultBranch: "",
-  aiAnalysis: true,
-  automaticIssueAnalysis: true,
-  draftPullRequests: true,
+  // Compatibility fields remain in the API/database contract, but the
+  // application does not currently enforce these as runtime preferences.
+  // New repository configurations therefore use fail-safe values and the
+  // onboarding UI does not expose misleading switches for them.
+  aiAnalysis: false,
+  automaticIssueAnalysis: false,
+  draftPullRequests: false,
+  workflowNotifications: true,
 };
 
 export const useOnboardingStore = create<OnboardingState>()(

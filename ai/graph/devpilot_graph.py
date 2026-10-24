@@ -11,6 +11,7 @@ from ai.graph.state import (
     DevPilotState,
     ExecutionEvent,
     StageStatus,
+    TaskStatus,
     WorkflowStage,
     WorkflowStatus,
     WorkflowTransitionError,
@@ -192,6 +193,11 @@ def build_devpilot_graph(deps: GraphDependencies):
         stage = WorkflowStage.COORDINATOR
         try:
             coordinator.assert_can_run(stage, state)
+            if not any(t.status == TaskStatus.READY and t.agent in {"coding_agent", "repository_inspection"} for t in state.get("tasks", [])):
+                return {"current_stage": stage.value, "current_task_id": None,
+                        "status": WorkflowStatus.READY_FOR_EXECUTION.value,
+                        "stage_status": {stage.value: StageStatus.COMPLETED.value},
+                        "events": [_event(stage, "blocked", "No supported task is ready. Clarify specifications and approve a new plan revision before implementation.")]}
             dispatch = coordinator.dispatch(state)
             handoff = {"next_task": dispatch["task_id"], "agent": dispatch["agent"], "context": dispatch["context"]}
             return {

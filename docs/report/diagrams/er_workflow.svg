@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="760" viewBox="0 0 1500 760"><rect width="100%" height="100%" fill="white"/>
+<rect x="25" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="129.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">engineering_plans</text>
+<text x="245.0" y="166.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="203.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<text x="245.0" y="240.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK analysis_id</text>
+<rect x="525" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="110.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_runs</text>
+<text x="745.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<text x="745.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<text x="745.0" y="258.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK plan_id</text>
+<rect x="1025" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_events</text>
+<text x="1245.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK run_id</text>
+<rect x="25" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="469.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_review_decisions</text>
+<text x="245.0" y="506.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="543.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK workflow_id</text>
+<text x="245.0" y="580.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK reviewer_user_id</text>
+<rect x="525" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="413.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_documentation_</text>
+<text x="745.0" y="450.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">drafts</text>
+<text x="745.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK workflow_id</text>
+<text x="745.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<text x="745.0" y="598.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<text x="745.0" y="635.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK plan_id</text>
+<rect x="1025" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="450.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_publications</text>
+<text x="1245.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK workflow_id</text>
+<text x="1245.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK requested_by_user_id</text>
+<text x="1245.0" y="598.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK approved_by_user_id</text>
+<polyline points="465,175 525,175" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="525,175 511.18408508995674,180.84127513462977 511.18408508995674,169.15872486537023" fill="#475569"/>
+<polyline points="965,175 1025,175" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1025,175 1011.1840850899567,180.84127513462977 1011.1840850899567,169.15872486537023" fill="#475569"/>
+<polyline points="590,315 590,337 490,337 490,515 465,515" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="465,515 478.81591491004326,509.15872486537023 478.81591491004326,520.8412751346298" fill="#475569"/>
+<polyline points="745,315 745,375" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="745,375 739.1587248653702,361.18408508995674 750.8412751346298,361.18408508995674" fill="#475569"/>
+<polyline points="900,315 900,337 1245,337 1245,375" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1245,375 1239.1587248653702,361.18408508995674 1250.8412751346298,361.18408508995674" fill="#475569"/>
+<rect x="25" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="129.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">engineering_plans</text>
+<text x="245.0" y="166.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="203.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<text x="245.0" y="240.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK analysis_id</text>
+<rect x="525" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="110.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_runs</text>
+<text x="745.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<text x="745.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<text x="745.0" y="258.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK plan_id</text>
+<rect x="1025" y="35" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="147.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_events</text>
+<text x="1245.0" y="184.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="221.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK run_id</text>
+<rect x="25" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="245.0" y="469.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_review_decisions</text>
+<text x="245.0" y="506.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="245.0" y="543.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK workflow_id</text>
+<text x="245.0" y="580.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK reviewer_user_id</text>
+<rect x="525" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="745.0" y="413.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_documentation_</text>
+<text x="745.0" y="450.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">drafts</text>
+<text x="745.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="745.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK workflow_id</text>
+<text x="745.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK repository_id</text>
+<text x="745.0" y="598.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK issue_id</text>
+<text x="745.0" y="635.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK plan_id</text>
+<rect x="1025" y="375" width="440" height="280" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1245.0" y="450.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">workflow_publications</text>
+<text x="1245.0" y="487.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">PK id</text>
+<text x="1245.0" y="524.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK workflow_id</text>
+<text x="1245.0" y="561.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK requested_by_user_id</text>
+<text x="1245.0" y="598.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">FK approved_by_user_id</text>
+<rect x="475.0" y="134" width="40.0" height="28" fill="white"/>
+<text x="495" y="155.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:N</text>
+<rect x="975.0" y="134" width="40.0" height="28" fill="white"/>
+<text x="995" y="155.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:N</text>
+<rect x="469.5" y="341" width="61.0" height="28" fill="white"/>
+<text x="500" y="362.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:0..1</text>
+<rect x="784.5" y="333" width="61.0" height="28" fill="white"/>
+<text x="815" y="354.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:0..1</text>
+<rect x="1069.5" y="308" width="61.0" height="28" fill="white"/>
+<text x="1100" y="329.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">1:0..1</text>
+<text x="750" y="747.36" text-anchor="middle" font-family="Arial" font-size="23" font-weight="400">Maximum cardinalities shown; optional child rows may be absent. Cross-figure keys are listed.</text></svg>

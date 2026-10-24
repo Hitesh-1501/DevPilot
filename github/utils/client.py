@@ -110,6 +110,37 @@ class GitHubClient:
             params=params,
         )
 
+    async def graphql(
+        self,
+        query: str,
+        *,
+        variables: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Execute a read-only GitHub GraphQL query.
+
+        DevPilot intentionally accepts only ``query`` operations here. Mutations
+        continue to use the separately reviewed publication path.
+        """
+
+        normalized = query.lstrip()
+        if not normalized.startswith("query"):
+            raise ValueError("Only read-only GitHub GraphQL queries are allowed.")
+
+        response = await self._request(
+            "POST",
+            "/graphql",
+            json={"query": query, "variables": variables or {}},
+        )
+        if not isinstance(response, dict):
+            raise GitHubError("GitHub returned an invalid GraphQL response.")
+        errors = response.get("errors")
+        if errors:
+            raise GitHubError("GitHub could not complete the requested profile query.")
+        data = response.get("data")
+        if not isinstance(data, dict):
+            raise GitHubError("GitHub returned no data for the requested profile query.")
+        return data
+
     def get_pagination(
         self,
         response: httpx.Response,

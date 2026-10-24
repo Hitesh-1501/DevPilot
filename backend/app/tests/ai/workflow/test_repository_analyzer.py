@@ -84,6 +84,33 @@ async def test_only_candidate_files_are_fetched_never_the_whole_repository():
 
 
 @pytest.mark.asyncio
+async def test_plan_basename_is_resolved_and_read_but_not_silently_authorized():
+    full_path = "app/src/main/java/com/example/MainActivity.kt"
+    source = FakeSource({**FILES, full_path: "class MainActivity { fun validateAge() = Unit }"})
+    context = _context()
+    context["tasks"][0]["proposed_files"] = ["MainActivity.kt"]
+
+    outcome = await RepositoryAnalyzerAgent().understand(
+        REPOSITORY,
+        context=context,
+        source=source,
+        llm=None,
+        unavailable_reason="Deterministic test without a provider.",
+    )
+
+    evidence = outcome.understanding.task_scope_resolutions["T1"][0]
+    assert evidence == {
+        "requested_path": "MainActivity.kt",
+        "status": "unique_basename",
+        "resolved_path": full_path,
+        "matches": [full_path],
+    }
+    assert full_path in source.fetched
+    assert outcome.understanding.task_files.get("T1") is None
+    assert any("new plan version" in note for note in outcome.notes)
+
+
+@pytest.mark.asyncio
 async def test_relationships_must_be_backed_by_real_imports():
     outcome = await _run(FakeSource(), ScriptedLLM(good_selection(), good_analysis()))
     edges = {(r.source, r.target) for r in outcome.understanding.relationships}

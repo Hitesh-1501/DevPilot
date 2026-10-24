@@ -46,25 +46,25 @@ export const navItems = [
 export const features: FeatureItem[] = [
   {
     title: "GitHub Integration",
-    description: "Connect repositories and access issues, branches, and pull requests.",
+    description: "Connect authorized repositories and synchronize issues and branches.",
     icon: FaGithub,
     iconClassName: "landing-icon--github",
   },
   {
     title: "AI Issue Analysis",
-    description: "Understand issues and extract requirements automatically.",
+    description: "Turn issue context into structured findings, evidence, and uncertainty.",
     icon: Search,
     iconClassName: "landing-icon--issue",
   },
   {
     title: "Engineering Planning",
-    description: "Generate structured implementation plans and task breakdowns.",
+    description: "Prepare ordered implementation tasks, dependencies, tests, and rollback guidance.",
     icon: ClipboardList,
     iconClassName: "landing-icon--planning",
   },
   {
     title: "Code Review & Testing",
-    description: "Review changes and generate testing recommendations.",
+    description: "Review proposed changes and record applicable isolated validation results.",
     icon: ShieldCheck,
     iconClassName: "landing-icon--testing",
   },
@@ -73,36 +73,36 @@ export const features: FeatureItem[] = [
 export const workflow: WorkflowItem[] = [
   {
     step: 1,
-    title: "GitHub Issue",
-    description: "Select an issue from your repository.",
+    title: "Select GitHub Issue",
+    description: "Choose a synchronized issue from an authorized repository.",
     icon: FaGithub,
     iconClassName: "landing-icon--github",
   },
   {
     step: 2,
-    title: "Issue Analysis",
-    description: "AI analyzes the issue and extracts key requirements.",
+    title: "AI Analysis",
+    description: "Review structured findings, evidence, and uncertainty.",
     icon: Search,
     iconClassName: "landing-icon--issue",
   },
   {
     step: 3,
     title: "Engineering Plan",
-    description: "AI generates a structured plan and breaks down tasks.",
+    description: "Generate ordered tasks, dependencies, tests, and rollback guidance.",
     icon: ClipboardList,
     iconClassName: "landing-icon--planning",
   },
   {
     step: 4,
     title: "AI Development",
-    description: "AI agents suggest code, implement solutions, and add tests.",
+    description: "Agents prepare scoped code changes within approved file boundaries.",
     icon: Code2,
     iconClassName: "landing-icon--coding",
   },
   {
     step: 5,
     title: "Review & Report",
-    description: "AI reviews changes and generates detailed reports.",
+    description: "Review evidence and approve separately before any publication.",
     icon: FileCode2,
     iconClassName: "landing-icon--report",
   },
@@ -111,40 +111,40 @@ export const workflow: WorkflowItem[] = [
 export const agents: AgentItem[] = [
   {
     title: "Coordinator Agent",
-    description: "Orchestrates all agents, manages workflow, and ensures smooth execution.",
+    description: "Coordinates persisted tasks, dependencies, authorization, and agent transitions.",
     icon: Bot,
     iconClassName: "landing-icon--coordinator",
   },
   {
     title: "Issue Analyzer",
-    description: "Analyzes GitHub issues and extracts requirements and constraints.",
+    description: "Structures issue findings while separating evidence from AI inference.",
     icon: FileSearch,
     iconClassName: "landing-icon--issue",
   },
   {
     title: "Repository Analyzer",
-    description: "Understands repository structure, dependencies, and architecture.",
+    description: "Builds bounded context from verified repository files and metadata.",
     icon: FolderSearch,
     iconClassName: "landing-icon--repository",
   },
   {
     title: "Coding Agent",
-    description: "Generates code suggestions, boilerplate, and implementation.",
+    description: "Prepares authorized code-change proposals against pinned repository context.",
     icon: Code2,
     iconClassName: "landing-icon--coding",
   },
   {
     title: "Testing Agent",
-    description: "Creates unit tests, integration tests, and edge case scenarios.",
+    description: "Runs applicable allowlisted checks in isolation and records when tests are not run.",
     icon: FlaskConical,
     iconClassName: "landing-icon--testing",
   },
 ];
 
 export const githubBenefits = [
-  "Repository analysis",
+  "Verified repository context",
   "Issue and pull request access",
-  "Secure GitHub OAuth",
+  "Backend-owned OAuth state handoff",
 ];
 
 export const technologyStack = [

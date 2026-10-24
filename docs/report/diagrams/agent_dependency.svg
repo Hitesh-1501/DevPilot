@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="910" viewBox="0 0 1500 910"><rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Approved saved plan</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Repository Understanding</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Bounded reads at pinned</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">SHA</text>
+<rect x="1040" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Task Breakdown</text>
+<text x="1250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Classify and order tasks</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Coordinator</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Supported ready method</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">only</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Inspection</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Saved findings need</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">review</text>
+<rect x="1040" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Coding Agent</text>
+<text x="1250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Validated code proposal</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Clarification</text>
+<text x="250.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">New approved plan</text>
+<text x="250.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">required</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Unlock dependent task</text>
+<text x="750.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Only after prerequisite</text>
+<text x="750.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">outcome</text>
+<rect x="1040" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Explicit post-change</text>
+<text x="1250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">action</text>
+<text x="1250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Impact / testing /</text>
+<text x="1250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">review / docs</text>
+<polyline points="460,135.0 540,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,135.0 526.1840850899567,140.84127513462977 526.1840850899567,129.15872486537023" fill="#475569"/>
+<polyline points="960,135.0 1040,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1040,135.0 1026.1840850899566,140.84127513462977 1026.1840850899566,129.15872486537023" fill="#475569"/>
+<polyline points="1250.0,235 1250.0,290 480,290 480,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="460,415.0 540,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,415.0 526.1840850899567,420.84127513462977 526.1840850899567,409.15872486537023" fill="#475569"/>
+<polyline points="250.0,515 250.0,563 1250.0,563 1250.0,515" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1250.0,515 1255.8412751346298,528.8159149100433 1244.1587248653702,528.8159149100433" fill="#475569"/>
+<polyline points="250.0,515 250.0,595" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="250.0,595 244.15872486537023,581.1840850899567 255.84127513462977,581.1840850899567" fill="#475569"/>
+<polyline points="750.0,515 750.0,595" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="750.0,595 744.1587248653702,581.1840850899567 755.8412751346298,581.1840850899567" fill="#475569"/>
+<polyline points="1250.0,515 1250.0,540 1000,540 1000,695.0 960,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="960,695.0 973.8159149100433,689.1587248653702 973.8159149100433,700.8412751346298" fill="#475569"/>
+<polyline points="960,695.0 1040,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1040,695.0 1026.1840850899566,700.8412751346298 1026.1840850899566,689.1587248653702" fill="#475569"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Approved saved plan</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Repository Understanding</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Bounded reads at pinned</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">SHA</text>
+<rect x="1040" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Task Breakdown</text>
+<text x="1250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Classify and order tasks</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Coordinator</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Supported ready method</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">only</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Inspection</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Saved findings need</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">review</text>
+<rect x="1040" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Coding Agent</text>
+<text x="1250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Validated code proposal</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Clarification</text>
+<text x="250.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">New approved plan</text>
+<text x="250.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">required</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="667.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Unlock dependent task</text>
+<text x="750.0" y="704.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Only after prerequisite</text>
+<text x="750.0" y="741.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">outcome</text>
+<rect x="1040" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Explicit post-change</text>
+<text x="1250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">action</text>
+<text x="1250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Impact / testing /</text>
+<text x="1250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">review / docs</text></svg>

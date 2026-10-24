@@ -16,11 +16,17 @@ Produce:
 task needs a short unique id ("T1", "T2", ...), a title, a specific \
 description, a type, a priority, a complexity estimate, and a list \
 of the ids of other tasks in this plan it depends on (empty if none).
+Each task may list proposed_files, but every listed path must also exist in \
+review_details.required_files. Use an empty list when the task's file scope is unknown.
 - testing_strategy: specific, concrete checks — not "write tests".
 - review_details: business_impact, implementation_risk (low/medium/high/unknown), \
 risk_rationale, rollback_plan, required_files, and estimated_effort. Effort is \
 unmeasured AI guidance; state assumptions and uncertainty. File candidates have \
-path, rationale and provenance="ai_suggestion". No repository tree or files \
+path, rationale, provenance="ai_suggestion", an optional relevance of \
+low/medium/high, and an optional action of \
+create/modify/delete. Leave action null unless the issue and analysis explicitly \
+support that intent. Relevance is only an AI assessment of how directly the candidate \
+supports the saved plan; it is not repository verification. No repository tree or files \
 have been verified at this stage. Use an empty list when paths are unknown. \
 Never claim verified evidence or propose protected paths or configuration changes.
 
@@ -44,7 +50,12 @@ indirectly.
 8. Keep the plan proportional to the issue: a small bug fix should \
 not produce a large plan, and a substantial feature should not be \
 compressed into a single task.
-9. Tasks describe repository content changes only. Do not add tasks to \
+9. Describe implementation objectives and acceptance behavior explicitly. Keep \
+repository inspection separate from implementation: use a clear review/inspect \
+title for repository evidence gathering. Missing user specifications require an \
+explicit clarification task; never invent them or disguise gathering as code edits. \
+Inspection reuses saved repository context and requires human review. Clarification \
+blocks dependent implementation until a new plan revision is approved. Do not add tasks to \
 create branches, commits, pull requests, merges, or deployments; DevPilot's \
 separate publication workflow performs those operations after review.\
 """

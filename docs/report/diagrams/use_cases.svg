@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1050" viewBox="0 0 1500 1050"><rect width="100%" height="100%" fill="white"/>
+<text x="750" y="51.519999999999996" text-anchor="middle" font-family="Arial" font-size="36" font-weight="700">Developer use cases within DevPilot</text>
+<circle cx="150" cy="425" r="25" fill="white" stroke="#334155" stroke-width="3"/>
+<polyline points="150,450 150,550" fill="none" stroke="#475569" stroke-width="3"/>
+<polyline points="90,485 210,485" fill="none" stroke="#475569" stroke-width="3"/>
+<polyline points="150,550 100,610" fill="none" stroke="#475569" stroke-width="3"/>
+<polyline points="150,550 200,610" fill="none" stroke="#475569" stroke-width="3"/>
+<text x="150" y="659.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Developer</text>
+<ellipse cx="635.0" cy="162.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="172.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Sign in with GitHub</text>
+<polyline points="210,485 400,162" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="1185.0" cy="162.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="153.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Select / configure</text>
+<text x="1185.0" y="190.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">repository</text>
+<polyline points="210,485 950,162" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="635.0" cy="342.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="333.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Synchronize and select</text>
+<text x="635.0" y="370.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">issue</text>
+<polyline points="210,485 400,342" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="1185.0" cy="342.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="352.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Generate analysis and plan</text>
+<polyline points="210,485 950,342" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="635.0" cy="522.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="532.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Approve or reject plan</text>
+<polyline points="210,485 400,522" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="1185.0" cy="522.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="532.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Execute supported task</text>
+<polyline points="210,485 950,522" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="635.0" cy="702.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="693.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Inspect diff / review</text>
+<text x="635.0" y="730.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">findings</text>
+<polyline points="210,485 400,702" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="1185.0" cy="702.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="693.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Review and approve</text>
+<text x="1185.0" y="730.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">publication</text>
+<polyline points="210,485 950,702" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="635.0" cy="882.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="873.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">View history and</text>
+<text x="635.0" y="910.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">notifications</text>
+<polyline points="210,485 400,882" fill="none" stroke="#475569" stroke-width="3"/>
+<ellipse cx="635.0" cy="162.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="172.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Sign in with GitHub</text>
+<ellipse cx="1185.0" cy="162.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="153.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Select / configure</text>
+<text x="1185.0" y="190.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">repository</text>
+<ellipse cx="635.0" cy="342.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="333.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Synchronize and select</text>
+<text x="635.0" y="370.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">issue</text>
+<ellipse cx="1185.0" cy="342.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="352.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Generate analysis and plan</text>
+<ellipse cx="635.0" cy="522.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="532.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Approve or reject plan</text>
+<ellipse cx="1185.0" cy="522.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="532.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Execute supported task</text>
+<ellipse cx="635.0" cy="702.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="693.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Inspect diff / review</text>
+<text x="635.0" y="730.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">findings</text>
+<ellipse cx="1185.0" cy="702.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1185.0" y="693.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Review and approve</text>
+<text x="1185.0" y="730.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">publication</text>
+<ellipse cx="635.0" cy="882.5" rx="235.0" ry="62.5" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="635.0" y="873.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">View history and</text>
+<text x="635.0" y="910.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">notifications</text></svg>

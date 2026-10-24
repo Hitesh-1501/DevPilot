@@ -24,9 +24,9 @@ export function OnboardingFrame({
   return (
     <main className="devpilot-onboarding">
       <section className={`devpilot-onboarding__shell ${className}`}>
-        <header className="devpilot-onboarding__brand"><img src={logoSrc} alt="DevPilot" /></header>
-        {!hideStepper && <OnboardingStepper currentStep={currentStep} />}
-        {children}
+        <header className="devpilot-onboarding__brand"><img src={logoSrc} alt="DevPilot" /><span>Project setup</span></header>
+        {!hideStepper && <div className="devpilot-onboarding__progress"><p>Step {currentStep} of 4 · Connect your workspace</p><OnboardingStepper currentStep={currentStep} /></div>}
+        <div className="devpilot-onboarding__content">{children}</div>
       </section>
     </main>
   );

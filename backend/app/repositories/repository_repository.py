@@ -56,6 +56,8 @@ class RepositoryRepository:
         github_account_id: uuid.UUID,
         *,
         search: str | None = None,
+        visibility: str | None = None,
+        language: str | None = None,
         page: int = 1,
         per_page: int = 100,
     ) -> tuple[list[Repository], int]:
@@ -71,6 +73,16 @@ class RepositoryRepository:
 
         if search:
             filters.append(Repository.name.ilike(f"%{search}%"))
+
+        if visibility:
+            filters.append(
+                func.lower(Repository.visibility) == visibility.lower()
+            )
+
+        if language:
+            filters.append(
+                func.lower(Repository.language) == language.lower()
+            )
 
         count_result = await self.db.execute(
             select(func.count())
@@ -102,6 +114,7 @@ class RepositoryRepository:
         html_url: str,
         description: str | None = None,
         language: str | None = None,
+        github_updated_at: Any = None,
     ) -> Repository:
         repository = Repository(
             github_account_id=github_account_id,
@@ -114,6 +127,7 @@ class RepositoryRepository:
             default_branch=default_branch,
             html_url=html_url,
             language=language,
+            github_updated_at=github_updated_at,
         )
 
         self.db.add(repository)
@@ -134,6 +148,7 @@ class RepositoryRepository:
         default_branch: str | None = None,
         html_url: str | None = None,
         language: str | None = None,
+        github_updated_at: Any = None,
     ) -> Repository:
         if name is not None:
             repository.name = name
@@ -158,6 +173,9 @@ class RepositoryRepository:
 
         if language is not None:
             repository.language = language
+
+        if github_updated_at is not None:
+            repository.github_updated_at = github_updated_at
 
         await self.db.flush()
         await self.db.refresh(repository)

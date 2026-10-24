@@ -28,8 +28,10 @@ from ai.agents.repository_analyzer.schemas import (
     CandidateSelectionResult,
     FileRelationship,
     RelevantFile,
+    FileRelevance,
     RepositoryAnalysisResult,
 )
+from ai.tools.path_resolution import resolve_repository_paths
 from ai.context.issue_context import RepositoryContext
 from ai.graph.state import RepositoryUnderstanding
 from ai.llm.base import LLMClient, LLMGenerationError
@@ -119,6 +121,54 @@ class RepositoryAnalyzerAgent:
         structure = self.analyze(repository, tree.paths, truncated=tree.truncated)
         notes.append(f"Read repository tree: {structure.total_files} source files.")
 
+        scope_resolutions: dict[str, list[dict[str, Any]]] = {}
+        preferred: list[tuple[str, str]] = []
+        for task in context.get("tasks") or []:
+            evidence = resolve_repository_paths(task.get("proposed_files") or [], tree.paths)
+            scope_resolutions[str(task.get("id"))] = [item.as_dict() for item in evidence]
+            for item in evidence:
+                if item.verified and item.resolved_path:
+                    preferred.append((item.resolved_path, f"Repository match for plan candidate '{item.requested_path}'."))
+                if item.status == "unique_basename":
+                    notes.append(
+                        f"Plan candidate '{item.requested_path}' uniquely matches '{item.resolved_path}'. "
+                        "A new plan version must record the full path before coding."
+                    )
+                elif item.status == "ambiguous":
+                    notes.append(
+                        f"Plan candidate '{item.requested_path}' is ambiguous: {', '.join(item.matches[:12])}."
+                    )
+                elif item.status in {"missing", "invalid"}:
+                    notes.append(f"Plan candidate '{item.requested_path}' is {item.status} in the pinned repository tree.")
+        preferred = list(dict(preferred).items())[:MAX_CANDIDATE_FILES]
+        scope_files = await self._fetch(source, repository, preferred, notes) if preferred else []
+        scope_read = {path: text for path, _, text in scope_files}
+        scope_relevant = [
+            RelevantFile(
+                path=path,
+                relevance=FileRelevance.HIGH,
+                role="Repository file matched to approved plan scope.",
+                reason=reason,
+                confidence=1.0,
+            )
+            for path, reason in preferred
+            if path in scope_read
+        ]
+        exact_task_files = {
+            task_id: [
+                item["resolved_path"] for item in evidence
+                if item["status"] == "exact" and item.get("resolved_path") in scope_read
+            ]
+            for task_id, evidence in scope_resolutions.items()
+        }
+        exact_task_files = {key: value for key, value in exact_task_files.items() if value}
+        structure = structure.model_copy(update={
+            "relevant_files": scope_relevant,
+            "task_files": exact_task_files,
+            "task_scope_resolutions": scope_resolutions,
+            "files_read": len(scope_read),
+        })
+
         if llm is None:
             reason = unavailable_reason or "AI analysis is not available."
             notes.append(reason)
@@ -126,8 +176,20 @@ class RepositoryAnalyzerAgent:
 
         try:
             understanding = await self._ai_analysis(
-                repository, context, source, llm, tree, structure, notes
+                repository, context, source, llm, tree, structure, notes, scope_files
             )
+            verified = {item.path: item for item in understanding.relevant_files}
+            for item in structure.relevant_files:
+                verified.setdefault(item.path, item)
+            mapped = {key: list(value) for key, value in understanding.task_files.items()}
+            for task_id, paths in structure.task_files.items():
+                mapped[task_id] = list(dict.fromkeys([*mapped.get(task_id, []), *paths]))
+            understanding = understanding.model_copy(update={
+                "relevant_files": list(verified.values()),
+                "task_files": mapped,
+                "task_scope_resolutions": scope_resolutions,
+                "files_read": max(understanding.files_read, len(getattr(source, "read_files", scope_read))),
+            })
         except _Degrade as reason:
             understanding = structure.model_copy(update={"fallback_reason": str(reason)})
             notes.append(f"{reason} Used the heuristic summary instead.")
@@ -144,16 +206,19 @@ class RepositoryAnalyzerAgent:
 
     # --------------------------------------------------------- AI pipeline
 
-    async def _ai_analysis(self, repository, context, source, llm, tree, structure, notes):
+    async def _ai_analysis(self, repository, context, source, llm, tree, structure, notes, scope_files):
         keywords = build_keywords(context)
-        ranked = rank_paths(tree.entries, keywords)
+        scoped_paths = {path for path, _, _ in scope_files}
+        ranked = [entry for entry in rank_paths(tree.entries, keywords) if entry.path not in scoped_paths]
 
-        if not ranked:
+        if not ranked and not scope_files:
             raise _Degrade("No readable source files were found in the repository.")
 
-        chosen = await self._select_candidates(llm, context, structure, ranked, notes)
+        remaining = max(0, MAX_CANDIDATE_FILES - len(scope_files))
+        chosen = await self._select_candidates(llm, context, structure, ranked, notes, limit=remaining) if remaining and ranked else []
         reasons = dict(chosen)
-        files = await self._fetch(source, repository, chosen, notes)
+        files = list(scope_files) + await self._fetch(source, repository, chosen, notes)
+        reasons.update({path: reason for path, reason, _ in scope_files})
         excerpts = self._excerpts(files, keywords, notes)
 
         prompt = build_analysis_prompt(
@@ -174,7 +239,7 @@ class RepositoryAnalyzerAgent:
             chars=sum(len(e.text) for _, _, e in excerpts), notes=notes,
         )
 
-    async def _select_candidates(self, llm, context, structure, ranked, notes):
+    async def _select_candidates(self, llm, context, structure, ranked, notes, *, limit=MAX_CANDIDATE_FILES):
         allowed = {entry.path for entry in ranked}
         result = await llm.generate_structured(
             system_prompt=CANDIDATE_SELECTION_SYSTEM_PROMPT.format(max_files=MAX_CANDIDATE_FILES),
@@ -193,13 +258,13 @@ class RepositoryAnalyzerAgent:
                 seen.add(path)
                 chosen.append((path, item.reason.strip() or "Selected by the AI."))
 
-        chosen = chosen[:MAX_CANDIDATE_FILES]
+        chosen = chosen[:limit]
         dropped = len(result.files) - len(chosen)
 
         if not chosen:
             chosen = [
                 (e.path, "Best keyword match in the path ranking.")
-                for e in ranked[:MAX_CANDIDATE_FILES]
+                for e in ranked[:limit]
             ]
             notes.append("The AI returned no valid paths; used the keyword ranking instead.")
         else:

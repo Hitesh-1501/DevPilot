@@ -5,14 +5,22 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
+from ai.agents.task_breakdown.findings import InspectionArtifact
 
 
 class WorkflowStartRequest(BaseModel):
     repository_id: uuid.UUID
     issue_number: int
+    request_id: uuid.UUID | None = None
     plan_id: uuid.UUID | None = Field(
         default=None, description="Defaults to the issue's latest plan."
     )
+
+
+class ScopeRevisionRequest(BaseModel):
+    """Explicit choices for ambiguous repository-backed plan paths."""
+
+    selections: dict[str, str] = Field(default_factory=dict)
 
 
 class PostChangeRequest(BaseModel):
@@ -39,15 +47,20 @@ class WorkflowTaskResponse(BaseModel):
     related_files: list[str]
     related_files_verified: bool = False
     authorized_create_files: list[str] = Field(default_factory=list)
+    scope_resolutions: list[dict[str, Any]] = Field(default_factory=list)
     expected_outcome: str
     status: str
     order: int
     agent: str
     branch: dict[str, Any] | None = None
     code_change: dict[str, Any] | None = None
+    diagnostic: dict[str, Any] | None = None
+    findings_artifact: InspectionArtifact | None = None
+    verification: dict[str, Any] | None = None
 
 
 class WorkflowEventResponse(BaseModel):
+    task_id: str | None = None
     sequence: int
     stage: str
     agent: str
@@ -64,6 +77,7 @@ class WorkflowRunResponse(BaseModel):
     issue_number: int
     issue_title: str
     plan_id: uuid.UUID
+    source_revision: str | None = None
     status: str
     current_stage: str | None
     current_task_id: str | None

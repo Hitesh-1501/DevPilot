@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, time, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.github_account import GitHubAccount
@@ -66,6 +66,9 @@ class ApplicationRepository:
         repository_id: uuid.UUID | None,
         date_from: date | None,
         date_to: date | None,
+        search: str | None,
+        sort_by: str,
+        sort_direction: str,
         page: int,
         per_page: int,
     ):
@@ -79,29 +82,57 @@ class ApplicationRepository:
             filters.append(WorkflowRun.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
         if date_to:
             filters.append(WorkflowRun.created_at <= datetime.combine(date_to, time.max, tzinfo=timezone.utc))
+        if search:
+            escaped = search.replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            filters.append(or_(Issue.title.ilike(pattern, escape="\\"), Repository.full_name.ilike(pattern, escape="\\")))
 
-        total = await self.db.scalar(select(func.count(WorkflowRun.id)).where(*filters)) or 0
+        sort_columns = {
+            "started": WorkflowRun.created_at,
+            "updated": WorkflowRun.updated_at,
+            "status": WorkflowRun.status,
+            "issue": Issue.number,
+        }
+        sort_column = sort_columns[sort_by]
+        ordering = asc(sort_column) if sort_direction == "asc" else desc(sort_column)
+
+        total = await self.db.scalar(
+            select(func.count(WorkflowRun.id))
+            .join(Repository, Repository.id == WorkflowRun.repository_id)
+            .join(Issue, Issue.id == WorkflowRun.issue_id)
+            .where(*filters)
+        ) or 0
         rows = (await self.db.execute(
             select(WorkflowRun, Repository.full_name, Issue.number, Issue.title)
             .join(Repository, Repository.id == WorkflowRun.repository_id)
             .join(Issue, Issue.id == WorkflowRun.issue_id)
             .where(*filters)
-            .order_by(WorkflowRun.created_at.desc())
+            .order_by(ordering, WorkflowRun.id.asc())
             .offset((page - 1) * per_page)
             .limit(per_page)
         )).all()
         status_rows = (await self.db.execute(
             select(WorkflowRun.status, func.count(WorkflowRun.id))
+            .join(Repository, Repository.id == WorkflowRun.repository_id)
+            .join(Issue, Issue.id == WorkflowRun.issue_id)
             .where(*filters)
             .group_by(WorkflowRun.status)
         )).all()
-        terminal_tasks = list((await self.db.execute(
-            select(WorkflowRun.status, WorkflowRun.tasks).where(
-                *filters,
-                WorkflowRun.status.in_(("completed", "failed", "cancelled")),
+        aggregate_runs = list((await self.db.execute(
+            select(
+                WorkflowRun.status,
+                WorkflowRun.current_stage,
+                WorkflowRun.tasks,
+                WorkflowRun.context,
+                WorkflowRun.created_at,
+                WorkflowRun.updated_at,
+                WorkflowRun.completed_at,
             )
+            .join(Repository, Repository.id == WorkflowRun.repository_id)
+            .join(Issue, Issue.id == WorkflowRun.issue_id)
+            .where(*filters)
         )).all())
-        return rows, total, dict(status_rows), terminal_tasks
+        return rows, total, dict(status_rows), aggregate_runs
 
     async def settings(self, user_id: uuid.UUID):
         account = (await self.db.execute(

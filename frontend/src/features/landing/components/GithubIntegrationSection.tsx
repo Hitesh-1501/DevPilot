@@ -13,26 +13,18 @@ export function GithubIntegrationSection() {
           </div>
 
           <div className="landing-github-panel__content">
-            <h2>Connect Your GitHub Repository</h2>
+            <h2>Connect Your GitHub Repositories</h2>
             <p>
-              Give DevPilot access to selected repositories and let the
-              AI understand your existing codebase and development workflow.
+              Authorize DevPilot through GitHub, then choose and validate the
+              repository and branch used for your engineering workflow.
             </p>
-
-            <ul className="landing-check-list">
-              {githubBenefits.map((benefit) => (
-                <li key={benefit}>
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>{benefit}</span>
-                </li>
-              ))}
-            </ul>
-
-            <a className="landing-button landing-button--gradient" href="/login">
-              <FaGithub size={19} aria-hidden="true" />
-              <span>Connect GitHub</span>
-            </a>
           </div>
+          <ul className="landing-check-list">
+            {githubBenefits.map((benefit) => <li key={benefit}><CheckCircle2 size={16} aria-hidden="true" /><span>{benefit}</span></li>)}
+          </ul>
+          <a className="landing-button landing-button--gradient landing-github-panel__action" href="/login">
+            <FaGithub size={19} aria-hidden="true" /><span>Connect GitHub</span>
+          </a>
         </div>
       </div>
     </section>

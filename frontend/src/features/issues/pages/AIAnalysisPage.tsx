@@ -1,254 +1,171 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  AlertCircle,
-  ChevronRight,
-  ClipboardCheck,
-  Eye,
-  Layers,
-  ListChecks,
-  Sparkles,
-} from "lucide-react";
-
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { AlertCircle, ArrowRight, BrainCircuit, ChevronRight, ClipboardList, Eye, FileSearch, Layers, Lightbulb, ListChecks, Play, RefreshCw, Sparkles } from "lucide-react";
 import { getIssue, type Issue } from "../api/issuesApi";
 import { analyzeIssue, listAnalyses, type IssueAnalysis } from "../api/analysisApi";
+import { generateEngineeringPlan, listEngineeringPlans, type EngineeringPlan } from "../api/engineeringPlanApi";
 import { aiError } from "../utils/aiError";
-import { PriorityBadge, SeverityBadge, StatusBadge } from "../components/Badge";
+import { SeverityBadge, StatusBadge } from "../components/Badge";
 import { ErrorState, LoadingState } from "../components/AsyncState";
-import { derivePriorityFromLabels } from "../utils/priority";
+import { IssueMarkdown } from "../components/IssueMarkdown";
+import { PlanGenerationState } from "../components/PlanGenerationState";
 import "../styles/issues-shared.css";
-import "../styles/ai-analysis.css";
+import "../styles/section-05.css";
 
 export default function AIAnalysisPage() {
   const { repositoryId = "", issueNumber = "" } = useParams();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get("analysis");
+  const fixtureMode = import.meta.env.DEV ? params.get("fixture") : null;
   const requestContext = useRef(0);
-
+  const inFlight = useRef(false);
+  const planInFlight = useRef(false);
   const [issue, setIssue] = useState<Issue | null>(null);
-  const [analysis, setAnalysis] = useState<IssueAnalysis | null>(null);
   const [history, setHistory] = useState<IssueAnalysis[]>([]);
+  const [planHistory, setPlanHistory] = useState<EngineeringPlan[]>([]);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    requestContext.current += 1;
-    setAnalyzing(false);
-    setAnalyzeError(null);
+    const context = ++requestContext.current;
     setLoading(true);
     setError(null);
-
+    setAnalyzeError(null);
+    setPlanError(null);
     Promise.all([
       getIssue(repositoryId, Number(issueNumber)),
       listAnalyses(repositoryId, Number(issueNumber)),
+      listEngineeringPlans(repositoryId, Number(issueNumber)),
     ])
-      .then(([issueResult, analysisResult]) => {
-        if (!mounted) return;
+      .then(([issueResult, analyses, plans]) => {
+        if (!mounted || context !== requestContext.current) return;
         setIssue(issueResult);
-        setHistory(analysisResult);
-        setAnalysis(analysisResult[0] ?? null);
+        setHistory(analyses);
+        setPlanHistory(plans);
       })
-      .catch((err: unknown) => {
-        if (mounted) setError(aiError(err, "Unable to load this issue."));
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-      requestContext.current += 1;
-    };
+      .catch((err: unknown) => { if (mounted) setError(aiError(err, "Unable to load this issue.")); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; requestContext.current += 1; };
   }, [repositoryId, issueNumber, reload]);
 
   const runAnalysis = async () => {
+    if (fixtureMode === "loading" || fixtureMode === "error") {
+      setParams(selectedId ? { analysis: selectedId } : {});
+      return;
+    }
+    if (inFlight.current || planInFlight.current) return;
+    inFlight.current = true;
     const context = requestContext.current;
-    if (analyzing) return;
     setAnalyzing(true);
     setAnalyzeError(null);
-
     try {
       const result = await analyzeIssue(repositoryId, Number(issueNumber));
       if (context !== requestContext.current) return;
-      setAnalysis(result);
-      setHistory((previous) => [result, ...previous]);
+      setHistory((previous) => [result, ...previous.filter((item) => item.id !== result.id)]);
+      setParams({ analysis: result.id });
     } catch (err: unknown) {
       if (context !== requestContext.current) return;
-      setAnalyzeError(aiError(err, "Analysis failed. Try again in a moment."));
+      setAnalyzeError(aiError(err, "Analysis failed. Refresh to check for a saved result before retrying."));
     } finally {
+      inFlight.current = false;
       if (context === requestContext.current) setAnalyzing(false);
     }
   };
 
-  if (loading) return <LoadingState label="Loading issue…" />;
-  if (error || !issue) return <ErrorState message={error ?? "Issue not found."} onRetry={() => setReload((n) => n + 1)} />;
+  const generatePlan = async () => {
+    const current = selectedId ? history.find((item) => item.id === selectedId) : history[0];
+    if (planInFlight.current || current?.status !== "completed" || current.id !== history[0]?.id) return;
+    planInFlight.current = true;
+    const context = requestContext.current;
+    setPlanning(true);
+    setPlanError(null);
+    try {
+      const plan = await generateEngineeringPlan(repositoryId, Number(issueNumber), current.id);
+      if (context === requestContext.current) navigate(`/issues/${repositoryId}/${issueNumber}/engineering-plan?plan=${plan.id}`);
+    } catch (err: unknown) {
+      if (context === requestContext.current) setPlanError(aiError(err, "Plan generation failed. Refresh and check saved plans before retrying."));
+    } finally {
+      planInFlight.current = false;
+      if (context === requestContext.current) setPlanning(false);
+    }
+  };
 
-  const hasCompletedAnalysis = analysis?.status === "completed";
+  if (loading && !issue) return <LoadingState label="Loading issue…" />;
+  if (error || !issue) return <ErrorState message={error ?? "Issue not found."} onRetry={() => setReload((value) => value + 1)} />;
+  const analysis = selectedId ? history.find((item) => item.id === selectedId) : history[0];
+  const savedPlan = analysis
+    ? planHistory.find((item) => item.analysis_id === analysis.id)
+    : undefined;
+  const missingSelection = Boolean(selectedId && !analysis);
+  const running = fixtureMode === "loading" || analyzing || analysis?.status === "pending" || analysis?.status === "in_progress";
+  const failed = fixtureMode === "error" || Boolean(analyzeError || analysis?.status === "failed");
+  const completed = analysis?.status === "completed" && !running && !failed;
+  const failureMessage = fixtureMode === "error"
+    ? "The AI provider did not return a usable analysis. No result was saved as completed."
+    : analyzeError ?? analysis?.error_message ?? "The latest analysis did not complete.";
+  const issuePath = `/issues/${repositoryId}/${issue.number}`;
 
-  return (
-    <div className="ai-analysis-page">
-      <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb">
-        <Link to={`/repositories/${repositoryId}/issues`}>Issues</Link>
-        <ChevronRight size={14} aria-hidden="true" />
-        <span>#{issue.number}</span>
-        <ChevronRight size={14} aria-hidden="true" />
-        <span>AI Analysis</span>
-      </nav>
-
-      <div className="ai-analysis-header">
-        <div>
-          <h1>
-            <Sparkles size={22} aria-hidden="true" />
-            AI Analysis
-          </h1>
-          <p>AI-powered analysis of the issue to identify root cause and possible solutions.</p>
-        </div>
-
-        <div className="ai-analysis-header__actions">
-          <button
-            type="button"
-            className="issue-detail-action"
-            onClick={() => navigate(`/issues/${repositoryId}/${issue.number}`)}
-          >
-            <Eye size={15} aria-hidden="true" />
-            View Issue
-          </button>
-
-          <button
-            type="button"
-            className="issue-detail-action issue-detail-action--primary"
-            disabled={!hasCompletedAnalysis || analyzing || analysis?.id !== history[0]?.id}
-            onClick={() =>
-              navigate(`/issues/${repositoryId}/${issue.number}/engineering-plan`)
-            }
-          >
-            Generate Engineering Plan
-            <ChevronRight size={15} aria-hidden="true" />
-          </button>
-        </div>
+  return <div className="section05-page section05-analysis">
+    <nav className="issue-detail-breadcrumb" aria-label="Breadcrumb">
+      <Link to={`/repositories/${repositoryId}/issues`}>Issues</Link><ChevronRight size={14} aria-hidden="true" />
+      <Link to={issuePath}>#{issue.number}</Link><ChevronRight size={14} aria-hidden="true" /><span>AI Analysis</span>
+    </nav>
+    <header className="section05-header">
+      <div><h1><Sparkles aria-hidden="true" /> AI Analysis</h1><p>AI-powered analysis of the issue to identify possible causes and solutions.</p></div>
+      <div className="section05-actions">
+        {running && <span className="section05-pill section05-pill--running" role="status">Running</span>}
+        <Link className="section05-button" to={issuePath}><Eye size={17} /> View Issue</Link>
+        {failed && <button className="section05-button section05-button--primary" onClick={runAnalysis} disabled={analyzing || planning}><RefreshCw size={17} /> Retry Analysis</button>}
+        {completed && savedPlan && <button className="section05-button section05-button--primary" onClick={() => navigate(`${issuePath}/engineering-plan?plan=${savedPlan.id}`)} disabled={planning}><Eye size={17} /> View Engineering Plan <ChevronRight size={17} /></button>}
+        {completed && !savedPlan && analysis?.id === history[0]?.id && <button className="section05-button section05-button--primary" onClick={generatePlan} disabled={planning}><Sparkles size={17} /> {planning ? "Generating Plan…" : "Generate Engineering Plan"} <ChevronRight size={17} /></button>}
       </div>
-
-      {history.length > 0 && (
-        <section className="ai-analysis-card ai-review-history">
-          <label htmlFor="analysis-history">Analysis history</label>
-          <select id="analysis-history" value={analysis?.id ?? ""} disabled={analyzing}
-            onChange={(event) => { setAnalysis(history.find((item) => item.id === event.target.value) ?? null); setAnalyzeError(null); }}>
-            {history.map((item, index) => <option key={item.id} value={item.id}>
-              {index === 0 ? "Latest · " : ""}{new Date(item.created_at).toLocaleString()} · {item.status} · {item.model_used}
-            </option>)}
-          </select>
-          <button type="button" className="issue-detail-action" disabled={analyzing} onClick={runAnalysis}>Run new analysis</button>
-          <button type="button" className="issue-detail-action" disabled={analyzing} onClick={() => setReload((n) => n + 1)}>Refresh</button>
-        </section>
-      )}
-
-      {!analysis && !analyzing && (
-        <div className="ai-analysis-empty">
-          <Sparkles size={32} aria-hidden="true" />
-          <strong>This issue hasn't been analyzed yet</strong>
-          <p>Run an AI analysis to get a summary, likely cause, severity, and recommendations.</p>
-          <button type="button" className="ai-analysis-cta" onClick={runAnalysis}>
-            <Sparkles size={16} aria-hidden="true" />
-            Analyze Issue
-          </button>
-        </div>
-      )}
-
-      {analyzing && (
-        <div className="ai-analysis-empty">
-          <Sparkles size={32} className="ai-analysis-spin" aria-hidden="true" />
-          <strong>Analyzing issue…</strong>
-          <p>This usually takes a few seconds.</p>
-        </div>
-      )}
-
-      {analyzeError && (
-        <div className="ai-analysis-alert" role="alert">
-          <AlertCircle size={16} aria-hidden="true" />
-          {analyzeError}
-        </div>
-      )}
-
-      {analysis && hasCompletedAnalysis && !analyzing && (
-        <div className="ai-analysis-grid">
-          <section className="ai-analysis-card">
-            <h2>Issue Context · reported evidence</h2>
-            <p>Current synchronized issue text. Reports are not verified repository evidence.</p>
-            <div className="ai-analysis-context-heading">
-              <span>#{issue.number}</span>
-              <strong>{issue.title}</strong>
-            </div>
-            <div className="ai-analysis-context-badges">
-              <StatusBadge state={issue.state} />
-              <PriorityBadge priority={derivePriorityFromLabels(issue.labels)} />
-            </div>
-            <p>{issue.body?.trim() ? issue.body : "No description provided."}</p>
-
-            <h3>
-              <ClipboardCheck size={15} aria-hidden="true" />
-              Analysis Summary
-            </h3>
-            <p>{analysis.problem_summary}</p>
-            <h3>Confidence · AI self-assessment</h3>
-            <p>{analysis.confidence == null ? "Not recorded" : `${Math.round(analysis.confidence * 100)}%`} — not a measured probability or guarantee.</p>
-            <p>Source: {analysis.model_used === "mock" ? "Deterministic mock · no AI provider called" : analysis.model_used}</p>
-
-            <h3>
-              <AlertCircle size={15} aria-hidden="true" />
-              Severity
-            </h3>
-            <SeverityBadge severity={analysis.severity} />
-          </section>
-
-          <section className="ai-analysis-card">
-            <h2>Possible Cause · AI inference</h2>
-            <p>{analysis.possible_cause}</p>
-
-            <h3>
-              <Layers size={15} aria-hidden="true" />
-              Affected Areas
-            </h3>
-            <p>AI suggestions only. File paths mentioned here have not been checked against the repository.</p>
-            {analysis.affected_areas.length > 0 ? (
-              <div className="ai-analysis-affected">
-                {analysis.affected_areas.map((area) => (
-                  <span key={area} className="issue-label-chip">
-                    {area}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="issue-detail-empty">No specific areas identified.</p>
-            )}
-
-            <h3>
-              <ListChecks size={15} aria-hidden="true" />
-              Recommendations
-            </h3>
-            {analysis.recommendations.length > 0 ? (
-              <ol className="ai-analysis-recommendations">
-                {analysis.recommendations.map((recommendation, index) => (
-                  <li key={index}>{recommendation}</li>
-                ))}
-              </ol>
-            ) : (
-              <p className="issue-detail-empty">No recommendations generated.</p>
-            )}
-          </section>
-        </div>
-      )}
-
-      {analysis?.status === "failed" && !analyzing && (
-        <ErrorState
-          message={analysis.error_message ?? "The last analysis failed."}
-          onRetry={runAnalysis}
-        />
-      )}
-      {(analysis?.status === "pending" || analysis?.status === "in_progress") && !analyzing &&
-        <ErrorState message="Analysis is still running. Refresh to check its saved result." onRetry={() => setReload((n) => n + 1)} />}
-    </div>
-  );
+    </header>
+    <section className="section05-toolbar" aria-label="Analysis controls">
+      <label htmlFor="analysis-history">Analysis history</label>
+      <select id="analysis-history" value={analysis?.id ?? ""} disabled={analyzing || planning || history.length === 0} onChange={(event) => { setParams({ analysis: event.target.value }); setAnalyzeError(null); }}>
+        {history.length === 0 && <option value="">No analyses yet</option>}
+        {history.map((item, index) => <option key={item.id} value={item.id}>{index === 0 ? "Latest · " : ""}{new Date(item.created_at).toLocaleString()} · {item.status} · {item.model_used}</option>)}
+      </select>
+      <button className="section05-button" onClick={runAnalysis} disabled={running || planning}><Play size={16} /> Run new analysis</button>
+      <button className="section05-button" onClick={() => setReload((value) => value + 1)} disabled={analyzing || planning}><RefreshCw size={16} /> Refresh</button>
+    </section>
+    {missingSelection && <div className="section05-error" role="alert"><AlertCircle /> This analysis is not available for this issue. <button onClick={() => setParams({})}>View latest</button></div>}
+    {planError && <div className="section05-error" role="alert"><AlertCircle /> {planError} <Link to={`${issuePath}/engineering-plan`}>View saved plans</Link></div>}
+    {planning && <PlanGenerationState source="analysis" />}
+    {failed && <div className="section05-error" role="alert"><AlertCircle size={34} /><div><h2>Analysis failed</h2><p>{failureMessage}</p><small>{fixtureMode === "error" ? "Deterministic development fixture; no AI provider was called." : analyzeError ? "Refresh to check for a newly saved run." : `Model: ${analysis?.model_used ?? "Unavailable"} · ${analysis?.created_at ? new Date(analysis.created_at).toLocaleString() : "No saved run time"}`}</small></div></div>}
+    {!planning && (running || completed || failed) && <div className="section05-analysis-grid">
+      <aside className="section05-panel section05-context">
+        <div className="section05-panel-heading"><span className="section05-icon"><ClipboardList /></span><div><span className="section05-kicker">Reported evidence</span><h2>Issue Context</h2></div></div>
+        <div className="section05-issue-heading"><strong>#{issue.number} &nbsp; {issue.title}</strong><StatusBadge state={issue.state} /></div>
+        <p className="section05-muted">Synchronized GitHub issue text. It is reported context, not verified repository evidence.</p>
+        {issue.body?.trim() ? <IssueMarkdown value={issue.body} /> : <p>No description provided.</p>}
+      </aside>
+      <section className="section05-panel section05-findings">
+        <div className="section05-panel-heading"><span className="section05-icon section05-icon--blue"><BrainCircuit /></span><div><span className="section05-kicker">{failed ? "Analysis error" : "AI inference"}</span><h2>{failed ? "Error Details" : "Analysis Findings"}</h2></div></div>
+        {running ? <div className="section05-skeleton" role="status" aria-label="Analysis in progress"><i /><i /><i /><i /><i /></div> : failed ? <div className="section05-inset"><h3>Run could not complete</h3><p>{failureMessage}</p><p>Check the issue text and connection before trying again.</p></div> : completed && analysis ? <>
+          <div className="section05-inset"><h3><ClipboardList size={16} /> Summary</h3><p>{analysis.problem_summary ?? "No summary returned."}</p></div>
+          <div className="section05-signals"><div className="section05-inset"><h3>Severity</h3><SeverityBadge severity={analysis.severity} /></div><div className="section05-inset"><h3>Confidence · AI self-assessment</h3><strong>{analysis.confidence == null ? "Not recorded" : `${Math.round(analysis.confidence * 100)}%`}</strong>{analysis.confidence != null && <progress max="1" value={analysis.confidence} aria-label="AI self-assessed confidence" />}</div></div>
+          <div className="section05-inset"><h3><Lightbulb size={16} /> Possible Cause</h3><p>{analysis.possible_cause ?? "No cause returned."}</p><h3><Layers size={16} /> Affected Areas</h3><p className="section05-muted">AI suggestions only. Paths here have not been checked against the repository.</p><div className="section05-chips">{analysis.affected_areas.length ? analysis.affected_areas.map((area) => <span key={area}>{area}</span>) : <span>None identified</span>}</div></div>
+          <div className="section05-inset"><h3><ListChecks size={16} /> Recommendations</h3>{analysis.recommendations.length ? <ol>{analysis.recommendations.map((item, index) => <li key={index}>{item}</li>)}</ol> : <p>No recommendations returned.</p>}</div>
+          <p className="section05-source">Source: {analysis.model_used === "mock" ? "Deterministic mock; no AI provider called" : analysis.model_used}. Confidence is not a measured probability or guarantee.</p>
+        </> : null}
+      </section>
+    </div>}
+    {!planning && running && <div className="section05-running" role="status"><span className="section05-spinner" /><div><strong>Analyzing issue and generating findings…</strong><p>{fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "This may take a few moments. Refresh to check the persisted result."}</p></div></div>}
+    {!analysis && !running && !failed && !missingSelection && <section className="section05-empty section05-analysis-empty">
+      <div className="section05-empty-visual" aria-hidden="true"><BrainCircuit /><span><FileSearch /></span><i /></div>
+      <span className="section05-kicker">Issue intelligence</span>
+      <h2>Understand the issue before planning changes</h2>
+      <p>AI Analysis summarizes the reported problem, suggests possible causes and identifies likely affected areas. Its findings remain AI guidance until repository evidence verifies them.</p>
+      <div className="section05-empty-steps" aria-label="Analysis output"><span><Lightbulb />Possible cause</span><span><Layers />Affected areas</span><span><ListChecks />Recommendations</span></div>
+      <button className="section05-button section05-button--primary" onClick={runAnalysis} disabled={analyzing || planning}><Sparkles size={17} /> Analyze this issue <ArrowRight size={16} /></button>
+    </section>}
+  </div>;
 }

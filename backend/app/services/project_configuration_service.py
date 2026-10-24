@@ -30,6 +30,7 @@ class ProjectConfigurationService:
         ai_analysis_enabled: bool,
         automatic_issue_analysis_enabled: bool,
         draft_pull_requests_enabled: bool,
+        workflow_notifications_enabled: bool = True,
     ) -> ProjectConfiguration:
 
         configuration = ProjectConfiguration(
@@ -40,6 +41,7 @@ class ProjectConfigurationService:
                 automatic_issue_analysis_enabled
             ),
             draft_pull_requests_enabled=draft_pull_requests_enabled,
+            workflow_notifications_enabled=workflow_notifications_enabled,
         )
 
         return await self.repository.create(configuration)
@@ -51,6 +53,7 @@ class ProjectConfigurationService:
         ai_analysis_enabled: bool,
         automatic_issue_analysis_enabled: bool,
         draft_pull_requests_enabled: bool,
+        workflow_notifications_enabled: bool = True,
     ) -> ProjectConfiguration:
 
         configuration.configured_branch = configured_branch
@@ -60,6 +63,9 @@ class ProjectConfigurationService:
         )
         configuration.draft_pull_requests_enabled = (
             draft_pull_requests_enabled
+        )
+        configuration.workflow_notifications_enabled = (
+            workflow_notifications_enabled
         )
 
         return await self.repository.update(configuration)
@@ -71,6 +77,7 @@ class ProjectConfigurationService:
         ai_analysis_enabled: bool,
         automatic_issue_analysis_enabled: bool,
         draft_pull_requests_enabled: bool,
+        workflow_notifications_enabled: bool = True,
     ) -> ProjectConfiguration:
 
         configuration = await self.get_by_repository_id(
@@ -86,6 +93,9 @@ class ProjectConfigurationService:
                     automatic_issue_analysis_enabled
                 ),
                 draft_pull_requests_enabled=draft_pull_requests_enabled,
+                workflow_notifications_enabled=(
+                    workflow_notifications_enabled
+                ),
             )
 
         return await self.update_configuration(
@@ -96,4 +106,7 @@ class ProjectConfigurationService:
                 automatic_issue_analysis_enabled
             ),
             draft_pull_requests_enabled=draft_pull_requests_enabled,
+            workflow_notifications_enabled=(
+                workflow_notifications_enabled
+            ),
         )

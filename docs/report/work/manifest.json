@@ -1,0 +1,513 @@
+{
+  "figures": [
+    {
+      "number": "4.1",
+      "title": "Overall implemented system architecture",
+      "bookmark": "Figure_4_1"
+    },
+    {
+      "number": "4.2",
+      "title": "DevPilot module responsibilities and handoffs",
+      "bookmark": "Figure_4_2"
+    },
+    {
+      "number": "4.3",
+      "title": "Context data flow for developer and external services",
+      "bookmark": "Figure_4_3"
+    },
+    {
+      "number": "4.4",
+      "title": "Level one processes and actual persistent stores",
+      "bookmark": "Figure_4_4"
+    },
+    {
+      "number": "4.5",
+      "title": "Supported authenticated developer use cases",
+      "bookmark": "Figure_4_5"
+    },
+    {
+      "number": "4.6",
+      "title": "GitHub OAuth and repository onboarding flow",
+      "bookmark": "Figure_4_6"
+    },
+    {
+      "number": "4.7",
+      "title": "Issue analysis planning history and approval flow",
+      "bookmark": "Figure_4_7"
+    },
+    {
+      "number": "4.8",
+      "title": "Agent handoff and dependency controlled task methods",
+      "bookmark": "Figure_4_8"
+    },
+    {
+      "number": "4.9",
+      "title": "Identity repository issue and notification entity relationships",
+      "bookmark": "Figure_4_9"
+    },
+    {
+      "number": "4.10",
+      "title": "Planning workflow and publication entity relationships",
+      "bookmark": "Figure_4_10"
+    },
+    {
+      "number": "5.1",
+      "title": "Coding task claim validation and proposal lifecycle",
+      "bookmark": "Figure_5_1"
+    },
+    {
+      "number": "5.2",
+      "title": "Complete human approval and GitHub publication sequence",
+      "bookmark": "Figure_5_2"
+    },
+    {
+      "number": "5.3",
+      "title": "Workflow state transitions cancellation and recovery boundaries",
+      "bookmark": "Figure_5_3"
+    },
+    {
+      "number": "6.1",
+      "title": "Testing review and truthful publication quality gates",
+      "bookmark": "Figure_6_1"
+    },
+    {
+      "number": "7.1",
+      "title": "Actual implemented landing page capture",
+      "bookmark": "Figure_7_1"
+    },
+    {
+      "number": "7.2",
+      "title": "Actual GitHub sign in interface capture",
+      "bookmark": "Figure_7_2"
+    },
+    {
+      "number": "7.3",
+      "title": "Repository selection interface with deterministic local API fixture",
+      "bookmark": "Figure_7_3"
+    },
+    {
+      "number": "7.4",
+      "title": "Earlier actual issue detail showing the publication smoke test scope",
+      "bookmark": "Figure_7_4"
+    },
+    {
+      "number": "7.5",
+      "title": "Saved issue context and AI analysis findings in the real application",
+      "bookmark": "Figure_7_5"
+    },
+    {
+      "number": "7.6",
+      "title": "Saved engineering plan overview with current approval status",
+      "bookmark": "Figure_7_6"
+    },
+    {
+      "number": "7.7",
+      "title": "Saved engineering plan task breakdown and dependencies",
+      "bookmark": "Figure_7_7"
+    },
+    {
+      "number": "7.8",
+      "title": "Persisted plan approval with explicit workflow handoff",
+      "bookmark": "Figure_7_8"
+    },
+    {
+      "number": "7.9",
+      "title": "Latest Start AI Workflow screen with a saved three task approved plan",
+      "bookmark": "Figure_7_9"
+    },
+    {
+      "number": "7.10",
+      "title": "Actual saved repository understanding view with bounded file evidence",
+      "bookmark": "Figure_7_10"
+    },
+    {
+      "number": "7.11",
+      "title": "Actual saved unified diff for the Markdown marker proposal",
+      "bookmark": "Figure_7_11"
+    },
+    {
+      "number": "7.12",
+      "title": "Actual persisted workflow failure state available for inspection",
+      "bookmark": "Figure_7_12"
+    }
+  ],
+  "tables": [
+    {
+      "number": "1.1",
+      "title": "Scope and implementation boundaries",
+      "bookmark": "Table_1_1"
+    },
+    {
+      "number": "2.1",
+      "title": "Comparison of relevant approaches",
+      "bookmark": "Table_2_1"
+    },
+    {
+      "number": "3.1",
+      "title": "Risk register and mitigation",
+      "bookmark": "Table_3_1"
+    },
+    {
+      "number": "3.2",
+      "title": "Documented development schedule",
+      "bookmark": "Table_3_2"
+    },
+    {
+      "number": "3.3",
+      "title": "Resource and effort estimation basis",
+      "bookmark": "Table_3_3"
+    },
+    {
+      "number": "4.1",
+      "title": "Functional requirements",
+      "bookmark": "Table_4_1"
+    },
+    {
+      "number": "4.2",
+      "title": "Non-functional requirements",
+      "bookmark": "Table_4_2"
+    },
+    {
+      "number": "4.3",
+      "title": "Technology and environment requirements",
+      "bookmark": "Table_4_3"
+    },
+    {
+      "number": "4.4",
+      "title": "Actual database entities and relationships",
+      "bookmark": "Table_4_4"
+    },
+    {
+      "number": "4.5",
+      "title": "Principal API operation groups",
+      "bookmark": "Table_4_5"
+    },
+    {
+      "number": "5.1",
+      "title": "Implementation modules and principal source areas",
+      "bookmark": "Table_5_1"
+    },
+    {
+      "number": "6.1",
+      "title": "Representative functional and safety test cases",
+      "bookmark": "Table_6_1"
+    },
+    {
+      "number": "6.2",
+      "title": "Recorded verification runs and interpretation",
+      "bookmark": "Table_6_2"
+    },
+    {
+      "number": "7.1",
+      "title": "Recorded bounded live publication evidence",
+      "bookmark": "Table_7_1"
+    },
+    {
+      "number": "7.2",
+      "title": "Implemented capabilities and remaining limits",
+      "bookmark": "Table_7_2"
+    },
+    {
+      "number": "A.1",
+      "title": "Report source inventory",
+      "bookmark": "Table_A_1"
+    },
+    {
+      "number": "B.1",
+      "title": "Complete current API route inventory",
+      "bookmark": "Table_B_1"
+    }
+  ],
+  "headings": [
+    {
+      "text": "1 Introduction",
+      "level": 1
+    },
+    {
+      "text": "1.1 Background and Motivation",
+      "level": 2
+    },
+    {
+      "text": "1.2 Problem Definition",
+      "level": 2
+    },
+    {
+      "text": "1.3 Scope and Objective",
+      "level": 2
+    },
+    {
+      "text": "1.4 Organization of Report",
+      "level": 2
+    },
+    {
+      "text": "1.5 Selection of Life Cycle Model",
+      "level": 2
+    },
+    {
+      "text": "1.6 Summary",
+      "level": 2
+    },
+    {
+      "text": "2 Literature Review",
+      "level": 1
+    },
+    {
+      "text": "2.1 Repository Level Software Engineering Evaluation",
+      "level": 2
+    },
+    {
+      "text": "2.2 Agent Computer Interfaces",
+      "level": 2
+    },
+    {
+      "text": "2.3 Reasoning and Acting",
+      "level": 2
+    },
+    {
+      "text": "2.4 Multi Agent Software Development",
+      "level": 2
+    },
+    {
+      "text": "2.5 Framework and Platform Foundations",
+      "level": 2
+    },
+    {
+      "text": "2.6 Identified Technical Gap",
+      "level": 2
+    },
+    {
+      "text": "2.7 Summary",
+      "level": 2
+    },
+    {
+      "text": "3 Project Planning and Management",
+      "level": 1
+    },
+    {
+      "text": "3.1 Feasibility Study and Risk analysis",
+      "level": 2
+    },
+    {
+      "text": "3.2 Project Scheduling",
+      "level": 2
+    },
+    {
+      "text": "3.3 Effort Allocation and Cost Estimation",
+      "level": 2
+    },
+    {
+      "text": "3.4 Development Resources and Configuration Management",
+      "level": 2
+    },
+    {
+      "text": "4 System Analysis and Design",
+      "level": 1
+    },
+    {
+      "text": "4.1 Requirement Collection and Identification",
+      "level": 2
+    },
+    {
+      "text": "4.2 Hardware and Software Requirement",
+      "level": 2
+    },
+    {
+      "text": "4.3 System Architecture",
+      "level": 2
+    },
+    {
+      "text": "4.3.1 Data and Evidence Boundaries",
+      "level": 3
+    },
+    {
+      "text": "4.4 Data Flow Diagram",
+      "level": 2
+    },
+    {
+      "text": "4.5 UML Diagrams",
+      "level": 2
+    },
+    {
+      "text": "4.6 Database Design",
+      "level": 2
+    },
+    {
+      "text": "4.7 API Interaction and Security Design",
+      "level": 2
+    },
+    {
+      "text": "4.8 Summary",
+      "level": 2
+    },
+    {
+      "text": "5 Coding and Implementation",
+      "level": 1
+    },
+    {
+      "text": "5.1 Algorithms/ Step",
+      "level": 2
+    },
+    {
+      "text": "5.1.1 Coding Proposal Algorithm",
+      "level": 3
+    },
+    {
+      "text": "5.1.2 Unified Diff Generation",
+      "level": 3
+    },
+    {
+      "text": "5.2 Modules in Project",
+      "level": 2
+    },
+    {
+      "text": "5.2.1 Authentication and Repository Configuration",
+      "level": 3
+    },
+    {
+      "text": "5.2.2 Issue Analysis and Engineering Planning",
+      "level": 3
+    },
+    {
+      "text": "5.2.3 Repository Understanding and Task Handling",
+      "level": 3
+    },
+    {
+      "text": "5.2.4 Verification and Post-change Agents",
+      "level": 3
+    },
+    {
+      "text": "5.2.5 Testing Agent and Controlled Execution",
+      "level": 3
+    },
+    {
+      "text": "5.2.6 Human Review and Publication",
+      "level": 3
+    },
+    {
+      "text": "5.3 Workflow State and Recovery",
+      "level": 2
+    },
+    {
+      "text": "5.4 Reports Notifications and Settings",
+      "level": 2
+    },
+    {
+      "text": "6 Testing",
+      "level": 1
+    },
+    {
+      "text": "6.1 Black Box, White Box Testing",
+      "level": 2
+    },
+    {
+      "text": "6.2 Automated / Manual Testing",
+      "level": 2
+    },
+    {
+      "text": "6.3 Testing and Review Process",
+      "level": 2
+    },
+    {
+      "text": "6.4 Known Failures and Regression Corrections",
+      "level": 2
+    },
+    {
+      "text": "6.5 Limitations of the Evaluation",
+      "level": 2
+    },
+    {
+      "text": "6.6 Summary",
+      "level": 2
+    },
+    {
+      "text": "7 Results and Discussion",
+      "level": 1
+    },
+    {
+      "text": "7.1 Application Entry and Repository Context",
+      "level": 2
+    },
+    {
+      "text": "7.2 Analysis Planning and Human Approval",
+      "level": 2
+    },
+    {
+      "text": "7.3 Workflow Preparation and Evidence",
+      "level": 2
+    },
+    {
+      "text": "7.4 Code Proposals and Failure Presentation",
+      "level": 2
+    },
+    {
+      "text": "7.5 Recorded GitHub Publication Outcome",
+      "level": 2
+    },
+    {
+      "text": "7.6 Discussion of Achieved Objectives",
+      "level": 2
+    },
+    {
+      "text": "7.7 Summary",
+      "level": 2
+    },
+    {
+      "text": "8 Conclusion and Future Scope",
+      "level": 1
+    },
+    {
+      "text": "8.1 Conclusion",
+      "level": 2
+    },
+    {
+      "text": "8.2 Limitations",
+      "level": 2
+    },
+    {
+      "text": "8.3 Future Scope",
+      "level": 2
+    },
+    {
+      "text": "8.4 Final Remarks",
+      "level": 2
+    },
+    {
+      "text": "References",
+      "level": 1
+    },
+    {
+      "text": "Publications and Certifications",
+      "level": 1
+    },
+    {
+      "text": "Appendices",
+      "level": 1
+    },
+    {
+      "text": "A Evidence and Reproducibility",
+      "level": 2
+    },
+    {
+      "text": "B API Route Inventory",
+      "level": 2
+    },
+    {
+      "text": "C Screenshot and Diagram Evidence",
+      "level": 2
+    }
+  ],
+  "screenshots": [
+    "docs\\sprint\\day-10\\visuals\\landing-desktop.png",
+    "docs\\sprint\\day-10\\visuals\\login-desktop.png",
+    "docs\\sprint\\day-10\\section-03\\visuals\\repository-selection.png",
+    "C:\\Users\\Asus\\Documents\\DevPilotAI_resouces\\04_Repositories_Issues\\current_design\\issue_details.png",
+    "docs\\sprint\\day-10\\section-05\\visuals\\ai-analysis.png",
+    "docs\\sprint\\day-10\\section-05\\visuals\\engineering-plan.png",
+    "docs\\sprint\\day-10\\section-05\\visuals\\task-breakdown.png",
+    "docs\\sprint\\day-10\\section-05\\visuals\\plan-approved.png",
+    "docs\\sprint\\day-10\\section-06\\screenshots\\task-02-start-desktop.png",
+    "docs\\sprint\\day-10\\section-06\\screenshots\\repository-context.png",
+    "docs\\sprint\\day-10\\section-06\\screenshots\\code-diff-desktop-full.png",
+    "docs\\sprint\\day-10\\section-06\\screenshots\\persisted-workflow-failure.png"
+  ]
+}

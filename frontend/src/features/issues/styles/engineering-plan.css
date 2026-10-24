@@ -285,3 +285,7 @@
   .engineering-plan-tasks li { flex-wrap: wrap; }
   .engineering-plan-tasks__badges { flex-basis: 100%; padding-left: 40px; }
 }
+.engineering-plan-section-nav { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 20px; }
+.engineering-plan-section-nav a { padding: 8px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); text-decoration: none; font-size: var(--text-xs); }
+.engineering-plan-section-nav a:hover, .engineering-plan-section-nav a:focus-visible { border-color: var(--primary); background: var(--selected); color: var(--text-primary); }
+#plan-overview, #plan-review, #plan-tasks, #plan-testing, #plan-decision { scroll-margin-top: calc(var(--app-header-height) + 18px); }

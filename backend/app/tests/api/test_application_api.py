@@ -2,6 +2,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from app.core.security import create_access_token
 from app.database.session import AsyncSessionLocal
@@ -109,7 +110,25 @@ async def test_dashboard_reports_settings_and_profile_use_owned_persisted_data(c
     assert reports.json()["successful_run_count"] == 0
     assert reports.json()["terminal_run_count"] == 1
     assert reports.json()["success_rate_percent"] == 0
+    assert reports.json()["failed_run_count"] == 1
+    assert reports.json()["average_duration_seconds"] is None
+    assert reports.json()["stage_counts"] == {"not_started": 1}
+    assert reports.json()["trend"][0]["total"] == 1
     assert reports.json()["runs"][0]["validation_status"] is None
+
+    searched = await client.get(
+        "/api/v1/reports",
+        params={"search": "Persisted Day 6", "sort_by": "issue", "sort_direction": "asc"},
+        headers=_auth(owner),
+    )
+    assert searched.status_code == 200
+    assert searched.json()["pagination"]["total_count"] == 1
+
+    no_search_match = await client.get(
+        "/api/v1/reports", params={"search": "does-not-exist"}, headers=_auth(owner)
+    )
+    assert no_search_match.status_code == 200
+    assert no_search_match.json()["runs"] == []
 
     empty = await client.get("/api/v1/reports", params={"status": "failed"}, headers=_auth(owner))
     assert empty.status_code == 200 and empty.json()["runs"] == []
@@ -125,6 +144,7 @@ async def test_dashboard_reports_settings_and_profile_use_owned_persisted_data(c
     assert settings.status_code == 200
     assert settings.json()["repositories"][0]["configured_branch"] == "main"
     assert settings.json()["repositories"][0]["automatic_issue_analysis_enabled"] is False
+    assert settings.json()["repositories"][0]["workflow_notifications_enabled"] is True
 
     profile = await client.get("/api/v1/auth/me", headers=_auth(owner))
     assert profile.status_code == 200
@@ -140,6 +160,13 @@ async def test_notifications_are_deduplicated_persisted_and_owner_scoped(client:
     assert listed.status_code == 200
     assert listed.json()["pagination"]["total_count"] == 1
     assert listed.json()["unread_count"] == 1
+    assert listed.json()["summary"] == {
+        "total": 1,
+        "unread": 1,
+        "failures": 0,
+        "approvals": 0,
+        "categories": {"workflow": 1, "plan": 0, "publication": 0},
+    }
     notification_id = listed.json()["notifications"][0]["id"]
 
     forbidden = await client.post(
@@ -154,11 +181,114 @@ async def test_notifications_are_deduplicated_persisted_and_owner_scoped(client:
 
     refreshed = await client.get("/api/v1/notifications", headers=_auth(owner))
     assert refreshed.json()["unread_count"] == 0
+    assert refreshed.json()["summary"]["unread"] == 0
     assert refreshed.json()["notifications"][0]["read_at"] is not None
 
 
 @pytest.mark.asyncio
+async def test_notification_summary_and_supported_filters_use_owned_saved_kinds(client: AsyncClient):
+    owner = await _seed_application(suffix=uuid4().hex[:8])
+    stranger = await _seed_application(suffix=uuid4().hex[:8])
+
+    async with AsyncSessionLocal() as db:
+        service = NotificationService(db)
+        await service.emit(
+            owner["user_id"], event_key=f"notification:{uuid4()}:failure",
+            kind="workflow_failed", title="Workflow failed", message="Saved failure",
+            resource_url="/notifications",
+        )
+        await service.emit(
+            owner["user_id"], event_key=f"notification:{uuid4()}:approval",
+            kind="plan_approved", title="Plan approved", message="Saved approval",
+            resource_url="/notifications",
+        )
+        await service.emit(
+            owner["user_id"], event_key=f"notification:{uuid4()}:publication",
+            kind="workflow_published", title="Draft published", message="Saved publication",
+            resource_url="/notifications",
+        )
+        await db.commit()
+
+    listed = await client.get("/api/v1/notifications", headers=_auth(owner))
+    assert listed.status_code == 200
+    assert listed.json()["summary"] == {
+        "total": 4,
+        "unread": 4,
+        "failures": 1,
+        "approvals": 1,
+        "categories": {"workflow": 2, "plan": 1, "publication": 1},
+    }
+
+    publication = await client.get(
+        "/api/v1/notifications", params={"category": "publication"}, headers=_auth(owner)
+    )
+    assert publication.status_code == 200
+    assert publication.json()["pagination"]["total_count"] == 1
+    assert [item["kind"] for item in publication.json()["notifications"]] == ["workflow_published"]
+    assert publication.json()["summary"]["total"] == 4
+
+    plan = await client.get(
+        "/api/v1/notifications", params={"category": "plan"}, headers=_auth(owner)
+    )
+    assert plan.status_code == 200
+    assert [item["kind"] for item in plan.json()["notifications"]] == ["plan_approved"]
+
+    invalid_dates = await client.get(
+        "/api/v1/notifications",
+        params={"date_from": "2026-10-22", "date_to": "2026-10-01"},
+        headers=_auth(owner),
+    )
+    assert invalid_dates.status_code == 400
+    assert invalid_dates.json()["error"]["code"] == "NOTIFICATION_DATE_RANGE_INVALID"
+
+    stranger_list = await client.get("/api/v1/notifications", headers=_auth(stranger))
+    assert stranger_list.status_code == 200
+    assert stranger_list.json()["summary"]["total"] == 1
+
+
+@pytest.mark.asyncio
+async def test_repository_notification_preference_controls_new_events(client: AsyncClient):
+    owner = await _seed_application(suffix=uuid4().hex[:8])
+
+    async with AsyncSessionLocal() as db:
+        configuration = (await db.execute(
+            select(ProjectConfiguration).where(
+                ProjectConfiguration.repository_id == owner["repository_id"]
+            )
+        )).scalar_one()
+        configuration.workflow_notifications_enabled = False
+        await NotificationService(db).emit(
+            owner["user_id"], event_key=f"preference:{uuid4()}:off",
+            kind="workflow_completed", title="Suppressed", message="Suppressed",
+            resource_url="/notifications", repository_id=owner["repository_id"],
+        )
+        await db.commit()
+
+    disabled = await client.get("/api/v1/notifications", headers=_auth(owner))
+    assert disabled.status_code == 200
+    assert disabled.json()["pagination"]["total_count"] == 1
+
+    async with AsyncSessionLocal() as db:
+        configuration = (await db.execute(
+            select(ProjectConfiguration).where(
+                ProjectConfiguration.repository_id == owner["repository_id"]
+            )
+        )).scalar_one()
+        configuration.workflow_notifications_enabled = True
+        await NotificationService(db).emit(
+            owner["user_id"], event_key=f"preference:{uuid4()}:on",
+            kind="workflow_completed", title="Visible", message="Visible",
+            resource_url="/notifications", repository_id=owner["repository_id"],
+        )
+        await db.commit()
+
+    enabled = await client.get("/api/v1/notifications", headers=_auth(owner))
+    assert enabled.status_code == 200
+    assert enabled.json()["pagination"]["total_count"] == 2
+
+
+@pytest.mark.asyncio
 async def test_application_endpoints_require_authentication(client: AsyncClient):
-    for path in ("/api/v1/dashboard", "/api/v1/reports", "/api/v1/notifications", "/api/v1/settings"):
+    for path in ("/api/v1/dashboard", "/api/v1/profile/analytics", "/api/v1/reports", "/api/v1/notifications", "/api/v1/settings"):
         response = await client.get(path)
         assert response.status_code == 401

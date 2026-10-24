@@ -2,10 +2,10 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Check,
   ChevronDown,
   ChevronUp,
   Search,
+  LockKeyhole,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { useEffect, useMemo, useState } from "react";
@@ -80,7 +80,7 @@ export default function RepositoryAccessPage() {
     }
 
     return repositories.filter((repo) => {
-      const searchableText = `${repo.name} ${repo.description ?? ""}`;
+      const searchableText = `${repo.full_name ?? repo.name} ${repo.description ?? ""} ${repo.language ?? ""}`;
 
       return searchableText.toLowerCase().includes(normalizedQuery);
     });
@@ -150,30 +150,10 @@ export default function RepositoryAccessPage() {
         <p>Choose the GitHub repository you want DevPilot to work with.</p>
       </header>
 
-      <section
-        className="repository-picker"
-        aria-labelledby="repository-picker-title"
-      >
-        {/* Header */}
-        <div className="repository-picker__header">
-          <div className="repository-picker__heading">
-            <h2 id="repository-picker-title">Select a repository</h2>
-
-            <p>Select one repository to continue.</p>
-          </div>
-
-          {!loading && !error && (
-            <span className="repository-count">
-              {filteredRepositories.length}{" "}
-              {filteredRepositories.length === 1
-                ? "repository"
-                : "repositories"}
-            </span>
-          )}
-        </div>
-
-        {/* Search */}
-        <label className="repository-search">
+      <section className="repository-picker" aria-labelledby="repository-picker-title">
+        <h2 id="repository-picker-title" className="sr-only">Available repositories</h2>
+        <div className="repository-picker__toolbar">
+          <label className="repository-search">
           <span className="sr-only">Search repositories</span>
 
           <input
@@ -184,10 +164,17 @@ export default function RepositoryAccessPage() {
           />
 
           <Search size={18} aria-hidden="true" />
-        </label>
+          </label>
+          {!loading && !error && (
+            <span className="repository-count">
+              {filteredRepositories.length} {filteredRepositories.length === 1 ? "repository" : "repositories"}
+            </span>
+          )}
+        </div>
 
         {/* Repository list */}
         <div
+          id="repository-list"
           className={`repository-list ${
             showAll ? "repository-list--expanded" : ""
           }`}
@@ -227,10 +214,9 @@ export default function RepositoryAccessPage() {
                     className={`repository-check ${
                       selected ? "is-selected" : ""
                     }`}
+                    aria-hidden="true"
                   >
-                    {selected && (
-                      <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                    )}
+                    <span />
                   </span>
 
                   <span className="repository-option__github">
@@ -238,9 +224,16 @@ export default function RepositoryAccessPage() {
                   </span>
 
                   <span className="repository-option__copy">
-                    <strong>{repo.name}</strong>
-
-                    {repo.description && <small>{repo.description}</small>}
+                    <strong>{repo.full_name ?? `${repo.owner}/${repo.name}`}</strong>
+                    <small>{repo.description || "No description provided."}</small>
+                  </span>
+                  <span className="repository-option__metadata">
+                    <span className={`repository-visibility ${repo.visibility.toLowerCase() === "private" ? "is-private" : ""}`}>
+                      {repo.visibility.toLowerCase() === "private" && <LockKeyhole size={11} />}
+                      {repo.visibility}
+                    </span>
+                    <span>{repo.language || "Language unavailable"}</span>
+                    {selected && <span className="repository-selected-label">Selected</span>}
                   </span>
                 </button>
               );
@@ -290,7 +283,7 @@ export default function RepositoryAccessPage() {
       {selectionWarning && (
         <div className="repository-selection-warning" role="alert">
           <AlertCircle size={16} aria-hidden="true" />
-          <span>Please select at least one repository to continue.</span>
+          <span>Please select one repository to continue.</span>
         </div>
       )}
 

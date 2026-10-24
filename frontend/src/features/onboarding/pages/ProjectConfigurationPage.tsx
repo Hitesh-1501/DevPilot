@@ -2,18 +2,21 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Bot,
-  FileText,
+  Bell,
+  Database,
   GitBranch,
   LoaderCircle,
-  Sparkles,
+  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { queryClient } from "../../../app/queryClient";
+import { profileQueryKeys } from "../../application/hooks/useProfileData";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { SaveProgressOverlay } from "../components/SaveProgressOverlay";
+import { RepositoryReadyDialog } from "../components/RepositoryReadyDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import {
   getAllRepositoryBranches,
@@ -24,38 +27,6 @@ import {
 } from "../api/githubApi";
 import { useOnboardingStore } from "../store/onboardingStore";
 import "../styles/project-configuration.css";
-
-type BooleanConfigurationKey =
-  | "aiAnalysis"
-  | "automaticIssueAnalysis"
-  | "draftPullRequests";
-
-const booleanSettings: Array<{
-  key: BooleanConfigurationKey;
-  icon: typeof Sparkles;
-  title: string;
-  description: string;
-}> = [
-  {
-    key: "aiAnalysis",
-    icon: Sparkles,
-    title: "AI Analysis",
-    description: "Enable AI-powered repository and issue analysis.",
-  },
-  {
-    key: "automaticIssueAnalysis",
-    icon: Bot,
-    title: "Automatic Issue Analysis",
-    description: "Analyze selected GitHub issues automatically.",
-  },
-  {
-    key: "draftPullRequests",
-    icon: FileText,
-    title: "Draft Pull Requests",
-    description:
-      "Create pull requests as drafts so you can review changes before merging.",
-  },
-];
 
 function getApiErrorMessage(error: unknown): string {
   const response = (
@@ -94,6 +65,7 @@ export default function ProjectConfigurationPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSaveConfirm, setShowSaveConfirm] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
   const [saveProgress, setSaveProgress] = useState(0);
   const [saveStatusLabel, setSaveStatusLabel] = useState(
     "Applying your settings…",
@@ -132,6 +104,8 @@ export default function ProjectConfigurationPage() {
             savedConfiguration.automatic_issue_analysis_enabled,
           draftPullRequests:
             savedConfiguration.draft_pull_requests_enabled,
+          workflowNotifications:
+            savedConfiguration.workflow_notifications_enabled,
         });
       } catch {
         try {
@@ -164,10 +138,6 @@ export default function ProjectConfigurationPage() {
       mounted = false;
     };
   }, [navigate, selectedRepository, setConfiguration]);
-
-  const toggle = (key: BooleanConfigurationKey) => {
-    setConfiguration({ [key]: !configuration[key] });
-  };
 
   const handleSaveClick = () => {
     if (!selectedRepository) return;
@@ -207,6 +177,7 @@ export default function ProjectConfigurationPage() {
       ai_analysis_enabled: configuration.aiAnalysis,
       automatic_issue_analysis_enabled: configuration.automaticIssueAnalysis,
       draft_pull_requests_enabled: configuration.draftPullRequests,
+      workflow_notifications_enabled: configuration.workflowNotifications,
     };
 
     try {
@@ -231,17 +202,17 @@ export default function ProjectConfigurationPage() {
       // Validation is intentionally separate from persistence.
       // Ready is reached only after this POST returns successfully.
       await saveRepositoryConfiguration(selectedRepository.id, request);
+      void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
 
       window.clearInterval(progressTimer);
       setSaveStatusLabel("All set — taking you to your dashboard…");
       setSaveProgress(100);
       setConfigurationSaved(true);
       setOnboardingCompleted(true);
-
-      // Let the completed bar be visible for a beat before moving on.
       window.setTimeout(() => {
-        navigate("/onboarding/ready", { replace: true });
-      }, 550);
+        setSaving(false);
+        setShowSuccess(true);
+      }, 450);
     } catch (requestError) {
       window.clearInterval(progressTimer);
       setSaving(false);
@@ -295,34 +266,40 @@ export default function ProjectConfigurationPage() {
           </select>
         </div>
 
-        {booleanSettings.map(
-          ({ key, icon: Icon, title, description }) => (
-            <div className="configuration-row" key={key}>
-              <span className="configuration-icon">
-                <Icon size={21} aria-hidden="true" />
-              </span>
-
-              <span className="configuration-copy">
-                <strong>{title}</strong>
-                <small>{description}</small>
-              </span>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={configuration[key]}
-                aria-label={`Toggle ${title}`}
-                className={`configuration-switch ${
-                  configuration[key] ? "is-on" : ""
-                }`}
-                onClick={() => toggle(key)}
-                disabled={saving}
-              >
-                <span />
-              </button>
-            </div>
-          ),
-        )}
+        <div className="configuration-row configuration-row--informational">
+          <span className="configuration-icon"><Bell size={21} aria-hidden="true" /></span>
+          <span className="configuration-copy">
+            <strong>Workflow Notifications</strong>
+            <small>Create in-app notifications for plans, coding tasks, validation, workflows, and publication events.</small>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={configuration.workflowNotifications}
+            aria-label="Toggle Workflow Notifications"
+            className={`configuration-switch ${configuration.workflowNotifications ? "is-on" : ""}`}
+            onClick={() => setConfiguration({ workflowNotifications: !configuration.workflowNotifications })}
+            disabled={saving}
+          >
+            <span />
+          </button>
+        </div>
+        <div className="configuration-row configuration-row--informational">
+          <span className="configuration-icon"><ShieldCheck size={21} aria-hidden="true" /></span>
+          <span className="configuration-copy">
+            <strong>Human approval remains required</strong>
+            <small>Code execution and GitHub publication keep their separate approval gates.</small>
+          </span>
+          <span className="configuration-state">Enforced</span>
+        </div>
+        <div className="configuration-row configuration-row--informational">
+          <span className="configuration-icon"><Database size={21} aria-hidden="true" /></span>
+          <span className="configuration-copy">
+            <strong>Workflow history</strong>
+            <small>Analysis and approval records are retained for safety, recovery, and auditability.</small>
+          </span>
+          <span className="configuration-state">Required</span>
+        </div>
       </section>
 
       {error && (
@@ -388,6 +365,13 @@ export default function ProjectConfigurationPage() {
         open={saving}
         progress={saveProgress}
         label={saveStatusLabel}
+      />
+      <RepositoryReadyDialog
+        open={showSuccess}
+        repositoryName={selectedRepository?.full_name ?? selectedRepository?.name ?? "Repository"}
+        branch={configuration.defaultBranch}
+        onDashboard={() => navigate("/dashboard", { replace: true })}
+        onRepository={() => selectedRepository && navigate(`/repositories/${selectedRepository.id}`, { replace: true })}
       />
     </OnboardingFrame>
   );

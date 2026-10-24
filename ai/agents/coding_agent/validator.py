@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import posixpath
+import xml.etree.ElementTree as ElementTree
 from collections.abc import Collection, Mapping
 
 from ai.agents.coding_agent.main import generate_unified_diff
@@ -56,7 +57,9 @@ class PatchValidator:
                 ast.parse(content, filename=path)
             elif path.lower().endswith(".json"):
                 json.loads(content)
-        except (SyntaxError, ValueError) as error:
+            elif path.lower().endswith(".xml"):
+                ElementTree.fromstring(content)
+        except (SyntaxError, ValueError, ElementTree.ParseError) as error:
             return [f"Invalid supported syntax for '{path}': {error}"]
         return []
 
@@ -136,7 +139,14 @@ class PatchValidator:
                 errors.append(f"Original content mismatch for '{path}'.")
                 continue
             expected_patch = generate_unified_diff(path, original, proposed)
-            if item.patch != expected_patch or not expected_patch:
+            # Older saved delete proposals used a normal destination header.
+            # Accept only that exact baseline-derived legacy representation;
+            # new generation always emits /dev/null so Git removes the file.
+            legacy_delete_patch = expected_patch.replace("+++ /dev/null\n", f"+++ b/{path}\n", 1)
+            matching_patch = item.patch == expected_patch or (
+                item.action == FileAction.DELETE and item.patch == legacy_delete_patch
+            )
+            if not matching_patch or not expected_patch:
                 errors.append(f"Generated diff is missing or inconsistent for '{path}'.")
                 continue
             if item.action == FileAction.MODIFY and proposed == original:

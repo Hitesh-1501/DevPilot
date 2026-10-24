@@ -6,7 +6,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai.graph.state import STAGE_DEFINITIONS
+from ai.graph.state import STAGE_DEFINITIONS, coding_stage_status
+from ai.agents.task_breakdown.execution import execution_method
 from app.api.dependencies import CurrentUser, get_db
 from app.api.v1.issues import _get_owned_repository, _get_synced_issue
 from app.core.exceptions import AppException
@@ -19,8 +20,10 @@ from app.schemas.workflow import (
     WorkflowRunResponse,
     WorkflowStageResponse,
     WorkflowStartRequest,
+    ScopeRevisionRequest,
     WorkflowTaskResponse,
 )
+from app.schemas.engineering_plan import EngineeringPlanResponse
 from app.schemas.publication import (
     DocumentationDraftRequest,
     DocumentationDraftResponse,
@@ -32,7 +35,7 @@ from app.schemas.publication import (
     ReviewDecisionRequest,
     ReviewDecisionResponse,
 )
-from app.services.engineering_plan_service import EngineeringPlanService
+from app.services.engineering_plan_service import EngineeringPlanApprovalError, EngineeringPlanService
 from app.services.issue_analysis_service import IssueAnalysisService
 from app.services.notification_service import NotificationService
 from app.services.workflow_service import (
@@ -92,6 +95,8 @@ def _raise_publication(error: PublicationLifecycleError) -> None:
 def _task_to_response(task: dict[str, Any]) -> WorkflowTaskResponse:
     """Normalize persisted task formats without upgrading stored workflow data."""
     task_data = dict(task)
+    if execution_method(task_data) == "repository_inspection":
+        task_data["agent"] = "repository_inspection"
     branch = task_data.get("branch")
 
     if isinstance(branch, str):
@@ -114,17 +119,21 @@ def _task_to_response(task: dict[str, Any]) -> WorkflowTaskResponse:
 
 def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
     stages = []
+    task_ids = {task.get("id") for task in run.tasks}
 
     for stage, label, agent in STAGE_DEFINITIONS:
         stage_events = [e for e in run.events if e.stage == stage.value]
+        status = run.stage_status.get(stage.value, "pending")
+        if stage.value == "coding":
+            status = coding_stage_status(run.tasks, status)
         stages.append(
             WorkflowStageResponse(
                 key=stage.value,
                 label=label,
                 agent=agent,
-                status=run.stage_status.get(stage.value, "pending"),
+                status=status,
                 started_at=stage_events[0].created_at if stage_events else None,
-                finished_at=stage_events[-1].created_at if stage_events else None,
+                finished_at=stage_events[-1].created_at if stage_events and status in {"completed", "failed", "skipped"} else None,
             )
         )
 
@@ -136,6 +145,7 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         issue_number=run.issue.number,
         issue_title=run.issue.title,
         plan_id=run.plan_id,
+        source_revision=(run.context or {}).get("source_revision"),
         status=run.status,
         current_stage=run.current_stage,
         current_task_id=run.current_task_id,
@@ -147,6 +157,11 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         events=[
             WorkflowEventResponse(
                 sequence=e.sequence,
+                task_id=(
+                    e.data["task_id"]
+                    if isinstance((e.data or {}).get("task_id"), str)
+                    and e.data["task_id"] in task_ids else None
+                ),
                 stage=e.stage,
                 agent=e.agent,
                 status=e.status,
@@ -205,7 +220,8 @@ async def start_workflow(
 
     try:
         run = await WorkflowService(db).start_run(
-            repository, github_account, issue, plan, analysis
+            repository, github_account, issue, plan, analysis,
+            request_id=str(request.request_id) if request.request_id else None,
         )
     except WorkflowStartError as error:
         raise AppException(
@@ -220,6 +236,7 @@ async def start_workflow(
             title="AI workflow failed",
             message=f"Workflow for issue #{issue.number} failed before task execution.",
             resource_url=f"/issues/{repository.id}/{issue.number}/workflow?runId={run.id}",
+            repository_id=repository.id,
         )
     await db.commit()
 
@@ -273,6 +290,34 @@ async def get_workflow(
     return _to_response(run)
 
 
+@router.post(
+    "/{run_id}/scope-revision",
+    response_model=EngineeringPlanResponse,
+    summary="Create a reviewable plan version from saved repository path evidence",
+)
+async def create_scope_revision(
+    run_id: uuid.UUID,
+    request: ScopeRevisionRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> EngineeringPlanResponse:
+    _, run = await _get_owned_run(db, current_user, run_id)
+    plan_service = EngineeringPlanService(db)
+    source_plan = await plan_service.get_by_id(run.plan_id)
+    if source_plan is None:
+        raise AppException(message="Engineering plan not found.", status_code=404, code="ENGINEERING_PLAN_NOT_FOUND")
+    evidence = {
+        task.get("id", ""): task.get("scope_resolutions", [])
+        for task in run.tasks if isinstance(task, dict)
+    }
+    try:
+        revised = await plan_service.create_scope_revision(source_plan, evidence, request.selections)
+    except EngineeringPlanApprovalError as error:
+        raise AppException(message=str(error), status_code=400, code="TASK_SCOPE_REVISION_REQUIRED") from error
+    await db.commit()
+    return EngineeringPlanResponse.model_validate(revised)
+
+
 @router.post("/{run_id}/cancel", response_model=WorkflowRunResponse, summary="Cancel an AI workflow run")
 async def cancel_workflow(
     run_id: uuid.UUID,
@@ -309,6 +354,8 @@ async def execute_workflow_task(
     try:
         updated = await service.execute_task(run.id, task_id, github_account)
     except WorkflowTaskError as error:
+        await service.record_task_rejection(run.id, task_id, github_account, error.code)
+        await db.commit()
         raise AppException(
             message=str(error), status_code=error.status_code, code=error.code
         ) from error
@@ -323,6 +370,7 @@ async def execute_workflow_task(
             title=f"Coding task {outcome}",
             message=f"Task {task_id} for issue #{updated.issue.number} {outcome}.",
             resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+            repository_id=updated.repository_id,
         )
     if updated.status in {"completed", "failed"}:
         await NotificationService(db).emit(
@@ -332,7 +380,20 @@ async def execute_workflow_task(
             title=f"AI workflow {updated.status}",
             message=f"Workflow for issue #{updated.issue.number} {updated.status}.",
             resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+            repository_id=updated.repository_id,
         )
+    await db.commit()
+    return _to_response(updated)
+
+
+@router.post("/{run_id}/tasks/{task_id}/review-findings", response_model=WorkflowRunResponse)
+async def review_inspection_findings(run_id: uuid.UUID, task_id: str, current_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> WorkflowRunResponse:
+    service, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
+    try:
+        updated = await service.execute_task(run.id, task_id, account, review_findings=True)
+    except WorkflowTaskError as error:
+        raise AppException(message=str(error), status_code=error.status_code, code=error.code) from error
     await db.commit()
     return _to_response(updated)
 
@@ -349,9 +410,12 @@ async def run_post_change_agents(
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
+    _, account = await _get_owned_repository(db, current_user, run.repository_id)
     try:
         updated = await service.run_post_change_agents(
-            run.id, execute_tests=bool(request and request.execute_tests)
+            run.id,
+            github_account=account,
+            execute_tests=bool(request and request.execute_tests),
         )
     except WorkflowPostChangeError as error:
         raise AppException(
@@ -368,6 +432,7 @@ async def run_post_change_agents(
             title=f"Workflow validation {outcome}",
             message=f"Post-change agents for issue #{updated.issue.number} {outcome}.",
             resource_url=f"/issues/{updated.repository_id}/{updated.issue.number}/workflow?runId={updated.id}",
+            repository_id=updated.repository_id,
         )
     await db.commit()
     return _to_response(updated)
@@ -477,6 +542,7 @@ async def execute_publication(
             title="Pull request created",
             message=f"DevPilot created pull request #{publication.pr_number} for issue #{run.issue.number}.",
             resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
+            repository_id=run.repository_id,
         )
     await db.commit()
     return _publication_lifecycle_response(await service.lifecycle(run))
@@ -504,6 +570,7 @@ async def reconcile_publication(
             title="Pull request reconciled",
             message=f"DevPilot verified pull request #{publication.pr_number} for issue #{run.issue.number}.",
             resource_url=f"/issues/{run.repository_id}/{run.issue.number}/workflow?runId={run.id}",
+            repository_id=run.repository_id,
         )
     await db.commit()
     return _publication_lifecycle_response(await service.lifecycle(run))

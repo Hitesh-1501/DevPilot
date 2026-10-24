@@ -16,8 +16,8 @@ pytestmark = [
 ]
 
 
-def _runner(timeout: int = 10) -> DockerTestRunner:
-    return DockerTestRunner("devpilot-test-runner:day9-1", RunnerLimits(timeout_seconds=timeout))
+def _runner(timeout: int = 30) -> DockerTestRunner:
+    return DockerTestRunner("devpilot-test-runner:section7", RunnerLimits(timeout_seconds=timeout))
 
 
 def test_runner_passes_in_non_root_networkless_secret_free_read_only_container():
@@ -40,6 +40,7 @@ def test_isolation():
     )
     assert results[0].status == "passed"
     assert results[0].exit_code == 0
+    assert results[0].passed_count == 1
 
 
 def test_runner_persists_failed_exit_and_bounded_output():
@@ -49,6 +50,7 @@ def test_runner_persists_failed_exit_and_bounded_output():
     )
     assert results[0].status == "failed"
     assert results[0].exit_code == 1
+    assert results[0].failed_count == 1
     assert "bounded failure" in results[0].output
 
 
@@ -67,3 +69,27 @@ def test_runner_rejects_protected_artifacts_before_docker_execution():
             {".env": "SECRET=value"},
             [["python", "-m", "compileall", "-q", "."]],
         )
+
+
+def test_runner_checks_javascript_syntax_without_executing_the_program():
+    results = _runner().run(
+        {"src/value.js": "export const value = 42;\n"},
+        [["node", "--check", "src/value.js"]],
+    )
+    assert results[0].status == "passed"
+    assert results[0].exit_code == 0
+
+
+def test_runner_typechecks_typescript_with_the_staged_approved_config():
+    results = _runner().run(
+        {
+            "tsconfig.json": '{"compilerOptions":{"strict":true},"include":["src/**/*.ts"]}\n',
+            "src/value.ts": "export const value: number = 42;\n",
+        },
+        [[
+            "tsc", "--noEmit", "--pretty", "false", "--incremental", "false",
+            "--project", "tsconfig.json",
+        ]],
+    )
+    assert results[0].status == "passed"
+    assert results[0].exit_code == 0

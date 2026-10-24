@@ -189,6 +189,45 @@ async def test_list_repositories_search_and_pagination(
 
 
 @pytest.mark.asyncio
+async def test_list_repositories_filters_visibility_and_language(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        try:
+            _, github_account, token = await _create_connected_account(db)
+            for name, visibility, language in [
+                ("public-python", "public", "Python"),
+                ("private-python", "private", "Python"),
+                ("public-typescript", "public", "TypeScript"),
+            ]:
+                db.add(Repository(
+                    github_account_id=github_account.id,
+                    github_id=uuid4().int % 2_000_000_000,
+                    name=name,
+                    full_name=f"test-user/{name}",
+                    owner="test-user",
+                    visibility=visibility,
+                    default_branch="main",
+                    html_url=f"https://github.com/test-user/{name}",
+                    language=language,
+                ))
+            await db.commit()
+
+            response = await client.get(
+                "/api/v1/github/repositories",
+                headers={"Authorization": f"Bearer {token}"},
+                params={"visibility": "public", "language": "python"},
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["pagination"]["total_count"] == 1
+            assert data["repositories"][0]["name"] == "public-python"
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
 async def test_get_repository_returns_owned_repository(
     client: AsyncClient,
 ):
@@ -279,6 +318,7 @@ async def test_sync_repositories_upserts_from_github(
                             "synced-from-github"
                         ),
                         "language": "TypeScript",
+                        "updated_at": "2026-10-13T08:30:00Z",
                     }
                 ],
                 has_next=False,
@@ -324,6 +364,9 @@ async def test_sync_repositories_upserts_from_github(
             assert list_data["pagination"]["total_count"] == 1
             assert list_data["repositories"][0]["name"] == (
                 "synced-from-github"
+            )
+            assert list_data["repositories"][0]["github_updated_at"] == (
+                "2026-10-13T08:30:00Z"
             )
         finally:
             await db.rollback()

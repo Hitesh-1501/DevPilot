@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 140" fill="none">
+  <defs>
+    <linearGradient id="wire" x1="22" y1="120" x2="391" y2="15" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#312E81" stop-opacity="0"/>
+      <stop offset=".42" stop-color="#7C3AED" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity=".38"/>
+    </linearGradient>
+    <linearGradient id="bell" x1="246" y1="30" x2="309" y2="103" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C4B5FD"/>
+      <stop offset=".58" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="12"/></filter>
+  </defs>
+  <ellipse cx="280" cy="70" rx="82" ry="43" fill="#6D28D9" opacity=".09" filter="url(#soft)"/>
+  <path d="M8 126C82 71 128 130 191 74C248 23 320 17 411 43" stroke="url(#wire)" stroke-width="1.2"/>
+  <path d="M67 136C134 74 202 131 248 90C284 57 346 50 417 78" stroke="url(#wire)" stroke-opacity=".46" stroke-dasharray="4 7"/>
+  <circle cx="80" cy="91" r="3" fill="#8B5CF6" filter="url(#glow)"/>
+  <circle cx="365" cy="43" r="2.5" fill="#22D3EE" filter="url(#glow)"/>
+  <g opacity=".9">
+    <rect x="115" y="29" width="74" height="43" rx="9" fill="#121932" stroke="#5B3DB7"/>
+    <circle cx="130" cy="45" r="5" fill="#8B5CF6" opacity=".8"/>
+    <path d="M142 43H176M142 51H165M126 61H176" stroke="#A78BFA" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g opacity=".78">
+    <rect x="319" y="82" width="82" height="40" rx="9" fill="#0D1B2D" stroke="#155E75"/>
+    <path d="M334 96H386M334 104H372M334 112H380" stroke="#38BDF8" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g filter="url(#glow)">
+    <path d="M280 36C261 36 249 50 249 68V78L240 91H320L311 78V68C311 50 299 36 280 36Z" fill="#17163D" stroke="url(#bell)" stroke-width="2"/>
+    <path d="M269 96C271 103 275 106 280 106C285 106 289 103 291 96" stroke="#A78BFA" stroke-width="3" stroke-linecap="round"/>
+    <path d="M280 29V36" stroke="#C4B5FD" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="310" cy="40" r="13" fill="#5B21B6" stroke="#DDD6FE" stroke-width="1.4"/>
+    <path d="M306 40H314M310 36V44" stroke="white" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <path d="M220 58C213 64 210 70 210 77M338 55C345 61 349 69 349 77" stroke="#8B5CF6" stroke-opacity=".65" stroke-width="2" stroke-linecap="round"/>
+  <path d="M207 48C197 56 192 67 192 79M351 45C363 54 368 66 368 79" stroke="#38BDF8" stroke-opacity=".28" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

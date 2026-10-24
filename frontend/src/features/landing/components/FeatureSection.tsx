@@ -1,5 +1,6 @@
 import { features } from "../data/landing.data";
 import { SectionHeading } from "./SectionHeading";
+import { ArrowRight } from "lucide-react";
 
 export function FeatureSection() {
   return (
@@ -16,7 +17,7 @@ export function FeatureSection() {
               <div className={`landing-card-icon ${iconClassName}`}>
                 <Icon size={28} strokeWidth={1.8} aria-hidden="true" />
               </div>
-              <h3>{title}</h3>
+              <div className="landing-feature-card__title"><h3>{title}</h3><ArrowRight size={15} aria-hidden="true" /></div>
               <p>{description}</p>
             </article>
           ))}

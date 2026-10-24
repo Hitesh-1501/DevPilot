@@ -110,6 +110,47 @@ async def test_list_by_github_account_filters_by_search():
 
 
 @pytest.mark.asyncio
+async def test_list_by_github_account_filters_visibility_and_language():
+    async with AsyncSessionLocal() as db:
+        try:
+            github_account = await _create_github_account(db)
+            repository_repository = RepositoryRepository(db)
+
+            for name, visibility, language in [
+                ("public-python", "public", "Python"),
+                ("private-python", "private", "Python"),
+                ("public-typescript", "public", "TypeScript"),
+            ]:
+                repository = await repository_repository.create(
+                    github_account_id=github_account.id,
+                    github_id=uuid4().int % 2_000_000_000,
+                    name=name,
+                    full_name=f"test-user/{name}",
+                    owner="test-user",
+                    visibility=visibility,
+                    default_branch="main",
+                    html_url=f"https://github.com/test-user/{name}",
+                )
+                repository.language = language
+            await db.flush()
+
+            repositories, total_count = (
+                await repository_repository.list_by_github_account(
+                    github_account.id,
+                    visibility="public",
+                    language="python",
+                )
+            )
+
+            assert total_count == 1
+            assert repositories[0].name == "public-python"
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
 async def test_list_by_github_account_paginates():
     async with AsyncSessionLocal() as db:
         try:

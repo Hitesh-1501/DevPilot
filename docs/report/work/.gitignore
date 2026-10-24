@@ -1,0 +1,11 @@
+*
+!.gitignore
+!*.py
+!*.ps1
+!report_content.md
+!artifact.md
+!manifest.json
+!schema.json
+!routes.json
+!verification.json
+!template-package.json

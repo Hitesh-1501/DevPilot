@@ -134,6 +134,8 @@ async def list_github_repositories(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
     search: str | None = Query(default=None, min_length=1),
+    visibility: str | None = Query(default=None, pattern="^(public|private)$"),
+    language: str | None = Query(default=None, min_length=1, max_length=100),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=100, ge=1, le=100),
 ) -> RepositoryListResponse:
@@ -163,6 +165,8 @@ async def list_github_repositories(
         await repository_repository.list_by_github_account(
             github_account.id,
             search=search,
+            visibility=visibility,
+            language=language,
             page=page,
             per_page=per_page,
         )
@@ -436,6 +440,9 @@ async def get_repository_configuration(
             configuration.automatic_issue_analysis_enabled
         ),
         draft_pull_requests_enabled=configuration.draft_pull_requests_enabled,
+        workflow_notifications_enabled=(
+            configuration.workflow_notifications_enabled
+        ),
     )
 
 
@@ -548,6 +555,9 @@ async def save_repository_configuration(
             request.automatic_issue_analysis_enabled
         ),
         draft_pull_requests_enabled=request.draft_pull_requests_enabled,
+        workflow_notifications_enabled=(
+            request.workflow_notifications_enabled
+        ),
     )
 
     return GitHubConfigurationResponse(
@@ -560,5 +570,8 @@ async def save_repository_configuration(
         ),
         draft_pull_requests_enabled=(
             configuration.draft_pull_requests_enabled
+        ),
+        workflow_notifications_enabled=(
+            configuration.workflow_notifications_enabled
         ),
     )

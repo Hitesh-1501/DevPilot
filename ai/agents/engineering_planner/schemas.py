@@ -11,6 +11,35 @@ class RequiredFile(BaseModel):
     path: str = Field(min_length=1, max_length=240)
     provenance: Literal["ai_suggestion"] = "ai_suggestion"
     rationale: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    action: Literal["create", "modify", "delete"] | None = Field(
+        default=None,
+        description=(
+            "Optional intended action. Leave null when repository evidence is "
+            "insufficient to distinguish create, modify, or delete."
+        ),
+    )
+    relevance: Literal["low", "medium", "high"] | None = Field(
+        default=None,
+        description=(
+            "Optional AI-assessed relevance to the issue and plan. This is not "
+            "repository verification or measured confidence."
+        ),
+    )
+    resolution_status: Literal[
+        "unverified", "exact", "unique_basename", "ambiguous", "missing", "invalid", "unavailable", "absent_create"
+    ] = Field(
+        default="unverified",
+        description="Repository-tree resolution saved by DevPilot; never trusted from model output.",
+    )
+    requested_path: str | None = Field(
+        default=None,
+        description="Original AI candidate when a unique basename was resolved to a full repository path.",
+    )
+    resolution_matches: list[str] = Field(
+        default_factory=list,
+        max_length=12,
+        description="Bounded repository paths supporting an exact, unique, or ambiguous resolution.",
+    )
 
     @field_validator("path")
     @classmethod
@@ -112,6 +141,15 @@ class EngineeringTask(BaseModel):
     )
 
     estimated_complexity: TaskComplexity
+
+    proposed_files: list[str] = Field(
+        default_factory=list,
+        max_length=30,
+        description=(
+            "Paths from review_details.required_files associated with this task. "
+            "They remain unverified AI candidates until repository inspection."
+        ),
+    )
 
 
 class EngineeringPlanResult(BaseModel):

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1190" viewBox="0 0 1500 1190"><rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">User selects GitHub</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">login</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="89.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Store expiring OAuth</text>
+<text x="750.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">state</text>
+<text x="750.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Bind callback</text>
+<text x="750.0" y="200.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">transaction</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub callback</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Validate and consume</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">state</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Exchange code server-</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">side</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Read account identity</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Persist account +</text>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">session</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">One-time frontend</text>
+<text x="250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">handoff</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Select authorized</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">repository</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Validate branch /</text>
+<text x="250.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">permissions</text>
+<text x="250.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Save configuration</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Enter normal application</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Later visits skip</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">onboarding</text>
+<polyline points="460,135.0 540,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,135.0 526.1840850899567,140.84127513462977 526.1840850899567,129.15872486537023" fill="#475569"/>
+<polyline points="750.0,235 750.0,280 500,280 500,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="460,415.0 540,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,415.0 526.1840850899567,420.84127513462977 526.1840850899567,409.15872486537023" fill="#475569"/>
+<polyline points="750.0,515 750.0,540 490,540 490,695.0 460,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,695.0 473.81591491004326,689.1587248653702 473.81591491004326,700.8412751346298" fill="#475569"/>
+<polyline points="460,695.0 540,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,695.0 526.1840850899567,700.8412751346298 526.1840850899567,689.1587248653702" fill="#475569"/>
+<polyline points="750.0,795 750.0,840 480,840 480,975.0 460,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,975.0 473.81591491004326,969.1587248653702 473.81591491004326,980.8412751346298" fill="#475569"/>
+<polyline points="460,975.0 540,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,975.0 526.1840850899567,980.8412751346298 526.1840850899567,969.1587248653702" fill="#475569"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">User selects GitHub</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">login</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="89.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Store expiring OAuth</text>
+<text x="750.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">state</text>
+<text x="750.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Bind callback</text>
+<text x="750.0" y="200.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">transaction</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">GitHub callback</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Validate and consume</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">state</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Exchange code server-</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">side</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Read account identity</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="649.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Persist account +</text>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">session</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">One-time frontend</text>
+<text x="250.0" y="760.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">handoff</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Select authorized</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">repository</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Validate branch /</text>
+<text x="250.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">permissions</text>
+<text x="250.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Save configuration</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Enter normal application</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Later visits skip</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">onboarding</text></svg>

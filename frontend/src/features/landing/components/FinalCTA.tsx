@@ -21,8 +21,8 @@ export function FinalCTA() {
             <a className="landing-button landing-button--gradient" href="/login">
               Get Started
             </a>
-            <a className="landing-button landing-button--outline" href="#about">
-              View Documentation
+            <a className="landing-button landing-button--outline" href="#how-it-works">
+              View Workflow
               <ArrowRight size={17} aria-hidden="true" />
             </a>
           </div>

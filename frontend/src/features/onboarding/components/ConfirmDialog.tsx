@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import "../styles/dialog.css";
+import { trapTabKey } from "../../../utils/keyboard";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -57,17 +58,7 @@ export function ConfirmDialog({
             event.stopPropagation();
             onCancel();
           } else if (event.key === "Tab") {
-            const buttons = cardRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
-            if (!buttons?.length) return;
-            const first = buttons[0];
-            const last = buttons[buttons.length - 1];
-            if (event.shiftKey && document.activeElement === first) {
-              event.preventDefault();
-              last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault();
-              first.focus();
-            }
+            if (cardRef.current) trapTabKey(event.nativeEvent, cardRef.current);
           }
         }}
       >

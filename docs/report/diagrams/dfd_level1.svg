@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="910" viewBox="0 0 1500 910"><rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">1 Authenticate</text>
+<text x="250.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">OAuth and session</text>
+<text x="250.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">validation</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">2 Synchronize</text>
+<text x="750.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Repositories + issues</text>
+<rect x="1040" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">3 Analyze and plan</text>
+<text x="1250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Validated AI output</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">D1 PostgreSQL</text>
+<text x="250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Durable project records</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">4 Prepare tasks</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Pinned source +</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">dependencies</text>
+<rect x="1040" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">5 Review and publish</text>
+<text x="1250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Separate approval</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">D2 Redis</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Expiring OAuth data</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">External Gemini</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Untrusted model output</text>
+<rect x="1040" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">External GitHub</text>
+<text x="1250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Source and Git objects</text>
+<polyline points="460,135.0 540,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,135.0 526.1840850899567,140.84127513462977 526.1840850899567,129.15872486537023" fill="#475569"/>
+<polyline points="960,135.0 1040,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1040,135.0 1026.1840850899566,140.84127513462977 1026.1840850899566,129.15872486537023" fill="#475569"/>
+<polyline points="250.0,235 250.0,290 480,290 480,695.0 460,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,695.0 473.81591491004326,689.1587248653702 473.81591491004326,700.8412751346298" fill="#475569"/>
+<polyline points="750.0,235 750.0,260 490,260 490,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="1250.0,235 1250.0,270 500,270 500,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="1250.0,235 1250.0,280 980,280 980,415.0 960,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="960,415.0 973.8159149100433,409.15872486537023 973.8159149100433,420.84127513462977" fill="#475569"/>
+<polyline points="960,415.0 1040,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1040,415.0 1026.1840850899566,420.84127513462977 1026.1840850899566,409.15872486537023" fill="#475569"/>
+<polyline points="1250.0,515 1250.0,563 250.0,563 250.0,515" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="250.0,515 255.84127513462977,528.8159149100433 244.15872486537023,528.8159149100433" fill="#475569"/>
+<polyline points="1250.0,235 1250.0,270 980,270 980,695.0 960,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="960,695.0 973.8159149100433,689.1587248653702 973.8159149100433,700.8412751346298" fill="#475569"/>
+<polyline points="1250.0,515 1250.0,595" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="1250.0,595 1244.1587248653702,581.1840850899567 1255.8412751346298,581.1840850899567" fill="#475569"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">1 Authenticate</text>
+<text x="250.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">OAuth and session</text>
+<text x="250.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">validation</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">2 Synchronize</text>
+<text x="750.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Repositories + issues</text>
+<rect x="1040" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">3 Analyze and plan</text>
+<text x="1250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Validated AI output</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">D1 PostgreSQL</text>
+<text x="250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Durable project records</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">4 Prepare tasks</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Pinned source +</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">dependencies</text>
+<rect x="1040" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="406.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">5 Review and publish</text>
+<text x="1250.0" y="443.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Separate approval</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">D2 Redis</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Expiring OAuth data</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">External Gemini</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Untrusted model output</text>
+<rect x="1040" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="1250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">External GitHub</text>
+<text x="1250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Source and Git objects</text></svg>

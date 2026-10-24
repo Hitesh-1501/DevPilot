@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1190" viewBox="0 0 1500 1190"><rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">pending</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Preparation not complete</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">running</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Active preparation /</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">task claim</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">ready_for_execution</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Waiting for explicit</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">task action</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">completed</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Task preparation</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">finished</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">failed</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Preparation failed</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">cancelled</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Terminal stopped run</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="929.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Task failure or</text>
+<text x="250.0" y="966.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">clarification</text>
+<text x="250.0" y="1003.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Run retains saved</text>
+<text x="250.0" y="1040.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">evidence</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Eligible retry / new</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">approved run</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Not a blind replay</text>
+<polyline points="460,135.0 540,135.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,135.0 526.1840850899567,140.84127513462977 526.1840850899567,129.15872486537023" fill="#475569"/>
+<polyline points="750.0,235 750.0,280 500,280 500,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<polyline points="750.0,235 750.0,290 480,290 480,695.0 460,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,695.0 473.81591491004326,689.1587248653702 473.81591491004326,700.8412751346298" fill="#475569"/>
+<polyline points="460,415.0 540,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,415.0 526.1840850899567,420.84127513462977 526.1840850899567,409.15872486537023" fill="#475569"/>
+<polyline points="250.0,515 250.0,550 1000,550 1000,695.0 960,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="960,695.0 973.8159149100433,689.1587248653702 973.8159149100433,700.8412751346298" fill="#475569"/>
+<polyline points="750.0,235 750.0,280 980,280 980,695.0 960,695.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="960,695.0 973.8159149100433,689.1587248653702 973.8159149100433,700.8412751346298" fill="#475569"/>
+<polyline points="250.0,515 250.0,570 490,570 490,975.0 460,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,975.0 473.81591491004326,969.1587248653702 473.81591491004326,980.8412751346298" fill="#475569"/>
+<polyline points="460,975.0 540,975.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="540,975.0 526.1840850899567,980.8412751346298 526.1840850899567,969.1587248653702" fill="#475569"/>
+<polyline points="750.0,875 750.0,840 480,840 480,415.0 460,415.0" fill="none" stroke="#475569" stroke-width="3"/>
+<polygon points="460,415.0 473.81591491004326,409.15872486537023 473.81591491004326,420.84127513462977" fill="#475569"/>
+<rect x="40" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="126.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">pending</text>
+<text x="250.0" y="163.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Preparation not complete</text>
+<rect x="540" y="35" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="107.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">running</text>
+<text x="750.0" y="144.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Active preparation /</text>
+<text x="750.0" y="181.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">task claim</text>
+<rect x="40" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">ready_for_execution</text>
+<text x="250.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Waiting for explicit</text>
+<text x="250.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">task action</text>
+<rect x="540" y="315" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="387.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">completed</text>
+<text x="750.0" y="424.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Task preparation</text>
+<text x="750.0" y="461.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">finished</text>
+<rect x="40" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">failed</text>
+<text x="250.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Preparation failed</text>
+<rect x="540" y="595" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="686.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">cancelled</text>
+<text x="750.0" y="723.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Terminal stopped run</text>
+<rect x="40" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="250.0" y="929.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Task failure or</text>
+<text x="250.0" y="966.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">clarification</text>
+<text x="250.0" y="1003.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Run retains saved</text>
+<text x="250.0" y="1040.1" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">evidence</text>
+<rect x="540" y="875" width="420" height="200" fill="#f6f8fa" stroke="#334155" stroke-width="3"/>
+<text x="750.0" y="947.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700">Eligible retry / new</text>
+<text x="750.0" y="984.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">approved run</text>
+<text x="750.0" y="1021.6" text-anchor="middle" font-family="Arial" font-size="30" font-weight="400">Not a blind replay</text></svg>

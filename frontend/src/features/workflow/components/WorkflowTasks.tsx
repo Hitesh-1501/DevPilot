@@ -133,6 +133,7 @@ export function WorkflowTasks({
               <CodeChangeViewer
                 change={task.code_change}
                 branch={task.branch}
+                taskId={task.id}
               />
             )}
           </li>

@@ -1,0 +1,129 @@
+/* Shared layout tokens, controls, and responsive rules used across product routes. */
+:root {
+  --content-width: 1280px;
+  --content-gutter: clamp(16px, 3vw, 36px);
+}
+
+html { color-scheme: dark; }
+body { font-size: var(--text-sm); line-height: var(--leading-normal); }
+button, input, select, textarea { font: inherit; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+:is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(button, input, select, textarea):disabled { cursor: not-allowed; opacity: .58; }
+:is(code, pre, .code-change-diff, .workflow-files__head, .workflow-tasks__files, .publication__confirmation code) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+:is(.app-shell__content, .devpilot-onboarding, .devpilot-login) :is(h1, h2, h3) {
+  letter-spacing: -.02em;
+}
+
+/* Shared page rhythm, controls and surfaces. */
+:is(.repositories-page, .issues-page, .issue-detail-page, .ai-analysis-page, .application-page) {
+  width: min(100%, var(--content-width));
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 28px var(--content-gutter) 48px;
+  min-width: 0;
+}
+:is(.repositories-header, .issues-page__header, .issue-detail-header, .ai-analysis-header, .application-heading) h1 {
+  font-size: clamp(22px, 2.2vw, 28px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+:is(.repositories-header, .issues-page__header, .issue-detail-header, .ai-analysis-header, .application-heading) p {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+:is(.repository-card, .repository-panel, .issue-detail-card, .ai-analysis-card, .workflow-card, .application-panel, .profile-card) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background-secondary);
+  box-shadow: none;
+}
+:is(.repositories-button, .issues-sync-button, .issue-detail-action, .ai-analysis-cta, .application-heading > button, .application-pagination button, .onboarding-button, .devpilot-dialog-button, .btn-task-action) {
+  min-height: 38px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+:is(.repositories-button--primary, .issue-detail-action--primary, .ai-analysis-cta, .onboarding-button--primary, .engineering-plan-decision__approve) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: none;
+}
+:is(.repositories-button--primary, .issue-detail-action--primary, .ai-analysis-cta, .onboarding-button--primary, .engineering-plan-decision__approve):hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+:is(.repositories-search, .issues-search, .issues-select, .application-filters input, .application-filters select, .repository-settings select, .post-change input, .post-change textarea, .publication select) {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+}
+:is(.repository-breadcrumb, .issue-detail-breadcrumb) { font-size: var(--text-xs); color: var(--text-muted); }
+:is(.repository-tabs, .issues-toolbar, .ai-analysis-header__actions, .engineering-plan-decision__actions) { flex-wrap: wrap; }
+:is(.repository-card, .repository-panel, .issue-detail-card, .ai-analysis-card, .workflow-card, .application-panel) { min-width: 0; }
+:is(.repository-card, .repository-detail-header, .issue-detail-header, .ai-analysis-header) { overflow-wrap: anywhere; }
+
+/* Repository and issue lists keep their data readable without changing filters. */
+.repositories-page { color: var(--text-primary); }
+.repositories-header p, .repository-detail-header p, .repository-muted { color: var(--text-muted); }
+.repository-card, .repository-panel { background: var(--background-secondary); border-color: var(--border); }
+.repository-card__heading button { color: var(--text-primary); }
+.repository-card > p { color: var(--text-secondary); font-size: var(--text-sm); }
+.repository-card dt, .repository-metadata dt { color: var(--text-muted); }
+.repository-card dd, .repository-metadata dd { color: var(--text-primary); font-size: var(--text-sm); }
+.repository-card__actions button, .repository-card__actions a, .repository-detail-header a, .repositories-pagination button { background: var(--surface); border-color: var(--border); color: var(--text-secondary); }
+.repository-card__actions button:hover, .repository-card__actions a:hover, .repository-detail-header a:hover { border-color: var(--primary); color: var(--text-primary); }
+.repository-tabs { border-color: var(--border); }
+.repository-tabs a { color: var(--text-muted); white-space: nowrap; }
+.repository-tabs a.is-active { color: var(--text-primary); border-color: var(--primary); }
+.repository-branch-list li { flex-wrap: wrap; overflow-wrap: anywhere; border-color: var(--border); }
+.repository-branch-list li strong { min-width: 0; }
+.repositories-notice { background: var(--success-bg); border-color: var(--success-border); color: var(--success); }
+.issues-sync-button { background: var(--primary); border-color: var(--primary); box-shadow: none; }
+.issues-table-card { overflow-x: auto; background: var(--background-secondary); border-radius: var(--radius-md); }
+.issues-table { min-width: 720px; }
+.issues-table thead th { background: var(--surface); font-size: var(--text-xs); }
+.issues-table td { font-size: var(--text-sm); }
+.issues-table__title { max-width: 360px; white-space: normal; overflow-wrap: anywhere; }
+.issues-table__analyze { min-height: 34px; }
+.issue-detail-card, .ai-analysis-card, .engineering-plan-summary-card, .engineering-plan-stat, .engineering-plan-tasks { background: var(--background-secondary); border-color: var(--border); border-radius: var(--radius-md); }
+.engineering-plan-summary-card h2, .engineering-plan-tasks h2 { font-size: var(--text-lg); }
+.engineering-plan-summary-card h3 { font-size: var(--text-sm); }
+.engineering-plan-stat span, .engineering-plan-summary-card p { font-size: var(--text-sm); }
+.ai-analysis-grid, .issue-detail-grid, .engineering-plan-summary-row { gap: 18px; }
+.issue-detail-body, .ai-analysis-card, .engineering-plan-tasks { overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+  .workflow-layout { grid-template-columns: 1fr; }
+  .workflow-card--timeline { position: static; }
+}
+@media (max-width: 900px) {
+  .issues-table thead { display: table-header-group; }
+  .issues-table { display: table; }
+  .issues-table tbody { display: table-row-group; }
+  .issues-table tr { display: table-row; padding: 0; }
+  .issues-table td { display: table-cell; width: auto; }
+}
+@media (max-width: 700px) {
+  :is(.repositories-page, .issues-page, .issue-detail-page, .ai-analysis-page, .application-page) { padding: 20px 16px 36px; }
+  .workflow-events li { grid-template-columns: 1fr; gap: 2px; }
+  .publication__confirmation { padding: 14px; }
+  .engineering-plan-summary-row, .ai-analysis-grid, .issue-detail-grid { grid-template-columns: 1fr; }
+  .engineering-plan-stats { flex-direction: row; flex-wrap: wrap; }
+  .engineering-plan-stat { min-width: 140px; }
+  .repository-card dl, .repository-metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .application-filters { grid-template-columns: 1fr; }
+}
+@media (max-width: 430px) {
+  :is(.repository-tabs, .issues-toolbar, .ai-analysis-header__actions) { gap: 8px; }
+  .repository-card dl, .repository-metadata { grid-template-columns: 1fr; }
+  .onboarding-stepper__item > span { font-size: 10px; }
+}
+
+

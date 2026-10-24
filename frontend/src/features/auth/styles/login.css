@@ -1,561 +1,97 @@
 .devpilot-login {
-  --login-bg: #020713;
-  --login-panel: rgba(9, 15, 27, 0.92);
-  --login-border: rgba(116, 132, 160, 0.62);
-  --login-muted: #aeb7c9;
-  --login-purple: #713cff;
-  --login-blue: #346dff;
-
-  position: relative;
-  min-height: 100vh;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 30px 20px 42px;
+  min-height: 100svh;
+  overflow-x: hidden;
+  padding: 24px clamp(22px, 5vw, 86px) 34px;
   background:
-    radial-gradient(circle at 50% 43%, rgba(27, 52, 105, 0.14), transparent 28rem),
-    var(--login-bg);
-  color: #f7f9ff;
-  isolation: isolate;
+    radial-gradient(circle at 72% 40%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 34rem),
+    radial-gradient(circle at 15% 70%, color-mix(in srgb, var(--secondary) 14%, transparent), transparent 30rem),
+    var(--sidebar);
+  color: var(--text-primary);
 }
 
-.devpilot-login::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -3;
-  background:
-    radial-gradient(circle at 17% 52%, rgba(88, 45, 255, 0.28), transparent 19rem),
-    radial-gradient(circle at 82% 53%, rgba(0, 210, 255, 0.2), transparent 18rem);
-  pointer-events: none;
+.devpilot-login__topbar { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 1480px; margin: 0 auto; }
+.devpilot-login__topbar-brand, .devpilot-login__brand-row { display: inline-flex; align-items: center; gap: 10px; }
+.devpilot-login__topbar-brand { text-decoration: none; }
+.devpilot-login__topbar-brand img { display: block; width: 178px; height: auto; }
+.devpilot-login__brand-row img { display: block; width: 205px; max-width: 78%; height: auto; }
+.devpilot-login__topbar-brand > span, .devpilot-login__brand-row > span { display: grid; place-items: center; min-width: 38px; height: 31px; padding: 0 7px; border: 1px solid var(--secondary); border-radius: var(--radius-sm); color: #d8b4fe; background: color-mix(in srgb, var(--secondary) 12%, transparent); font-size: var(--text-md); font-weight: 700; }
+.devpilot-login__topbar p { color: var(--text-secondary); font-size: var(--text-sm); }
+.devpilot-login__topbar p a { display: inline-flex; align-items: center; gap: 7px; margin-left: 7px; color: #b978ff; font-weight: 600; text-decoration: none; }
+.devpilot-login__topbar p a:hover { color: var(--text-primary); }
+
+.devpilot-login__layout { display: grid; grid-template-columns: minmax(470px, .88fr) minmax(520px, 1.12fr); align-items: center; gap: clamp(28px, 4vw, 72px); width: min(100%, 1360px); min-height: calc(100svh - 92px); margin: 18px auto 0; }
+.devpilot-login__primary { min-width: 0; }
+.devpilot-login__card { width: min(100%, 590px); padding: 40px 48px 32px; border: 1px solid color-mix(in srgb, var(--secondary) 48%, var(--border)); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--background-secondary) 91%, transparent); box-shadow: 0 30px 80px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .035); }
+.devpilot-login__brand-row { justify-content: center; width: 100%; }
+.devpilot-login__header { margin-top: 27px; text-align: center; }
+.devpilot-login__header h1 { margin: 0; font-size: clamp(36px, 4vw, 50px); line-height: 1.04; letter-spacing: -.04em; }
+.devpilot-login__header h1 span { color: transparent; background: linear-gradient(110deg, var(--secondary), #5c8dff); background-clip: text; -webkit-background-clip: text; }
+.devpilot-login__header p { max-width: 480px; margin: 18px auto 0; color: var(--text-secondary); font-size: var(--text-md); line-height: 1.55; }
+.devpilot-login__session-notice { margin: 22px 0 -8px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warning) 48%, var(--border)); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warning) 10%, transparent); color: var(--text-primary); font-size: var(--text-sm); text-align: center; }
+
+.devpilot-login__github-button { display: grid; grid-template-columns: 25px 1fr 20px; align-items: center; gap: 12px; width: 100%; min-height: 62px; margin-top: 28px; padding: 0 24px; border: 1px solid #9f67ff; border-radius: var(--radius-md); background: linear-gradient(100deg, #6d36ff, var(--primary), #6538ee); color: #fff; font: inherit; font-size: var(--text-md); font-weight: 700; box-shadow: 0 13px 30px rgba(79, 70, 229, .28), inset 0 1px 0 rgba(255, 255, 255, .17); cursor: pointer; transition: transform var(--transition-fast), filter var(--transition-fast); }
+.devpilot-login__github-button:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.devpilot-login__github-button:focus-visible, .devpilot-login__topbar a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.devpilot-login__github-button:disabled { cursor: wait; opacity: .84; }
+.devpilot-login__github-button.is-connecting { grid-template-columns: 25px 1fr; }
+.devpilot-login__spinner { animation: devpilot-login-spin .85s linear infinite; }
+@keyframes devpilot-login-spin { to { transform: rotate(360deg); } }
+.devpilot-login__redirect-note { margin: 9px 0 0; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
+
+.devpilot-login__assurances { display: grid; margin-top: 24px; }
+.devpilot-login__assurance { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--border); }
+.devpilot-login__assurance-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--surface); }
+.devpilot-login__assurance-icon.is-purple { color: #b978ff; }
+.devpilot-login__assurance-icon.is-blue { color: var(--info); }
+.devpilot-login__assurance-icon.is-green { color: var(--success); }
+.devpilot-login__assurance > span:last-child { display: grid; gap: 3px; }
+.devpilot-login__assurance strong { font-size: var(--text-sm); }
+.devpilot-login__assurance small { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.45; }
+
+.devpilot-login__journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; width: min(100%, 590px); margin: 22px 0 0; padding: 0; list-style: none; }
+.devpilot-login__journey li { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--background-secondary) 82%, transparent); color: var(--text-muted); }
+.devpilot-login__journey li.is-current { border-color: var(--secondary); color: var(--secondary); }
+.devpilot-login__journey span { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.devpilot-login__journey strong { color: var(--text-primary); font-size: var(--text-xs); white-space: nowrap; }
+
+.devpilot-login__visual { position: relative; display: grid; place-items: center; min-width: 0; }
+.devpilot-login__visual::before { position: absolute; z-index: -1; width: 82%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--primary) 20%, transparent), transparent 66%); content: ""; }
+.devpilot-login__visual img { display: block; width: min(100%, 720px); max-height: 720px; object-fit: contain; filter: drop-shadow(0 24px 42px rgba(0, 0, 0, .26)); }
+
+@media (max-width: 1050px) {
+  .devpilot-login { padding-inline: 28px; }
+  .devpilot-login__layout { grid-template-columns: minmax(420px, .95fr) minmax(340px, 1.05fr); gap: 20px; }
+  .devpilot-login__card { padding-inline: 36px; }
 }
 
-.devpilot-login__ambient {
-  position: absolute;
-  z-index: -2;
-  width: 360px;
-  height: 360px;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.32;
-  pointer-events: none;
+@media (max-width: 820px) {
+  .devpilot-login { padding: 20px 20px 40px; }
+  .devpilot-login__topbar-brand img { width: 145px; }
+  .devpilot-login__topbar p { font-size: var(--text-xs); }
+  .devpilot-login__layout { grid-template-columns: 1fr; margin-top: 34px; }
+  .devpilot-login__primary { display: grid; justify-items: center; }
+  .devpilot-login__card, .devpilot-login__journey { width: min(100%, 610px); }
+  .devpilot-login__visual { order: 2; }
+  .devpilot-login__visual img { width: min(100%, 600px); max-height: 500px; }
 }
 
-.devpilot-login__ambient--purple {
-  left: 4%;
-  top: 25%;
-  background: #4f22ff;
-}
-
-.devpilot-login__ambient--cyan {
-  right: 3%;
-  top: 28%;
-  background: #00cfff;
-  opacity: 0.18;
-}
-
-.devpilot-login__stars {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.42;
-  pointer-events: none;
-  background-image:
-    radial-gradient(circle, rgba(126, 153, 197, 0.7) 1px, transparent 1.1px),
-    radial-gradient(circle, rgba(126, 153, 197, 0.38) 1px, transparent 1.1px);
-  background-size: 86px 86px, 123px 123px;
-  background-position: 10px 7px, 47px 58px;
-  mask-image: linear-gradient(to bottom, transparent 9%, black 36%, black 90%, transparent 100%);
-}
-
-.devpilot-login__card {
-  width: min(590px, 100%);
-  min-height: 665px;
-  box-sizing: border-box;
-  padding: 44px 52px 30px;
-  border: 1px solid var(--login-border);
-  border-radius: 18px;
-  background:
-    linear-gradient(145deg, rgba(14, 21, 35, 0.96), rgba(5, 11, 21, 0.96));
-  box-shadow:
-    0 30px 75px rgba(0, 0, 0, 0.44),
-    inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  backdrop-filter: blur(16px);
-}
-
-.devpilot-login__brand {
-  display: flex;
-  justify-content: center;
-}
-
-.devpilot-login__brand-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-}
-
-.devpilot-login__brand img {
-  width: 255px;
-  height: auto;
-  max-width: 74%;
-  object-fit: contain;
-}
-
-.devpilot-login__brand-row > span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  height: 29px;
-  padding: 0 6px;
-  border: 1px solid #8d3dff;
-  border-right-color: #00d9ff;
-  border-radius: 7px;
-  color: #cfa8ff;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1;
-  background: rgba(30, 14, 63, 0.32);
-  box-shadow: 0 0 14px rgba(124, 58, 237, 0.12);
-}
-
-.devpilot-login__header {
-  margin-top: 29px;
-  text-align: center;
-}
-
-.devpilot-login__header h1 {
-  margin: 0;
-  color: #f8f9ff;
-  font-size: clamp(35px, 4vw, 43px);
-  font-weight: 700;
-  line-height: 1.07;
-  letter-spacing: -0.035em;
-}
-
-.devpilot-login__header p {
-  margin: 19px auto 0;
-  color: var(--login-muted);
-  font-size: 16px;
-  line-height: 1.5;
-}
-
-.devpilot-login__github-button {
-  width: 100%;
-  height: 60px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 31px;
-  border: 1px solid rgba(167, 108, 255, 0.82);
-  border-radius: 9px;
-  background: linear-gradient(100deg, #6933ff 0%, #7040ed 46%, #5f38ec 100%);
-  color: #fff;
-  font: inherit;
-  font-size: 18px;
-  font-weight: 600;
-  box-shadow:
-    0 11px 27px rgba(88, 49, 244, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  cursor: pointer;
-  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
-}
-
-.devpilot-login__github-button:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06);
-  box-shadow:
-    0 15px 31px rgba(88, 49, 244, 0.36),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
-
-.devpilot-login__github-button:active {
-  transform: translateY(0);
-}
-
-.devpilot-login__github-button:focus-visible {
-  outline: 2px solid #55dfff;
-  outline-offset: 4px;
-}
-
-.devpilot-login__github-button:disabled {
-  cursor: default;
-}
-
-.devpilot-login__github-button.is-connecting {
-  background: linear-gradient(100deg, #5a2be0 0%, #6135d6 46%, #4d2fd6 100%);
-  transform: none;
-}
-
-.devpilot-login__github-button-spinner {
-  animation: devpilot-login-spin 850ms linear infinite;
-}
-
-@keyframes devpilot-login-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.devpilot-login__redirect-note {
-  margin: 12px 0 0;
-  text-align: center;
-  color: #a9b3c6;
-  font-size: 12px;
-  line-height: 1.4;
-  animation: devpilot-login-note-in 200ms ease;
-}
-
-@keyframes devpilot-login-note-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.devpilot-login__security {
-  transition: opacity 200ms ease, filter 200ms ease;
-}
-
-.devpilot-login__security.is-muted {
-  opacity: 0.45;
-  filter: blur(0.3px);
-  pointer-events: none;
+@media (max-width: 560px) {
+  .devpilot-login { padding-inline: 14px; }
+  .devpilot-login__topbar p { display: none; }
+  .devpilot-login__topbar-brand img { width: 132px; }
+  .devpilot-login__topbar-brand > span { min-width: 32px; height: 27px; font-size: var(--text-sm); }
+  .devpilot-login__layout { margin-top: 25px; }
+  .devpilot-login__card { padding: 30px 20px 24px; }
+  .devpilot-login__brand-row img { width: 175px; }
+  .devpilot-login__header { margin-top: 22px; }
+  .devpilot-login__header h1 { font-size: 34px; }
+  .devpilot-login__header p { font-size: var(--text-sm); }
+  .devpilot-login__github-button { min-height: 58px; padding-inline: 18px; }
+  .devpilot-login__journey { grid-template-columns: 1fr; gap: 8px; }
+  .devpilot-login__visual img { max-height: 390px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .devpilot-login__github-button-spinner {
-    animation: none;
-  }
-}
-
-.devpilot-login__divider {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 22px;
-  margin: 31px 0 21px;
-  color: #aeb5c5;
-}
-
-.devpilot-login__divider span {
-  height: 1px;
-  background: #3b4351;
-}
-
-.devpilot-login__divider strong {
-  font-size: 15px;
-  font-weight: 400;
-}
-
-.devpilot-login__security {
-  display: grid;
-}
-
-.devpilot-login__security-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 20px;
-}
-
-.devpilot-login__security-icon {
-  width: 45px;
-  min-width: 45px;
-  height: 45px;
-  display: grid;
-  place-items: center;
-}
-
-.devpilot-login__security-icon--green {
-  color: #71f15a;
-}
-
-.devpilot-login__security-icon--purple {
-  color: #9d5cff;
-}
-
-.devpilot-login__security-row p {
-  margin: 0;
-  color: #f2f3f8;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.devpilot-login__security-row span {
-  display: block;
-  margin-top: 4px;
-  color: #9ea7b9;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.devpilot-login__security-separator {
-  height: 1px;
-  margin: 21px 0;
-  background: #303847;
-}
-
-.devpilot-login__steps {
-  width: min(920px, 100%);
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 37px;
-}
-
-.devpilot-login__step-group {
-  position: relative;
-  min-width: 125px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 11px;
-  color: #aeb7c7;
-  text-align: center;
-}
-
-.devpilot-login__step {
-  width: 64px;
-  height: 64px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #38516e;
-  border-radius: 50%;
-  background: rgba(7, 16, 29, 0.86);
-  color: #d7deea;
-}
-
-.devpilot-login__step.is-active {
-  border: 2px solid #8b43ff;
-  color: #fff;
-  box-shadow:
-    0 0 0 4px rgba(139, 67, 255, 0.04),
-    0 0 26px rgba(109, 47, 255, 0.25);
-}
-
-.devpilot-login__step-group > span {
-  font-size: 12px;
-  line-height: 1.3;
-}
-
-.devpilot-login__step-arrow {
-  position: absolute;
-  top: 31px;
-  left: calc(50% + 45px);
-  width: 75px;
-  height: 12px;
-}
-
-.devpilot-login__step-arrow span:first-child {
-  position: absolute;
-  top: 5px;
-  left: 0;
-  width: 66px;
-  height: 1px;
-  background: #738095;
-}
-
-.devpilot-login__step-arrow span:last-child {
-  position: absolute;
-  top: 2px;
-  right: 7px;
-  width: 8px;
-  height: 8px;
-  border-top: 1px solid #738095;
-  border-right: 1px solid #738095;
-  transform: rotate(45deg);
-}
-
-@media (max-width: 900px) {
-  .devpilot-login {
-    padding-top: 25px;
-  }
-
-  .devpilot-login__card {
-    min-height: auto;
-  }
-
-  .devpilot-login__steps {
-    max-width: 700px;
-  }
-
-  .devpilot-login__step-group {
-    min-width: 100px;
-  }
-
-  .devpilot-login__step-arrow {
-    width: 48px;
-    left: calc(50% + 43px);
-  }
-
-  .devpilot-login__step-arrow span:first-child {
-    width: 40px;
-  }
-}
-
-@media (max-height: 760px) and (min-width: 701px) {
-  .devpilot-login {
-    padding-top: 18px;
-    padding-bottom: 24px;
-  }
-
-  .devpilot-login__card {
-    min-height: 0;
-    padding-top: 34px;
-    padding-bottom: 24px;
-  }
-
-  .devpilot-login__header {
-    margin-top: 23px;
-  }
-
-  .devpilot-login__github-button {
-    margin-top: 24px;
-    height: 56px;
-  }
-
-  .devpilot-login__divider {
-    margin: 24px 0 18px;
-  }
-
-  .devpilot-login__security-separator {
-    margin: 16px 0;
-  }
-
-  .devpilot-login__steps {
-    margin-top: 25px;
-  }
-}
-
-@media (max-width: 700px) {
-  .devpilot-login {
-    min-height: 100svh;
-    justify-content: flex-start;
-    padding: 24px 14px 30px;
-  }
-
-  .devpilot-login__card {
-    width: 100%;
-    padding: 32px 23px 27px;
-    border-radius: 16px;
-  }
-
-  .devpilot-login__brand img {
-    width: 220px;
-  }
-
-  .devpilot-login__header {
-    margin-top: 24px;
-  }
-
-  .devpilot-login__header h1 {
-    font-size: 32px;
-  }
-
-  .devpilot-login__header p {
-    font-size: 14px;
-  }
-
-  .devpilot-login__desktop-break {
-    display: none;
-  }
-
-  .devpilot-login__github-button {
-    height: 56px;
-    margin-top: 26px;
-    font-size: 16px;
-  }
-
-  .devpilot-login__security-row {
-    gap: 13px;
-  }
-
-  .devpilot-login__security-row p,
-  .devpilot-login__security-row span {
-    font-size: 12px;
-  }
-
-  .devpilot-login__security-icon {
-    width: 39px;
-    min-width: 39px;
-  }
-
-  .devpilot-login__steps {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 2px;
-    margin-top: 29px;
-  }
-
-  .devpilot-login__step-group {
-    min-width: 0;
-    gap: 7px;
-  }
-
-  .devpilot-login__step {
-    width: 49px;
-    height: 49px;
-  }
-
-  .devpilot-login__step svg {
-    width: 21px;
-    height: 21px;
-  }
-
-  .devpilot-login__step-group > span {
-    max-width: 80px;
-    font-size: 8.5px;
-  }
-
-  .devpilot-login__step-arrow {
-    display: none;
-  }
-}
-
-@media (max-width: 420px) {
-  .devpilot-login__card {
-    padding-inline: 18px;
-  }
-
-  .devpilot-login__brand img {
-    width: 190px;
-  }
-
-  .devpilot-login__brand-row > span {
-    min-width: 32px;
-    height: 26px;
-    font-size: 13px;
-  }
-
-  .devpilot-login__header h1 {
-    font-size: 29px;
-  }
-
-  .devpilot-login__header p {
-    font-size: 13px;
-  }
-
-  .devpilot-login__github-button {
-    font-size: 15px;
-  }
-
-  .devpilot-login__security-row p,
-  .devpilot-login__security-row span {
-    font-size: 11px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .devpilot-login__github-button {
-    transition: none;
-  }
+  .devpilot-login__github-button { transition: none; }
+  .devpilot-login__spinner { animation: none; }
 }
