@@ -84,33 +84,17 @@
 }
 
 .devpilot-save-overlay__bar-fill {
+  width: 42%;
   height: 100%;
   border-radius: 999px;
 
   background: linear-gradient(90deg, #6b31ef, #7d47e6 50%, #4fc9ec);
   background-size: 220% 100%;
 
-  transition: width 260ms ease;
-  animation: devpilot-save-shimmer 2.2s linear infinite;
+  animation: devpilot-save-indeterminate 1.25s ease-in-out infinite;
 }
 
-@keyframes devpilot-save-shimmer {
-  0% {
-    background-position: 0% 0;
-  }
-  100% {
-    background-position: -220% 0;
-  }
-}
-
-.devpilot-save-overlay__percent {
-  display: block;
-  margin-top: 8px;
-  color: #c9b8ff;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
+@keyframes devpilot-save-indeterminate { from { transform: translateX(-115%); } to { transform: translateX(340%); } }
 
 @media (prefers-reduced-motion: reduce) {
   .devpilot-save-overlay__spinner,
