@@ -184,3 +184,43 @@
   .settings-repository-list article{align-items:flex-start}
   .profile-activity-list strong,.profile-activity-list small{white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Day 11 Batch D: supporting-screen state transitions. Data remains immediately readable. */
+@keyframes supporting-content-reveal{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes supporting-chart-line{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes supporting-chart-grow{from{transform:scaleY(0);opacity:.35}to{transform:scaleY(1);opacity:1}}
+.reports-loaded,.report-detail-hero,.report-detail-metrics,.report-detail-visual-grid,.profile-hero,.profile-metrics,.profile-chart-grid,.profile-detail-grid{animation:supporting-content-reveal .26s ease-out both}
+.reports-loaded.is-refreshing{opacity:.7;transition:opacity .16s ease}
+.reports-charts>article,.report-detail-panel,.profile-panel{transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease}
+.reports-charts>article:hover,.report-detail-panel:hover,.profile-panel:hover{border-color:rgba(104,86,217,.58);box-shadow:0 12px 30px rgba(0,0,0,.13)}
+.reports-trend__line{stroke-dasharray:1;stroke-dashoffset:1;animation:supporting-chart-line .44s ease-out .08s forwards}
+.reports-donut,.report-detail-donut{animation:supporting-content-reveal .32s ease-out both}
+.profile-activity-chart rect{transform-box:fill-box;transform-origin:center bottom;animation:supporting-chart-grow .36s ease-out both}
+.profile-heatmap__canvas{animation:supporting-content-reveal .3s ease-out both}
+.profile-cache-note,.application-error{animation:supporting-content-reveal .2s ease-out both}
+@media(prefers-reduced-motion:reduce){.reports-loaded,.report-detail-hero,.report-detail-metrics,.report-detail-visual-grid,.profile-hero,.profile-metrics,.profile-chart-grid,.profile-detail-grid,.reports-trend__line,.reports-donut,.report-detail-donut,.profile-activity-chart rect,.profile-heatmap__canvas,.profile-cache-note,.application-error{animation:none!important}.reports-loaded.is-refreshing,.reports-charts>article,.report-detail-panel,.profile-panel{transition:none!important}.reports-trend__line{stroke-dasharray:none;stroke-dashoffset:0}.profile-activity-chart rect{transform:none}}
+
+/* Day 11 Batch E: restrained state feedback for Notifications and Settings. */
+.application-action-toast{position:fixed;z-index:80;right:24px;bottom:24px;display:flex;align-items:center;gap:9px;max-width:min(360px,calc(100vw - 28px));min-height:42px;padding:0 14px;border:1px solid #167650;border-radius:9px;color:#a7f3d0;background:linear-gradient(135deg,rgba(10,47,36,.98),rgba(8,27,36,.98));box-shadow:0 16px 38px rgba(0,0,0,.32);font-size:12px;animation:application-toast-in .18s ease-out both}
+.application-action-toast svg{flex:0 0 auto;color:#34d399}
+.notifications-tabs button{transition:border-color .16s ease,color .16s ease,background .16s ease}
+.notifications-tabs button:focus-visible{outline:2px solid #a78bfa;outline-offset:-2px;border-radius:6px 6px 0 0}
+.notifications-feed{transition:border-color .16s ease,opacity .16s ease}
+.notifications-feed.is-refreshing{border-color:#4d4381;opacity:.82}
+.notification-feed-list li{transition:background .18s ease,opacity .18s ease}
+.notification-feed-list li:nth-child(-n+4){animation:application-row-in .2s ease-out both}
+.notification-feed-list li:nth-child(2){animation-delay:25ms}.notification-feed-list li:nth-child(3){animation-delay:50ms}.notification-feed-list li:nth-child(4){animation-delay:75ms}
+.notification-feed-list li.is-pending{background:linear-gradient(90deg,rgba(99,102,241,.14),transparent 78%);opacity:.7}
+.settings-loaded{animation:application-content-in .2s ease-out both;transition:opacity .16s ease}
+.settings-loaded.is-refreshing{opacity:.78}
+.settings-loaded .settings-card{transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.settings-loaded .settings-card:hover{border-color:color-mix(in srgb,#8b5cf6 48%,var(--border));box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 16px 38px rgba(0,0,0,.14);transform:translateY(-1px)}
+.settings-provider-feedback{animation:application-feedback-in .16s ease-out both}
+.settings-repository-list article{animation:application-row-in .18s ease-out both}
+.settings-repository-list article:nth-child(3){animation-delay:25ms}.settings-repository-list article:nth-child(4){animation-delay:50ms}.settings-repository-list article:nth-child(5){animation-delay:75ms}
+@keyframes application-toast-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes application-content-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes application-feedback-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@keyframes application-row-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(max-width:600px){.application-action-toast{right:14px;bottom:14px;left:14px;max-width:none}.settings-loaded .settings-card:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.application-action-toast,.notification-feed-list li,.settings-loaded,.settings-provider-feedback,.settings-repository-list article{animation:none!important}.notifications-tabs button,.notifications-feed,.notification-feed-list li,.settings-loaded,.settings-loaded .settings-card{transition:none!important}.settings-loaded .settings-card:hover{transform:none}}

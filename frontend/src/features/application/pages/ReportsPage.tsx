@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -38,7 +38,7 @@ function SuccessTrend({ data }: { data: ReportsResponse["trend"] }) {
       <line x1="35" y1="20" x2="35" y2="155" /><line x1="35" y1="155" x2="600" y2="155" />
       <line x1="35" y1="87" x2="600" y2="87" className="reports-trend__grid" />
       <path d={`${points.area} L ${points.lastX} 155 L 35 155 Z`} className="reports-trend__area" />
-      <path d={points.line} className="reports-trend__line" />
+      <path d={points.line} className="reports-trend__line" pathLength={1} />
       {points.points.map((point) => <circle key={point.date} cx={point.x} cy={point.y} r="4" />)}
     </svg>
     <div className="reports-trend__labels"><span>{data[0]?.date}</span><span>{data.at(-1)?.date}</span></div>
@@ -83,6 +83,8 @@ export default function ReportsPage() {
   const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const manualRefresh = useRef(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   const dateError = draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo
     ? "From date must be on or before To date." : null;
 
@@ -95,9 +97,9 @@ export default function ReportsPage() {
       date_from: filters.dateFrom || undefined, date_to: filters.dateTo || undefined,
       search: search || undefined, sort_by: sortBy, sort_direction: sortDirection,
       page, per_page: 20,
-    }).then((result) => { if (active) setData(result); })
+    }).then((result) => { if (active) { setData(result); if (manualRefresh.current) setRefreshNotice("Reports refreshed."); } })
       .catch((reason) => { if (active) setError(getApiErrorMessage(reason, "Reports are unavailable.")); })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => { if (active) { setLoading(false); manualRefresh.current = false; } });
     return () => { active = false; };
   }, [filters, search, sortBy, sortDirection, page, retryKey]);
 
@@ -130,8 +132,9 @@ export default function ReportsPage() {
   return <main className="application-page reports-page">
     <header className="reports-heading">
       <div className="reports-heading__title"><span><BarChart3 size={25} /></span><div><h1>Reports</h1><p>Measure saved workflow outcomes from approved plans through post-change review.</p></div></div>
-      <div className="reports-heading__actions"><span>Last updated <strong>{data?.last_updated_at ? new Date(data.last_updated_at).toLocaleString() : "Unavailable"}</strong></span><button type="button" onClick={() => setRetryKey((value) => value + 1)} disabled={loading}><RefreshCw size={16} className={loading ? "is-spinning" : ""} />Refresh</button></div>
+      <div className="reports-heading__actions"><span>Last updated <strong>{data?.last_updated_at ? new Date(data.last_updated_at).toLocaleString() : "Unavailable"}</strong></span><button type="button" onClick={() => { setRefreshNotice(null); manualRefresh.current = true; setRetryKey((value) => value + 1); }} disabled={loading}><RefreshCw size={16} className={loading ? "is-spinning" : ""} />Refresh</button></div>
     </header>
+    {refreshNotice && <p className="sr-only" role="status" aria-live="polite">{refreshNotice}</p>}
 
     <form className="reports-filters" onSubmit={applyFilters} aria-label="Report filters">
       <div className="reports-filters__label"><SlidersHorizontal size={17} /><span><strong>Filter reports</strong><small>Metrics and charts update from the same saved runs.</small></span></div>
@@ -143,8 +146,8 @@ export default function ReportsPage() {
       {dateError && <p className="reports-filters__error" role="alert">{dateError}</p>}
     </form>
 
-    {error && <div className="application-error reports-error" role="alert"><span><strong>Unable to load reports.</strong>{error}</span><button onClick={() => setRetryKey((value) => value + 1)}>Try again</button></div>}
-    {loading && !data ? <ReportsSkeleton /> : data && <>
+    {error && <div className="application-error reports-error" role="alert"><span><strong>Unable to load reports.</strong>{error}{data ? " Previously loaded report data remains visible." : ""}</span><button onClick={() => setRetryKey((value) => value + 1)}>Try again</button></div>}
+    {loading && !data ? <ReportsSkeleton /> : data && <div className={`reports-loaded${loading ? " is-refreshing" : ""}`} aria-busy={loading}>
       <section className="reports-metric-grid" aria-label="Workflow report summary">
         <PremiumMetricCard icon={BarChart3} label="Total workflows" value={data.pagination.total_count} helper="Matching the active filters" tone="blue" />
         <PremiumMetricCard icon={CheckCircle2} label="Successful" value={data.successful_run_count} helper={data.success_rate_percent === null ? "No terminal runs" : `${data.success_rate_percent}% of terminal runs`} tone="green" />
@@ -176,7 +179,7 @@ export default function ReportsPage() {
         </tr>)}</tbody></table></div>
       </section>
       </>}
-    </>}
+    </div>}
     {data && data.pagination.total_pages > 1 && <nav className="application-pagination" aria-label="Reports pagination"><button disabled={!data.pagination.has_previous || loading} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} />Previous</button><span>Page {page} of {data.pagination.total_pages}</span><button disabled={!data.pagination.has_next || loading} onClick={() => setPage((value) => value + 1)}>Next<ChevronRight size={16} /></button></nav>}
   </main>;
 }

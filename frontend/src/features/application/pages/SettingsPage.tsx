@@ -20,9 +20,9 @@ function formatDate(value: string | null | undefined, withTime = false) {
 }
 
 function SettingsSkeleton() {
-  return <div className="settings-skeleton" aria-label="Loading settings">
-    <div className="settings-skeleton__top">{Array.from({ length: 3 }, (_, index) => <span key={index}><i /><b /><em /><em /><em /></span>)}</div>
-    <div className="settings-skeleton__bottom"><span><i /><b /><em /><em /><em /></span><div><span><i /><b /><em /></span><span><i /><b /><em /></span></div></div>
+  return <div className="settings-skeleton" aria-label="Loading settings" aria-busy="true">
+    <div className="settings-skeleton__top">{Array.from({ length: 3 }, (_, index) => <span key={index} aria-hidden="true"><i /><b /><em /><em /><em /></span>)}</div>
+    <div className="settings-skeleton__bottom" aria-hidden="true"><span><i /><b /><em /><em /><em /></span><div><span><i /><b /><em /></span><span><i /><b /><em /></span></div></div>
   </div>;
 }
 
@@ -66,9 +66,9 @@ export default function SettingsPage() {
   return <div className="application-page settings-page">
     <header className="settings-hero"><span className="settings-hero__icon"><Settings size={25} /></span><div><h1>Settings</h1><p>Manage your account, integrations, and preferences.</p></div></header>
 
-    {error && <div className="application-error settings-error" role="alert"><span><CircleAlert size={18} /><span><strong>Settings could not be loaded</strong><small>{error}</small></span></span><button type="button" onClick={() => setRetryKey((value) => value + 1)}><RefreshCw size={15} /> Try again</button></div>}
+    {error && <div className="application-error settings-error" role="alert"><span><CircleAlert size={18} /><span><strong>Settings could not be loaded</strong><small>{error}</small>{data && <small>Previously loaded settings remain available below.</small>}</span></span><button type="button" onClick={() => setRetryKey((value) => value + 1)}><RefreshCw size={15} /> Try again</button></div>}
 
-    {loading && !data ? <SettingsSkeleton /> : <>
+    {loading && !data ? <SettingsSkeleton /> : <div className={`settings-loaded${loading ? " is-refreshing" : ""}`} aria-busy={loading}>
       <div className="settings-primary-grid">
         <section className="settings-card settings-account-card">
           <header><span className="settings-card__icon is-violet"><UserRound size={19} /></span><div><h2>Account Settings</h2><p>Your DevPilot account identity</p></div></header>
@@ -109,6 +109,6 @@ export default function SettingsPage() {
           <section className="settings-card settings-info-card settings-appearance-card"><header><span className="settings-card__icon is-violet"><Moon size={18} /></span><div><h2>Appearance &amp; Behavior</h2><p>Current application presentation</p></div></header><div className="settings-theme-preview"><span><Moon size={18} /></span><div><strong>Dark theme</strong><p>DevPilot currently uses its default dark appearance.</p></div><span className="settings-badge is-current">Current</span></div><p className="settings-support-note"><Info size={14} /> Theme switching is not available in this version.</p></section>
         </aside>
       </div>
-    </>}
+    </div>}
   </div>;
 }
