@@ -5,9 +5,10 @@ import { getIssue, type Issue } from "../api/issuesApi";
 import { getRepository, type GitHubRepository } from "../../onboarding/api/githubApi";
 import { listAnalyses, type IssueAnalysis } from "../api/analysisApi";
 import { approveEngineeringPlan, generateEngineeringPlan, listEngineeringPlans, rejectEngineeringPlan, type EngineeringPlan, type EngineeringTask, type ProposedPlanFile } from "../api/engineeringPlanApi";
-import { ErrorState, LoadingState } from "../components/AsyncState";
+import { ErrorState } from "../components/AsyncState";
 import { ConfirmDialog } from "../../onboarding/components/ConfirmDialog";
 import { PlanGenerationState } from "../components/PlanGenerationState";
+import { PlanningWorkspaceSkeleton } from "../components/PlanningWorkspaceSkeleton";
 import { aiError } from "../utils/aiError";
 import { workflowLaunchSearch } from "../../workflow/utils/workflowBinding";
 import "../styles/issues-shared.css";
@@ -184,7 +185,7 @@ export default function EngineeringPlanPage() {
     }
   };
 
-  if (loading && !issue) return <LoadingState label="Loading engineering plan…" />;
+  if (loading && !issue) return <PlanningWorkspaceSkeleton label="Loading saved engineering plan…" />;
   if (error || !issue) return <ErrorState message={error ?? "Issue not found."} onRetry={() => setReload((value) => value + 1)} />;
   const missingPlan = Boolean(planId && !plan);
   const title = view === "tasks" ? "Task Breakdown" : view === "review" ? "Plan Review" : view === "approved" && plan?.approval_status === "approved" ? "Plan Approved" : "Engineering Plan";
