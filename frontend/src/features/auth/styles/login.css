@@ -95,3 +95,17 @@
   .devpilot-login__github-button { transition: none; }
   .devpilot-login__spinner { animation: none; }
 }
+
+.devpilot-login--entering .devpilot-login__topbar { animation: login-enter-down 260ms ease-out both; }
+.devpilot-login--entering .devpilot-login__card { animation: login-card-enter 320ms 40ms ease-out both; }
+.devpilot-login--entering .devpilot-login__journey { animation: login-enter-up 300ms 110ms ease-out both; }
+.devpilot-login--entering .devpilot-login__visual { animation: login-visual-enter 340ms 80ms ease-out both; }
+.devpilot-login__session-notice,.devpilot-login__redirect-note { animation: login-feedback-enter 180ms ease-out both; }
+@keyframes login-enter-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes login-enter-up { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes login-card-enter { from { opacity: 0; transform: translateY(12px) scale(.992); } to { opacity: 1; transform: none; } }
+@keyframes login-visual-enter { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes login-feedback-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .devpilot-login--entering :is(.devpilot-login__topbar,.devpilot-login__card,.devpilot-login__journey,.devpilot-login__visual),.devpilot-login__session-notice,.devpilot-login__redirect-note { animation: none; }
+}

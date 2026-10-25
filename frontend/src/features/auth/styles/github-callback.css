@@ -18,7 +18,10 @@
   text-align: center;
   background: rgba(7, 14, 27, 0.94);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.42);
+  animation: oauth-card-enter 260ms ease-out both;
 }
+.devpilot-oauth-callback__card.is-error { border-color: rgba(255,83,110,.48); }
+.devpilot-oauth-callback__card.is-processing { border-color: rgba(124,92,246,.58); }
 
 .devpilot-oauth-callback__spinner {
   width: 48px;
@@ -73,9 +76,11 @@
     transform: rotate(360deg);
   }
 }
+@keyframes oauth-card-enter { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .devpilot-oauth-callback__spinner {
     animation: none;
   }
+  .devpilot-oauth-callback__card { animation: none; }
 }
