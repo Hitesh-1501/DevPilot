@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="120" viewBox="0 0 180 120" fill="none">
+  <defs>
+    <linearGradient id="panel" x1="32" y1="23" x2="142" y2="101" gradientUnits="userSpaceOnUse"><stop stop-color="#171C3A"/><stop offset="1" stop-color="#081626"/></linearGradient>
+    <linearGradient id="accent" x1="57" y1="36" x2="122" y2="84" gradientUnits="userSpaceOnUse"><stop stop-color="#8B5CF6"/><stop offset="1" stop-color="#06B6D4"/></linearGradient>
+    <filter id="glow" x="20" y="4" width="140" height="112" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <ellipse cx="90" cy="101" rx="55" ry="7" fill="#020713" opacity=".75"/>
+  <rect x="31" y="22" width="118" height="75" rx="13" fill="#6D43E5" opacity=".16" filter="url(#glow)"/>
+  <rect x="34" y="24" width="112" height="72" rx="12" fill="url(#panel)" stroke="#445679"/>
+  <path d="M34 42h112" stroke="#33445F"/>
+  <circle cx="46" cy="33" r="3" fill="#EF6B7B"/><circle cx="56" cy="33" r="3" fill="#F2C15E"/><circle cx="66" cy="33" r="3" fill="#54D58B"/>
+  <path d="M58 59h24l6 7h34v19H58V59Z" fill="#0C1A2B" stroke="url(#accent)" stroke-width="2"/>
+  <path d="M75 73h31" stroke="#8394AF" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="123" cy="84" r="15" fill="#101C31" stroke="#7259F2" stroke-width="2"/>
+  <path d="m118 84 3 3 7-7" stroke="#65E6B4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

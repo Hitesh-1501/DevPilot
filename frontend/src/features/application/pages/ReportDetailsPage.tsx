@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle, ArrowLeft, BarChart3, CheckCircle2, CircleDot, Clock3, Code2,
@@ -44,10 +44,10 @@ function StatusIcon({ status }: { status: string }) {
 function Progression({ run }: { run: WorkflowRun }) {
   if (!run.stages.length) return <div className="report-detail-empty"><GitBranch /><strong>No stage records</strong><span>This run has no persisted stage state yet.</span></div>;
   return <div className="report-progression-scroll"><ol className="report-progression" aria-label="Persisted workflow stage progression">
-    {run.stages.map((stage) => {
+    {run.stages.map((stage, index) => {
       const hasTimestamp = Boolean(stage.started_at || stage.finished_at);
       const duration = stageDuration(stage.started_at, stage.finished_at);
-      return <li key={stage.key} data-status={stage.status} data-evidence={hasTimestamp ? "recorded" : "state-only"}>
+      return <li key={stage.key} data-status={stage.status} data-evidence={hasTimestamp ? "recorded" : "state-only"} style={{ "--progression-order": index } as CSSProperties}>
         <span className="report-progression__node"><StatusIcon status={stage.status} /></span>
         <div className="report-progression__copy">
           <strong>{stage.label}</strong>

@@ -6,6 +6,8 @@ import { useOnboardingStore } from "../../onboarding/store/onboardingStore";
 import { useAuthStore } from "../store/authStore";
 import { useProfileStore } from "../store/profileStore";
 import { clearServerState } from "../../../app/queryClient";
+import { classifyApiError } from "../../../api/errorMessage";
+import { getOAuthCallbackCode, getOAuthCallbackProblem } from "../utils/oauthCallbackState";
 import "../styles/github-callback.css";
 
 export default function GitHubCallbackPage() {
@@ -25,22 +27,11 @@ export default function GitHubCallbackPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const code = params.get("code");
-    const oauthError = params.get("error");
+    const callbackProblem = getOAuthCallbackProblem(location.search);
+    const code = getOAuthCallbackCode(location.search);
 
-    if (oauthError || !code) {
-      const safeMessages: Record<string, string> = {
-        oauth_denied: "GitHub authorization was cancelled.",
-        oauth_state_invalid:
-          "This sign-in request expired or came from a different browser. Please try again.",
-        oauth_code_missing: "GitHub did not return a sign-in code. Please try again.",
-        oauth_failed: "GitHub sign-in could not be completed. Please try again.",
-      };
-      setError(
-        (oauthError ? safeMessages[oauthError] : undefined) ||
-          "GitHub authorization could not be completed.",
-      );
+    if (callbackProblem || !code) {
+      setError(callbackProblem ?? "GitHub authorization could not be completed.");
       return;
     }
 
@@ -99,13 +90,7 @@ export default function GitHubCallbackPage() {
         navigate(destination, { replace: true });
       } catch (requestError) {
         if (!active) return;
-
-        const message =
-          requestError instanceof Error
-            ? requestError.message
-            : "Unable to complete GitHub sign in.";
-
-        setError(message);
+        setError(classifyApiError(requestError, "Unable to complete GitHub sign in.").message);
       }
     };
 
@@ -126,7 +111,7 @@ export default function GitHubCallbackPage() {
   if (error) {
     return (
       <main className="devpilot-oauth-callback">
-        <section className="devpilot-oauth-callback__card" role="alert">
+        <section className="devpilot-oauth-callback__card is-error" role="alert">
           <div className="devpilot-oauth-callback__icon">!</div>
           <h1>GitHub connection failed</h1>
           <p>{error}</p>
@@ -134,7 +119,7 @@ export default function GitHubCallbackPage() {
             type="button"
             onClick={() => navigate("/login", { replace: true })}
           >
-            Back to GitHub login
+            Try GitHub sign in again
           </button>
         </section>
       </main>
@@ -143,7 +128,7 @@ export default function GitHubCallbackPage() {
 
   return (
     <main className="devpilot-oauth-callback" aria-live="polite">
-      <section className="devpilot-oauth-callback__card">
+      <section className="devpilot-oauth-callback__card is-processing" aria-busy="true">
         <div className="devpilot-oauth-callback__spinner" />
         <h1>Connecting GitHub</h1>
         <p>Securely completing your DevPilot sign in…</p>

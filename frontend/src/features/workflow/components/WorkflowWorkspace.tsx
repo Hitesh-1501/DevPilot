@@ -24,7 +24,7 @@ import {
   ScanSearch,
   XCircle,
 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { Badge, PriorityBadge, type BadgeTone } from "../../issues/components/Badge";
 import type {
@@ -35,8 +35,9 @@ import type {
   PublicationLifecycle,
 } from "../api/workflowApi";
 import { RepositoryUnderstandingCard } from "./RepositoryUnderstandingCard";
-import { currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, nextWorkflowTask, taskExecutionState, taskLabel, timelineStage, type TaskExecutionState, type TimelineState, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
+import { currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, newlyCompletedTimelineViews, nextWorkflowTask, taskExecutionState, taskLabel, timelineStage, type TaskExecutionState, type TimelineState, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
 import { diffCounts, parseUnifiedDiff } from "../utils/unifiedDiff";
+import { AIWorkingState } from "../../../components/AIWorkingState";
 
 const STATUS_TONE: Record<WorkflowTask["status"], BadgeTone> = {
   pending: "gray",
@@ -85,6 +86,17 @@ export function WorkflowStageRail({ run, view, publication, onSelect }: {
     { view: "documentation", label: "Documentation Agent", icon: FileText },
     { view: "publication", label: "Publication Agent", icon: GitPullRequest },
   ] as const;
+  const stageStates = Object.fromEntries(stages.map((stage) => [stage.view, timelineStage(run, stage.view, publication).state])) as Record<string, TimelineState>;
+  const stageSignature = stages.map((stage) => `${stage.view}:${stageStates[stage.view]}`).join("|");
+  const previousStageStates = useRef<Record<string, TimelineState>>(stageStates);
+  const [newlyCompleted, setNewlyCompleted] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    const transitioned = newlyCompletedTimelineViews(previousStageStates.current, stageStates);
+    previousStageStates.current = stageStates;
+    if (transitioned.length) setNewlyCompleted(new Set(transitioned));
+    // Selected historical views are intentionally absent from this persisted-state dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageSignature]);
   const currentStage = stages.find((stage) => timelineStage(run, stage.view, publication).current);
   const summary = currentStage?.label ?? (run.status === "cancelled" ? "Run cancelled" : run.status === "failed" ? "Run failed" : run.post_change?.status === "completed" ? "Post-change review complete" : run.status === "completed" ? "Coding complete" : "Saved workflow");
   return <aside className="workflow-workspace__rail" aria-label="Workflow views">
@@ -95,7 +107,7 @@ export function WorkflowStageRail({ run, view, publication, onSelect }: {
         const stage = timelineStage(run, item.view, publication);
         const selected = inspectedView === item.view;
         const Icon = item.icon;
-        return <li key={item.view} data-state={stage.state} data-current={stage.current} data-overview={item.view === "overview"}>
+        return <li key={item.view} data-state={stage.state} data-current={stage.current} data-newly-completed={newlyCompleted.has(item.view)} data-overview={item.view === "overview"}>
           <button type="button" aria-current={selected ? "page" : undefined} className={`${selected ? "is-selected" : ""} ${stage.current ? "is-current" : ""}`} onClick={() => { setMobileOpen(false); onSelect(item.view); }}>
             <span className={`workflow-stage-mark workflow-stage-mark--${stage.state}`}><StageMark state={stage.state} number={index} /></span>
             <span className="workflow-stage-card"><span className="workflow-stage-icon"><Icon size={18} aria-hidden="true" /></span><span className="workflow-stage-copy"><strong>{item.label}</strong><small>{stage.label}</small><span className="workflow-stage-tags">{stage.current && <span className="workflow-stage-current">Current</span>}{selected && <span className="workflow-stage-selected">Viewing</span>}</span></span></span>
@@ -167,6 +179,8 @@ export function WorkflowOverview({ run, onSelect, onOpen }: { run: WorkflowRun; 
 }
 
 export function RepositoryView({ run }: { run: WorkflowRun }) {
+  const repositoryStage = run.stages.find((stage) => stage.key === "repository_analysis");
+  if (repositoryStage?.status === "running" && !run.repository_understanding) return <AIWorkingState heading="Inspecting repository evidence" description="Reading the bounded repository context for this exact saved workflow run." detail="File evidence appears only after the backend persists the repository-understanding result." />;
   if (!run.repository_understanding) return <EmptyPanel icon={<Files />} title="Repository context unavailable" text="This saved run does not contain a repository-understanding snapshot." />;
   return <RepositoryUnderstandingCard understanding={run.repository_understanding} sourceRevision={run.source_revision} />;
 }
@@ -176,6 +190,7 @@ export function CoordinatorView({ run, onOpen, onSelect }: { run: WorkflowRun; o
   const ready = counts.ready;
   const completed = run.tasks.filter((task) => task.status === "completed").length;
   return <div className="workflow-coordinator-v3">
+    {run.stages.find((stage) => stage.key === "coordinator")?.status === "running" && <AIWorkingState compact heading="Preparing eligible tasks" description="The coordinator is checking saved dependencies, verified scope and task readiness." />}
     <section className="workflow-panel workflow-v3-hero"><div className="workflow-v3-hero__title"><span className="workflow-panel__icon"><Braces size={25} /></span><div><span className="workflow-kicker">Workflow coordinator</span><h2>Coordinator Execution</h2><p>Checks task readiness, dependency order and the next action permitted by this saved run.</p></div></div><div className="workflow-v3-progress"><div><strong>{completed}<span> / {run.tasks.length}</span></strong><span>tasks prepared</span></div><button type="button" className="workflow-button" onClick={() => onSelect("repository")}>Repository context<ChevronRight size={15} /></button></div></section>
     <section className="workflow-panel workflow-coordinator-guide" aria-label="How the coordinator works"><div><ListChecks size={18} /><span><strong>1. Check readiness</strong><small>Uses saved dependencies, scope and task results.</small></span></div><div><Clock3 size={18} /><span><strong>2. Choose the next task</strong><small>Ready tasks may be opened; blocked tasks explain what is missing.</small></span></div><div><Code2 size={18} /><span><strong>3. Open details safely</strong><small>Opening a task never runs an agent. You explicitly start an allowed action.</small></span></div></section>
     <section className="workflow-panel workflow-coordinator-status"><div><span>Ready now</span><strong>{ready}</strong></div><div><span>Waiting on dependencies</span><strong>{counts.waiting}</strong></div><div><span>Completed</span><strong>{completed}</strong></div><div><span>Blocked / review</span><strong>{counts.blocked}</strong></div><div><span>Executing</span><strong>{counts.running}</strong></div><div><span>Failed</span><strong>{counts.failed}</strong></div></section>
@@ -204,7 +219,8 @@ function TaskRows({ run, tasks, compact = false, onOpen }: { run: WorkflowRun; t
 }
 
 export function TasksView({ run, onOpen }: { run: WorkflowRun; onOpen: (task: WorkflowTask) => void }) {
-  return <section className="workflow-panel workflow-task-breakdown"><div className="workflow-panel__heading"><div><ListChecks size={18} /><span><strong>Task Breakdown</strong><small>Persisted tasks, dependencies and current execution readiness</small></span></div><Badge tone="purple">{run.tasks.length} tasks</Badge></div>{run.status === "cancelled" && <p className="workflow-muted">This run was cancelled. Task labels below show the saved state at cancellation; they do not permit execution.</p>}{run.tasks.length ? <TaskRows run={run} tasks={[...run.tasks].sort((a,b) => a.order - b.order)} onOpen={onOpen} /> : <p className="workflow-muted">No runtime tasks were saved for this run.</p>}</section>;
+  const taskStageRunning = run.stages.find((stage) => stage.key === "task_breakdown")?.status === "running";
+  return <section className="workflow-panel workflow-task-breakdown"><div className="workflow-panel__heading"><div><ListChecks size={18} /><span><strong>Task Breakdown</strong><small>Persisted tasks, dependencies and current execution readiness</small></span></div><Badge tone="purple">{run.tasks.length} tasks</Badge></div>{run.status === "cancelled" && <p className="workflow-muted">This run was cancelled. Task labels below show the saved state at cancellation; they do not permit execution.</p>}{taskStageRunning && !run.tasks.length ? <AIWorkingState compact heading="Preparing task breakdown" description="The workflow is saving executable tasks and dependency evidence from the approved plan." /> : run.tasks.length ? <TaskRows run={run} tasks={[...run.tasks].sort((a,b) => a.order - b.order)} onOpen={onOpen} /> : <p className="workflow-muted">No runtime tasks were saved for this run.</p>}</section>;
 }
 
 const lineCounts = (file: FileChange) => diffCounts(file.patch);

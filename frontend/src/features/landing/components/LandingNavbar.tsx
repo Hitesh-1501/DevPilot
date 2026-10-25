@@ -3,7 +3,11 @@ import { Menu, X } from "lucide-react";
 import { navItems } from "../data/landing.data";
 import logoSrc from "../../../assets/devpilot-logo.png";
 
-export function LandingNavbar() {
+interface LandingNavbarProps {
+  activeSection: string;
+}
+
+export function LandingNavbar({ activeSection }: LandingNavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const closeMenu = () => setMenuOpen(false);
@@ -16,11 +20,12 @@ export function LandingNavbar() {
         </a>
 
         <nav className="landing-nav" aria-label="Primary navigation">
-          {navItems.map((item, index) => (
+          {navItems.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className={`landing-nav__link ${index === 0 ? "is-active" : ""}`}
+              className={`landing-nav__link ${activeSection === item.href.slice(1) ? "is-active" : ""}`}
+              aria-current={activeSection === item.href.slice(1) ? "location" : undefined}
             >
               {item.label}
             </a>
@@ -51,7 +56,13 @@ export function LandingNavbar() {
         <div className="landing-mobile-nav">
           <div className="landing-container landing-mobile-nav__inner">
             {navItems.map((item) => (
-              <a key={item.href} href={item.href} onClick={closeMenu}>
+              <a
+                key={item.href}
+                href={item.href}
+                className={activeSection === item.href.slice(1) ? "is-active" : undefined}
+                aria-current={activeSection === item.href.slice(1) ? "location" : undefined}
+                onClick={closeMenu}
+              >
                 {item.label}
               </a>
             ))}

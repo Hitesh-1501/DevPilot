@@ -225,3 +225,18 @@
     width: 100%;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .devpilot-dialog-overlay,
+  .devpilot-dialog-card {
+    animation: none;
+  }
+
+  .devpilot-dialog-button {
+    transition: none;
+  }
+
+  .devpilot-dialog-button:hover {
+    transform: none;
+  }
+}

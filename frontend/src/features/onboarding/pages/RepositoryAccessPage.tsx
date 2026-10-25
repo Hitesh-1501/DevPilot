@@ -6,9 +6,10 @@ import {
   ChevronUp,
   Search,
   LockKeyhole,
+  RefreshCw,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
@@ -17,6 +18,8 @@ import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import "../styles/repository-access.css";
 
 import { getAllRepositories, type GitHubRepository } from "../api/githubApi";
+import { classifyApiError } from "../../../api/errorMessage";
+import repositoriesEmptyIllustration from "../../../assets/repositories-empty.svg";
 
 import { useOnboardingStore } from "../store/onboardingStore";
 
@@ -42,31 +45,26 @@ export default function RepositoryAccessPage() {
   const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+
+  const loadRepositories = useCallback(async (announceSuccess = false) => {
+    setLoading(true);
+    setError(null);
+    setRefreshNotice(null);
+    try {
+      const items = await getAllRepositories();
+      setRepositories(items);
+      if (announceSuccess) setRefreshNotice("Repositories refreshed from GitHub.");
+    } catch (requestError) {
+      setError(classifyApiError(requestError, "Unable to load your GitHub repositories.").message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let mounted = true;
-
-    getAllRepositories()
-      .then((items) => {
-        if (mounted) {
-          setRepositories(items);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setError("Unable to load your GitHub repositories.");
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    void loadRepositories();
+  }, [loadRepositories]);
 
   /*
    * Search is performed against the real repositories
@@ -143,7 +141,7 @@ export default function RepositoryAccessPage() {
   };
 
   return (
-    <OnboardingFrame currentStep={2} className="repository-access">
+    <OnboardingFrame currentStep={2} className="repository-access" currentStatus={error ? "failed" : "active"}>
       <header className="onboarding-page-header">
         <h1>Select Repository</h1>
 
@@ -181,16 +179,14 @@ export default function RepositoryAccessPage() {
           role="listbox"
           aria-label="Repositories"
         >
-          {loading && (
-            <div className="repository-state">
-              <span className="repository-loader" />
-              <span>Loading your repositories...</span>
-            </div>
-          )}
+          {loading && <div className="repository-skeleton" aria-label="Loading repositories" role="status">{Array.from({ length: 5 }, (_, index) => <span key={index}><i /><b /><small /></span>)}</div>}
 
           {error && !loading && (
             <div className="repository-state repository-state--error">
-              {error}
+              <AlertCircle size={22} aria-hidden="true" />
+              <strong>Repositories unavailable</strong>
+              <span>{error}</span>
+              <button type="button" onClick={() => void loadRepositories(true)}><RefreshCw size={15} aria-hidden="true" /> Retry</button>
             </div>
           )}
 
@@ -240,7 +236,12 @@ export default function RepositoryAccessPage() {
             })}
 
           {!loading && !error && filteredRepositories.length === 0 && (
-            <div className="repository-state">No repositories found.</div>
+            <div className="repository-state repository-state--empty">
+              <img src={repositoriesEmptyIllustration} alt="" />
+              <strong>{repositories.length ? "No matching repositories" : "No repositories available"}</strong>
+              <span>{repositories.length ? "Try a different repository name, language, or description." : "GitHub did not return any repositories for this authorization."}</span>
+              {!repositories.length && <button type="button" onClick={() => void loadRepositories(true)}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>}
+            </div>
           )}
         </div>
 
@@ -280,6 +281,8 @@ export default function RepositoryAccessPage() {
         )}
       </section>
 
+      {refreshNotice && <div className="repository-refresh-notice" role="status" aria-live="polite">{refreshNotice}</div>}
+
       {selectionWarning && (
         <div className="repository-selection-warning" role="alert">
           <AlertCircle size={16} aria-hidden="true" />
@@ -302,6 +305,7 @@ export default function RepositoryAccessPage() {
           type="button"
           className="onboarding-button onboarding-button--primary"
           onClick={handleContinueClick}
+          disabled={loading}
         >
           Continue
           <ArrowRight size={17} aria-hidden="true" />
