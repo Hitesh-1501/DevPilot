@@ -16,6 +16,14 @@ interface Props {
   onComplete?: () => void;
 }
 
+type PublicationProgressState = "completed" | "running" | "ready" | "pending" | "blocked" | "failed";
+
+interface PublicationProgressStep {
+  label: string;
+  detail: string;
+  state: PublicationProgressState;
+}
+
 const mutationError = (actions: ReturnType<typeof usePublicationActions>) => {
   const failed = [actions.review, actions.documentation, actions.prepare, actions.approve, actions.publish, actions.reconcile]
     .find((action) => action.isError);
@@ -81,6 +89,32 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
             ? { heading: actions.prepare.isPending ? "Preparing publication record" : "Saving publication approval", description: "Validating the exact proposal, draft, destination and approval binding.", detail: "A separate typed confirmation remains required before any GitHub write." }
             : null;
 
+  const approvalCompleted = Boolean(publication?.approved_at) || published || publication?.status === "changes_committed";
+  const approvalBlocked = publication?.status === "approval_expired" || needsRenewedApproval;
+  const publicationFailed = Boolean(publication?.error_message) && !statusAllowsReconciliation && !approvalBlocked;
+  const progressSteps: PublicationProgressStep[] = [
+    {
+      label: "Review",
+      detail: actions.review.isPending ? "Saving decision" : lifecycle.review ? "Decision saved" : "Required",
+      state: actions.review.isPending ? "running" : lifecycle.review ? "completed" : "ready",
+    },
+    {
+      label: "Documentation",
+      detail: actions.documentation.isPending ? "Saving draft" : draft ? `Version ${draft.version} saved` : "Pending review",
+      state: actions.documentation.isPending ? "running" : draft ? "completed" : lifecycle.review ? "ready" : "pending",
+    },
+    {
+      label: "Approval",
+      detail: actions.prepare.isPending ? "Preparing record" : actions.approve.isPending ? "Saving approval" : approvalCompleted ? "Exact proposal approved" : approvalBlocked ? "Renewal required" : publication ? "Human approval required" : "Not prepared",
+      state: actions.prepare.isPending || actions.approve.isPending ? "running" : approvalCompleted ? "completed" : approvalBlocked ? "blocked" : publication ? "ready" : "pending",
+    },
+    {
+      label: "Pull request",
+      detail: actions.publish.isPending ? "Publishing" : actions.reconcile.isPending ? "Reconciling" : published ? `PR #${publication?.pr_number}` : publicationFailed ? "Saved failure" : statusAllowsReconciliation ? "Reconciliation required" : "Not published",
+      state: actions.publish.isPending || actions.reconcile.isPending || publication?.status === "publishing" ? "running" : published ? "completed" : publicationFailed ? "failed" : statusAllowsReconciliation ? "blocked" : "pending",
+    },
+  ];
+
   return (
     <section className={`workflow-card publication publication--${mode}`} aria-labelledby="publication-heading">
       <div className="publication__hero">
@@ -95,6 +129,17 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
 
       {error && <div className="workflow-note"><AlertTriangle size={16} />{error}</div>}
       {activeAction && <AIWorkingState compact {...activeAction} />}
+
+      <ol className="publication-progress" aria-label="Saved publication progress">
+        {progressSteps.map((step, index) => (
+          <li key={step.label} data-state={step.state} aria-current={step.state === "running" || step.state === "ready" ? "step" : undefined}>
+            <span className="publication-progress__mark" aria-hidden="true">
+              {step.state === "completed" ? <CheckCircle2 size={16} /> : index + 1}
+            </span>
+            <span className="publication-progress__copy"><strong>{step.label}</strong><small>{step.detail}</small></span>
+          </li>
+        ))}
+      </ol>
 
       {mode === "documentation" && <div className="post-change__section publication__review-decision">
         <h3>Human quality decision</h3>
