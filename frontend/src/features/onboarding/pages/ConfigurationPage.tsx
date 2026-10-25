@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CircleCheck, LockKeyhole } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CircleCheck, LockKeyhole, RefreshCw } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
@@ -21,15 +21,16 @@ export default function ConfigurationPage() {
   }, [ensureProfile]);
 
   return (
-    <OnboardingFrame currentStep={1} className="github-connected">
+    <OnboardingFrame currentStep={1} className="github-connected" currentStatus={profileStatus === "error" ? "failed" : "active"}>
       <header className="onboarding-page-header" id="github-connected-title-wrap">
         <h1 id="github-connected-title">GitHub Connected</h1>
         <p>Your GitHub account is successfully connected to DevPilot.</p>
       </header>
 
       <section
-        className="devpilot-config__github-card"
+        className={`devpilot-config__github-card${profileStatus === "loading" || profileStatus === "idle" ? " is-loading" : ""}`}
         aria-label="GitHub account connected"
+        aria-busy={profileStatus === "loading" || profileStatus === "idle"}
       >
         <div className="devpilot-config__github-visual" aria-hidden="true">
           <div className="devpilot-config__github-avatar">
@@ -45,16 +46,28 @@ export default function ConfigurationPage() {
         </div>
 
         <div className="devpilot-config__github-copy">
+          {(profileStatus === "loading" || profileStatus === "idle") ? (
+            <div className="devpilot-config__identity-skeleton" aria-label="Loading GitHub identity"><span /><span /><span /></div>
+          ) : profileStatus === "error" ? (
+            <div className="devpilot-config__identity-error" role="alert">
+              <AlertCircle size={18} aria-hidden="true" />
+              <span><strong>GitHub identity unavailable</strong><small>DevPilot could not load the connected account.</small></span>
+              <button type="button" onClick={() => void ensureProfile()}><RefreshCw size={14} aria-hidden="true" /> Retry</button>
+            </div>
+          ) : (
+          <>
           <div className="devpilot-config__account-heading">
             <div>
               <h2>{profile?.name || profile?.username || "GitHub account"}</h2>
               <p className="devpilot-config__username">
-                {profile ? `@${profile.username}` : profileStatus === "error" ? "Profile unavailable" : "Loading account…"}
+                {profile ? `@${profile.username}` : "GitHub account"}
               </p>
             </div>
             <span className="devpilot-config__connected"><CircleCheck size={15} /> Connected</span>
           </div>
           {profile?.email && <p className="devpilot-config__status">{profile.email}</p>}
+          </>
+          )}
         </div>
       </section>
 
@@ -80,6 +93,7 @@ export default function ConfigurationPage() {
           type="button"
           className="onboarding-button onboarding-button--primary"
           onClick={() => navigate("/onboarding/repository-access")}
+          disabled={profileStatus !== "ready"}
         >
           <span>Continue</span>
           <ArrowRight size={18} aria-hidden="true" />
