@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, FileCheck2, GitPullRequest, RefreshCw, Save, Send, ShieldCheck } from "lucide-react";
 
 import { getApiErrorMessage } from "../../../api/errorMessage";
 import type { PostChangeResult, PublicationLifecycle } from "../api/workflowApi";
 import { usePublicationActions } from "../hooks/useWorkflows";
 import { ConfirmDialog } from "../../onboarding/components/ConfirmDialog";
+import { AIWorkingState } from "../../../components/AIWorkingState";
 
 interface Props {
   runId: string;
@@ -59,6 +60,26 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
   const statusAllowsPublish = publication?.status === "approved" || (publication?.status === "changes_committed" && !needsRenewedApproval);
   const statusAllowsReconciliation = publication?.status === "publishing" || publication?.status === "needs_reconciliation";
   const published = publication?.status === "pr_created";
+  const previousPublicationStatus = useRef(publication?.status);
+  const [newlyPublished, setNewlyPublished] = useState(false);
+
+  useEffect(() => {
+    const nextStatus = publication?.status;
+    setNewlyPublished(previousPublicationStatus.current !== "pr_created" && nextStatus === "pr_created");
+    previousPublicationStatus.current = nextStatus;
+  }, [publication?.status]);
+
+  const activeAction = actions.publish.isPending
+    ? { heading: "Publishing approved proposal", description: "The backend is revalidating the exact approval and performing the explicit GitHub write.", detail: "Do not close this confirmation flow or submit another publication request." }
+    : actions.reconcile.isPending
+      ? { heading: "Reconciling remote publication", description: "Checking the saved GitHub outcome after an uncertain publication response.", detail: "This does not repeat the original publication mutation." }
+      : actions.documentation.isPending
+        ? { heading: "Saving documentation draft", description: "Persisting the edited PR documentation against the exact proposal version.", detail: "Nothing is published from this action." }
+        : actions.review.isPending
+          ? { heading: "Saving human review", description: "Binding the explicit review decision to the validated proposal.", detail: "This does not approve or publish the proposal." }
+          : actions.prepare.isPending || actions.approve.isPending
+            ? { heading: actions.prepare.isPending ? "Preparing publication record" : "Saving publication approval", description: "Validating the exact proposal, draft, destination and approval binding.", detail: "A separate typed confirmation remains required before any GitHub write." }
+            : null;
 
   return (
     <section className={`workflow-card publication publication--${mode}`} aria-labelledby="publication-heading">
@@ -73,6 +94,7 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
       </div>
 
       {error && <div className="workflow-note"><AlertTriangle size={16} />{error}</div>}
+      {activeAction && <AIWorkingState compact {...activeAction} />}
 
       {mode === "documentation" && <div className="post-change__section publication__review-decision">
         <h3>Human quality decision</h3>
@@ -135,7 +157,7 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
       </div>}
 
       {mode === "publication" && publication && (
-        <div className="post-change__section publication__confirmation">
+        <div className="post-change__section publication__confirmation" data-newly-published={newlyPublished || undefined}>
           <h3>Final GitHub write approval</h3>
           <p><strong>Repository:</strong> {publication.source_repository}</p>
           <p><strong>Source:</strong> {publication.head_branch}</p>

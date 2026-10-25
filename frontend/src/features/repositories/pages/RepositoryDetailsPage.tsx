@@ -6,7 +6,7 @@ import { getApiErrorMessage } from "../../../api/errorMessage";
 import { queryClient } from "../../../app/queryClient";
 import { profileQueryKeys } from "../../application/hooks/useProfileData";
 import { getAllRepositoryBranches, getRepository, getRepositoryConfiguration, saveRepositoryConfiguration, validateRepositoryConfiguration, type ConfigurationRequest, type GitHubBranch, type GitHubConfigurationResponse, type GitHubRepository } from "../../onboarding/api/githubApi";
-import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
+import { ErrorState } from "../../issues/components/AsyncState";
 import { listIssues, type Issue } from "../../issues/api/issuesApi";
 import { formatTimeAgo } from "../../issues/utils/formatTime";
 import { RepositoryChrome } from "../components/RepositoryChrome";
@@ -15,6 +15,14 @@ import "../styles/repositories.css";
 
 type Tab = "overview" | "branches" | "settings";
 type SettingsDraft = Omit<ConfigurationRequest, "repository_id">;
+
+function RepositoryDetailSkeleton() {
+  return <div className="repository-detail-skeleton" aria-label="Loading repository" aria-busy="true">
+    <span className="repository-detail-skeleton__hero" aria-hidden="true" />
+    <div><span aria-hidden="true" /><span aria-hidden="true" /></div>
+    <span className="repository-detail-skeleton__panel" aria-hidden="true" />
+  </div>;
+}
 
 function configurationDraft(configuration: GitHubConfigurationResponse): SettingsDraft {
   return {
@@ -99,7 +107,7 @@ export default function RepositoryDetailsPage() {
     finally { setSaving(false); }
   };
 
-  if (loading) return <LoadingState label="Loading repository…" />;
+  if (loading) return <RepositoryDetailSkeleton />;
   if (error && !repository) return <ErrorState message={error} onRetry={load} />;
   if (!repository) return <ErrorState message="Repository not found." onRetry={load} />;
 
