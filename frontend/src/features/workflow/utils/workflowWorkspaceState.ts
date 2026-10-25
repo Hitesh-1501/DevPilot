@@ -254,6 +254,14 @@ export function executionCounts(run: WorkflowRun) {
 
 export type TimelineState = "neutral" | "completed" | "running" | "pending" | "failed" | "blocked" | "cancelled" | "available";
 
+/** UI-only transition detection. Initial saved states never count as new completion. */
+export function newlyCompletedTimelineViews(
+  previous: Readonly<Record<string, TimelineState>>,
+  current: Readonly<Record<string, TimelineState>>,
+): string[] {
+  return Object.keys(current).filter((key) => previous[key] !== "completed" && current[key] === "completed");
+}
+
 /** Presentation only: never advances a stage or upgrades a saved task result. */
 export function timelineStage(run: WorkflowRun, view: WorkflowWorkspaceView, lifecycle?: PublicationLifecycle | null): { state: TimelineState; label: string; current: boolean } {
   const current = activeStageView(run, lifecycle) === view;

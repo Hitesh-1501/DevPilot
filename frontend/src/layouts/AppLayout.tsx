@@ -29,6 +29,8 @@ export default function AppLayout({ children, headerAction }: AppLayoutProps) {
   useEffect(() => { setNavigationOpen(false); }, [location.pathname]);
   useEffect(() => {
     if (!navigationOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const navigation = document.getElementById("app-navigation");
     const firstLink = navigation?.querySelector<HTMLAnchorElement>(".app-sidebar__link");
     firstLink?.focus();
@@ -43,6 +45,7 @@ export default function AppLayout({ children, headerAction }: AppLayoutProps) {
     window.addEventListener("keydown", handleNavigationKey);
     return () => {
       window.removeEventListener("keydown", handleNavigationKey);
+      document.body.style.overflow = previousOverflow;
       if (navigationOpenerRef.current?.isConnected) navigationOpenerRef.current.focus();
     };
   }, [navigationOpen]);
