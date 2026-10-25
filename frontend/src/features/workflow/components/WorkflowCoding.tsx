@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Code2, FileCode2, Files, ListChecks, Loader2, Play, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Code2, FileCode2, Files, ListChecks, Play, ShieldCheck } from "lucide-react";
 import { Badge, PriorityBadge, TaskTypeBadge } from "../../issues/components/Badge";
 import type { WorkflowRun, WorkflowTask } from "../api/workflowApi";
 import { isTaskEligible, taskLabel, taskProgress, type WorkflowWorkspaceView } from "../utils/workflowWorkspaceState";
+import { AIWorkingState } from "../../../components/AIWorkingState";
 
 export function CodingView({ run, task, isExecuting, requestError, scopeRepairError, isRepairingScope, onExecute, onSelect, onPlan, onRefresh, onRepairScope }: {
   run: WorkflowRun; task: WorkflowTask | null; isExecuting: boolean; requestError: string | null;
@@ -51,7 +52,7 @@ export function CodingView({ run, task, isExecuting, requestError, scopeRepairEr
     {task.status === "completed" && !task.code_change && !task.findings_artifact && <div className="workflow-coding__notice" role="status"><AlertTriangle size={19} /><div><strong>No result artifact recorded</strong><p>The saved task is marked prepared, but this record has no code proposal or inspection findings. Completion of the implementation and tests cannot be established from this record.</p></div></div>}
     {run.status === "cancelled" && <div className="workflow-coding__notice" role="status"><AlertTriangle size={19} /><div><strong>This run is cancelled</strong><p>Saved task state: {taskLabel(task)}. Inspection is available; execution requires a new approved run.</p></div></div>}
     {inspectionRepair && <div className="workflow-coding__notice" role="status"><ListChecks size={19} /><div><strong>Inspection recovery available</strong><p>This saved task was blocked by the former file-change path. Prepare findings through repository inspection, then review them explicitly. This does not generate code.</p></div></div>}
-    {active && <div className="workflow-coding__notice is-running" role="status"><Loader2 className="workflow-spin" size={19} /><div><strong>{inspection ? "Preparing saved inspection findings" : "Preparing a code proposal"}</strong><p>Waiting for the backend result. Progress percentages and execution logs are not supplied by the provider.</p></div></div>}
+    {active && <AIWorkingState compact heading={inspection ? "Preparing inspection findings" : "Generating code proposal"} description={`${task.id} · ${task.title}`} detail="Waiting for the backend result. The provider does not supply progress percentages or execution logs." />}
     {requestError && <div className="workflow-coding__notice is-error" role="alert"><AlertTriangle size={19} /><div><strong>Request did not complete</strong><p>{requestError} Refresh the saved run before retrying an interrupted request.</p><button className="workflow-button" onClick={onRefresh}>Refresh saved run</button></div></div>}
     {scopeRepairError && <div className="workflow-coding__notice is-error" role="alert"><AlertTriangle size={19} /><div><strong>Scope correction was not saved</strong><p>{scopeRepairError}</p></div></div>}
 
