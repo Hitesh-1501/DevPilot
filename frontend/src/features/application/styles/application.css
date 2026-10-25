@@ -163,6 +163,15 @@
 
 /* Section 09 Batch C: readable supporting text without changing page structure. */
 :is(.reports-page,.report-detail-page) :where(p,small,time,label,input,select,button,.application-status,.reports-trend__labels,.reports-donut>span,.reports-stage-chart li,.reports-table-wrap th,.reports-table-wrap td::before,.report-progression small,.report-progression time,.report-detail-donut>span,.report-detail-distribution li,.report-detail-validation dt,.report-detail-callout,.report-detail-action,.report-detail-files li>a,.report-detail-notes__body a,.report-detail-table-wrap th,.report-detail-table-wrap td::before){font-size:12px}
+
+/* Historical progress enters as saved evidence; only a persisted running stage pulses. */
+.report-progression li{animation:report-stage-reveal 260ms cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--progression-order,0) * 35ms)}
+.report-progression li[data-status=running] .report-progression__node{animation:report-stage-running 2.2s ease-in-out infinite}
+.report-progression li[data-status=running]::before{background:linear-gradient(90deg,#5f4bd4,#38bdf8,#5f4bd4);background-size:220% 100%;animation:report-stage-flow 1.9s linear infinite}
+@keyframes report-stage-reveal{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes report-stage-running{50%{transform:scale(1.07);box-shadow:0 0 0 5px rgba(95,75,212,.12),0 0 18px rgba(56,189,248,.2)}}
+@keyframes report-stage-flow{to{background-position:220% 0}}
+@media(prefers-reduced-motion:reduce){.report-progression li,.report-progression li[data-status=running] .report-progression__node,.report-progression li[data-status=running]::before{animation:none}}
 .reports-table-wrap td>small,.reports-table-wrap td>time+small,.report-detail-files li>div small,.report-detail-notes__body small{line-height:1.45}
 
 .notifications-page :where(p,small,time,label,select,button,.notifications-tabs button span,.notification-feed__copy i,.notification-feed__outcome,.notification-feed__read,.notifications-pagination){font-size:12px}

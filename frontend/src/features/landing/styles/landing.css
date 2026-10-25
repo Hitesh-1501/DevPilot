@@ -69,7 +69,7 @@
   color: var(--text-primary);
 }
 
-.landing-nav__link.is-active::after {
+.landing-nav__link::after {
   content: "";
   position: absolute;
   right: 0;
@@ -78,6 +78,13 @@
   height: 2px;
   background: linear-gradient(90deg, var(--secondary), var(--primary));
   border-radius: 999px 999px 0 0;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 220ms ease;
+}
+
+.landing-nav__link.is-active::after {
+  transform: scaleX(1);
 }
 
 .landing-navbar__actions {
@@ -1073,4 +1080,280 @@
   .landing-navbar,.landing-hero__content > *,.landing-hero__visual { animation: none; }
   .landing-card,.landing-workflow-item,.landing-github-panel,.landing-final-cta__panel { transition: none; }
   .landing-page.is-motion-ready :is(.landing-card,.landing-workflow-item,.landing-github-panel,.landing-final-cta__panel):not(.is-revealed) { opacity: 1; transform: none; }
+}
+
+/* Landing interaction pass: navigation and reveal motion stay tied to real scroll position. */
+.landing-page {
+  --landing-scroll-progress: 0;
+  position: relative;
+  isolation: isolate;
+}
+
+.landing-page::before,
+.landing-page::after {
+  position: fixed;
+  z-index: -1;
+  width: 28rem;
+  height: 28rem;
+  border-radius: 50%;
+  filter: blur(75px);
+  opacity: .12;
+  pointer-events: none;
+  content: "";
+  animation: landing-ambient-drift 16s ease-in-out infinite alternate;
+}
+
+.landing-page::before {
+  top: 14%;
+  right: -12rem;
+  background: #4f46e5;
+}
+
+.landing-page::after {
+  bottom: 8%;
+  left: -14rem;
+  background: #0891b2;
+  animation-delay: -7s;
+}
+
+.landing-scroll-progress {
+  position: fixed;
+  z-index: 70;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #8b5cf6, #4f7cff 58%, #22d3ee);
+  box-shadow: 0 0 12px rgba(99, 102, 241, .55);
+  transform: scaleX(var(--landing-scroll-progress));
+  transform-origin: left center;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.landing-page :is(#home, #features, #how-it-works, #about) {
+  scroll-margin-top: 76px;
+}
+
+.landing-navbar {
+  box-shadow: 0 10px 30px rgba(1, 4, 9, .18);
+}
+
+.landing-nav__link::before {
+  position: absolute;
+  right: -10px;
+  left: -10px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, .08);
+  opacity: 0;
+  transform: scale(.92);
+  transition: opacity 180ms ease, transform 180ms ease;
+  content: "";
+}
+
+.landing-nav__link:hover::before,
+.landing-nav__link:focus-visible::before,
+.landing-nav__link.is-active::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.landing-nav__link {
+  isolation: isolate;
+}
+
+.landing-nav__link > * {
+  position: relative;
+  z-index: 1;
+}
+
+.landing-button--gradient {
+  position: relative;
+  overflow: hidden;
+}
+
+.landing-button--gradient::after {
+  position: absolute;
+  top: -80%;
+  bottom: -80%;
+  left: -55%;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .22), transparent);
+  transform: rotate(18deg) translateX(-180%);
+  transition: transform 520ms ease;
+  pointer-events: none;
+  content: "";
+}
+
+.landing-button--gradient:hover::after,
+.landing-button--gradient:focus-visible::after {
+  transform: rotate(18deg) translateX(520%);
+}
+
+.landing-hero__visual::before,
+.landing-hero__visual::after {
+  position: absolute;
+  border: 1px solid rgba(96, 115, 255, .15);
+  border-radius: 50%;
+  pointer-events: none;
+  content: "";
+}
+
+.landing-hero__visual::before {
+  width: 250px;
+  height: 250px;
+  animation: landing-orbit 18s linear infinite;
+}
+
+.landing-hero__visual::after {
+  width: 315px;
+  height: 315px;
+  border-color: rgba(34, 211, 238, .1);
+  animation: landing-orbit 26s linear infinite reverse;
+}
+
+.landing-hero__visual-glow {
+  animation: landing-glow-breathe 6s ease-in-out infinite;
+}
+
+.landing-section-heading,
+.landing-card,
+.landing-workflow-item,
+.landing-github-panel,
+.landing-final-cta__panel,
+.landing-footer__grid {
+  transition:
+    opacity 420ms cubic-bezier(.2, .75, .25, 1),
+    transform 420ms cubic-bezier(.2, .75, .25, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+  transition-delay: calc(var(--landing-reveal-order, 0) * 48ms);
+}
+
+.landing-page.is-motion-ready :is(.landing-section-heading,.landing-card,.landing-workflow-item,.landing-github-panel,.landing-final-cta__panel,.landing-footer__grid):not(.is-revealed) {
+  opacity: 0;
+  transform: translateY(22px) scale(.985);
+}
+
+.landing-page.is-motion-ready :is(.landing-section-heading,.landing-card,.landing-workflow-item,.landing-github-panel,.landing-final-cta__panel,.landing-footer__grid).is-revealed {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.landing-card.is-revealed:hover {
+  transform: translateY(-4px);
+  border-color: rgba(124, 92, 246, .7);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, .22), 0 0 24px rgba(79, 70, 229, .07);
+}
+
+.landing-card-icon,
+.landing-agent-icon,
+.landing-final-cta__icon {
+  transition: transform 220ms ease, box-shadow 220ms ease, filter 220ms ease;
+}
+
+.landing-card:hover .landing-card-icon,
+.landing-card:hover .landing-agent-icon {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: inset 0 0 18px rgba(79, 70, 229, .12), 0 8px 18px rgba(0, 0, 0, .18);
+}
+
+.landing-workflow-item:not(:last-child)::after {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 520ms cubic-bezier(.2, .75, .25, 1) 160ms;
+}
+
+.landing-workflow-item.is-revealed:not(:last-child)::after {
+  transform: scaleX(1);
+}
+
+.landing-workflow-item.is-revealed .landing-step-number {
+  animation: landing-step-confirm 420ms cubic-bezier(.2, .8, .25, 1) both;
+  animation-delay: calc(var(--landing-reveal-order, 0) * 48ms + 120ms);
+}
+
+.landing-github-panel.is-revealed .landing-github-panel__visual img {
+  animation: landing-integration-float 5.8s ease-in-out infinite;
+}
+
+.landing-final-cta__panel:hover .landing-final-cta__icon {
+  transform: translateY(-3px) rotate(-4deg);
+  filter: drop-shadow(0 0 18px rgba(124, 58, 237, .46));
+}
+
+.landing-mobile-nav__inner a.is-active {
+  color: #fff;
+  background: rgba(99, 102, 241, .14);
+  box-shadow: inset 3px 0 #7c5cff;
+}
+
+@keyframes landing-ambient-drift {
+  from { transform: translate3d(0, -3%, 0) scale(.96); }
+  to { transform: translate3d(7%, 5%, 0) scale(1.06); }
+}
+
+@keyframes landing-glow-breathe {
+  0%, 100% { opacity: .72; transform: scale(.96); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+@keyframes landing-orbit {
+  from { transform: rotate(0deg) scaleX(.82); }
+  to { transform: rotate(360deg) scaleX(.82); }
+}
+
+@keyframes landing-step-confirm {
+  from { opacity: 0; transform: translateX(-50%) scale(.72); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+@keyframes landing-integration-float {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-5px) rotate(1deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-page::before,
+  .landing-page::after,
+  .landing-hero__visual::before,
+  .landing-hero__visual::after,
+  .landing-hero__visual-glow,
+  .landing-workflow-item.is-revealed .landing-step-number,
+  .landing-github-panel.is-revealed .landing-github-panel__visual img {
+    animation: none;
+  }
+
+  .landing-nav__link::before,
+  .landing-nav__link::after,
+  .landing-button--gradient::after,
+  .landing-section-heading,
+  .landing-card,
+  .landing-workflow-item,
+  .landing-github-panel,
+  .landing-final-cta__panel,
+  .landing-footer__grid,
+  .landing-card-icon,
+  .landing-agent-icon,
+  .landing-final-cta__icon,
+  .landing-workflow-item:not(:last-child)::after {
+    transition: none;
+  }
+
+  .landing-page.is-motion-ready :is(.landing-section-heading,.landing-card,.landing-workflow-item,.landing-github-panel,.landing-final-cta__panel,.landing-footer__grid):not(.is-revealed) {
+    opacity: 1;
+    transform: none;
+  }
+
+  .landing-card.is-revealed:hover,
+  .landing-card:hover .landing-card-icon,
+  .landing-card:hover .landing-agent-icon,
+  .landing-final-cta__panel:hover .landing-final-cta__icon {
+    transform: none;
+  }
+
+  .landing-workflow-item:not(:last-child)::after {
+    transform: scaleX(1);
+  }
 }
