@@ -21,14 +21,16 @@ export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (refresh = false) => {
     setLoading(true);
     setError(null);
+    if (refresh) setRefreshNotice(null);
     try {
       setData(await getDashboard());
+      if (refresh) setRefreshNotice("Dashboard refreshed.");
     } catch (reason) {
-      setData(null);
       setError(getApiErrorMessage(reason, "Dashboard data is unavailable."));
     } finally {
       setLoading(false);
@@ -36,7 +38,7 @@ export default function DashboardPage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const count = (value?: number) => loading ? "…" : data ? String(value ?? 0) : "—";
+  const count = (value?: number) => data ? String(value ?? 0) : "—";
   const activeRun = data?.recent_workflows.find((run) =>
     run.status === "running" || run.status === "ready_for_execution",
   );
@@ -51,13 +53,20 @@ export default function DashboardPage() {
     <div className="dashboard-page">
       <header className="dashboard-heading">
         <div className="dashboard-heading__title"><span><LayoutDashboard size={24} aria-hidden="true" /></span><div><h1>Dashboard</h1><p>Overview of your repositories and AI engineering work.</p></div></div>
-        <button type="button" className="dashboard-primary-action" onClick={() => navigate("/issues")}>
-          <Sparkles size={18} aria-hidden="true" /> Analyze issue <ArrowRight size={17} aria-hidden="true" />
-        </button>
+        <div className="dashboard-heading__actions">
+          <button type="button" className="dashboard-refresh-action" onClick={() => void load(true)} disabled={loading}>
+            <RefreshCw size={16} className={loading ? "is-spinning" : ""} aria-hidden="true" /> Refresh
+          </button>
+          <button type="button" className="dashboard-primary-action" onClick={() => navigate("/issues")}>
+            <Sparkles size={18} aria-hidden="true" /> Analyze issue <ArrowRight size={17} aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
-      {error && <div className="dashboard-alert" role="alert"><span>{error}</span><button type="button" onClick={() => void load()}><RefreshCw size={15} aria-hidden="true" /> Retry</button></div>}
+      {refreshNotice && <p className="sr-only" role="status" aria-live="polite">{refreshNotice}</p>}
+      {error && <div className="dashboard-alert" role="alert"><span>{error}{data ? " Previously loaded dashboard data remains visible." : ""}</span><button type="button" onClick={() => void load(true)}><RefreshCw size={15} aria-hidden="true" /> Retry</button></div>}
 
+      {loading && !data ? <DashboardSkeleton /> : <div className={`dashboard-loaded${loading ? " is-refreshing" : ""}`} aria-busy={loading}>
       <section className="dashboard-metrics" aria-label="Persisted workspace totals">
         <button type="button" aria-label="View connected repositories" onClick={() => navigate("/repositories")}><PremiumMetricCard icon={FolderOpen} label="Connected repositories" value={count(data?.repository_count)} helper="Authorized GitHub repositories" tone="violet" /></button>
         <button type="button" aria-label="View open issues" onClick={() => navigate("/issues")}><PremiumMetricCard icon={CircleDot} label="Open issues" value={count(data?.open_issue_count)} helper="Synchronized open issues" tone="green" /></button>
@@ -132,6 +141,14 @@ export default function DashboardPage() {
           </aside>
         </div>
       </div>}
+      </div>}
     </div>
   );
+}
+
+function DashboardSkeleton() {
+  return <div className="dashboard-skeleton" aria-label="Loading dashboard" aria-busy="true">
+    <div className="dashboard-skeleton__metrics">{[0, 1, 2, 3].map((item) => <span key={item} aria-hidden="true" />)}</div>
+    <div className="dashboard-skeleton__content"><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /></div>
+  </div>;
 }
