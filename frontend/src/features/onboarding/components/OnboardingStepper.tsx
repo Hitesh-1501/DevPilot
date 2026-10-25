@@ -9,7 +9,7 @@ export function OnboardingStepper({ statuses }: { statuses: OnboardingStepStatus
         const completed = status === "completed";
         const active = status === "active";
         return (
-          <div className={`onboarding-stepper__item is-${status}`} key={step.number}>
+          <div className={`onboarding-stepper__item is-${status}`} data-state={status} key={step.number}>
             <div
               className={`onboarding-stepper__circle is-${status}`}
               aria-current={active ? "step" : undefined}
@@ -22,6 +22,7 @@ export function OnboardingStepper({ statuses }: { statuses: OnboardingStepStatus
             {index < ONBOARDING_STEPS.length - 1 && (
               <span
                 className={`onboarding-stepper__line ${completed ? "is-complete" : ""}`}
+                data-state={completed ? "completed" : active ? "running" : "pending"}
                 aria-hidden="true"
               />
             )}

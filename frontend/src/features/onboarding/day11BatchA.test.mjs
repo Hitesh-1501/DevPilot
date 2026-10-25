@@ -36,3 +36,16 @@ test("all scoped motion styles provide reduced-motion alternatives", async () =>
     assert.match(await source(stylesheet), /prefers-reduced-motion\s*:\s*reduce/);
   }
 });
+
+test("landing anchors use reduced-motion-aware smooth navigation and real scroll state", async () => {
+  const page = await source("../landing/pages/LandingPage.tsx");
+  const navbar = await source("../landing/components/LandingNavbar.tsx");
+  const styles = await source("../landing/styles/landing.css");
+
+  assert.match(page, /scrollIntoView\(\{ behavior: reduceMotion \? "auto" : "smooth"/);
+  assert.match(page, /requestAnimationFrame\(updateScrollState\)/);
+  assert.match(page, /--landing-scroll-progress/);
+  assert.match(navbar, /aria-current=\{activeSection === item\.href\.slice\(1\) \? "location"/);
+  assert.match(styles, /\.landing-scroll-progress/);
+  assert.match(styles, /prefers-reduced-motion\s*:\s*reduce/);
+});

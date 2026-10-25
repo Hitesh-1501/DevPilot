@@ -26,6 +26,8 @@
 }
 
 .devpilot-save-overlay__card {
+  position: relative;
+  overflow: hidden;
   width: min(360px, 100%);
   box-sizing: border-box;
 
@@ -47,6 +49,17 @@
   text-align: center;
 }
 
+.devpilot-save-overlay__card::before {
+  content: "";
+  position: absolute;
+  inset: -45% 20% auto;
+  height: 130px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(104, 76, 240, 0.22), transparent 68%);
+  animation: devpilot-save-glow 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
 .devpilot-save-overlay__spinner {
   color: #9b6cff;
   animation: devpilot-save-spin 900ms linear infinite;
@@ -56,6 +69,10 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+@keyframes devpilot-save-glow {
+  50% { transform: scale(1.12); opacity: 0.68; }
 }
 
 .devpilot-save-overlay__card h2 {
@@ -98,7 +115,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .devpilot-save-overlay__spinner,
-  .devpilot-save-overlay__bar-fill {
+  .devpilot-save-overlay__bar-fill,
+  .devpilot-save-overlay__card::before {
     animation: none;
   }
 }
