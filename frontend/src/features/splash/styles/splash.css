@@ -242,3 +242,52 @@
     font-size: 10.5px;
   }
 }
+
+/* Premium splash composition: abstract motion only, never synthetic backend progress. */
+.devpilot-splash {
+  display:grid;min-height:100dvh;place-items:center;
+  background:radial-gradient(circle at 50% 38%,rgba(40,54,113,.22),transparent 34%),linear-gradient(150deg,#020510 0%,#040817 48%,#020610 100%);
+}
+.devpilot-splash::before,.devpilot-splash::after{content:"";position:absolute;z-index:-1;pointer-events:none}
+.devpilot-splash::before{width:min(900px,92vw);aspect-ratio:1;border:1px solid rgba(89,70,207,.12);border-radius:50%;box-shadow:0 0 0 110px rgba(63,55,144,.025),0 0 0 220px rgba(23,92,147,.018)}
+.devpilot-splash::after{inset:0;background:radial-gradient(circle at center,transparent 25%,rgba(1,3,10,.5) 86%)}
+.devpilot-splash.is-leaving{animation:devpilot-splash-premium-out 320ms cubic-bezier(.4,0,1,1) forwards}
+.devpilot-splash__ambient{left:auto;bottom:auto;transform:none;filter:blur(105px);opacity:.28;animation:devpilot-splash-ambient 5.5s ease-in-out infinite alternate}
+.devpilot-splash__ambient--purple{width:510px;height:510px;left:-180px;top:-210px;background:#6c2dff;opacity:.28}
+.devpilot-splash__ambient--cyan{width:440px;height:440px;right:-170px;bottom:-180px;background:#00bfe9;opacity:.28;animation-delay:-2s}
+.devpilot-splash__ambient--blue{width:330px;height:330px;left:48%;top:32%;background:#255cff;opacity:.12;animation-delay:-3.5s}
+.devpilot-splash__grid{position:absolute;inset:0;z-index:-1;opacity:.23;background-image:linear-gradient(rgba(111,129,180,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(111,129,180,.07) 1px,transparent 1px);background-size:54px 54px;mask-image:radial-gradient(circle at center,#000 0 32%,transparent 76%);transform:perspective(620px) rotateX(62deg) scale(1.55) translateY(24%);transform-origin:center bottom}
+.devpilot-splash__beam{position:absolute;z-index:-1;width:min(720px,88vw);height:1px;background:linear-gradient(90deg,transparent,rgba(125,91,255,.18),#6a50ff 48%,#28c9f4 54%,rgba(40,201,244,.18),transparent);box-shadow:0 0 24px rgba(72,95,255,.3);animation:devpilot-splash-beam 2.8s ease-in-out infinite}
+.devpilot-splash__content{width:min(520px,calc(100vw - 40px));padding:38px 28px 30px;animation:devpilot-splash-premium-rise 620ms cubic-bezier(.2,.8,.25,1) both}
+.devpilot-splash__eyebrow{display:inline-flex;align-items:center;gap:7px;margin-bottom:22px;color:#ab9cff;font-size:10px;font-weight:650;letter-spacing:.13em;text-transform:uppercase}
+.devpilot-splash__eyebrow svg{color:#46d9ff}
+.devpilot-splash__stage{position:relative;width:188px;height:188px;margin-bottom:14px}
+.devpilot-splash__orbit,.devpilot-splash__core-glow,.devpilot-splash__core{position:absolute;inset:50% auto auto 50%;border-radius:50%}
+.devpilot-splash__orbit{border:1px solid rgba(120,91,244,.32);box-shadow:inset 0 0 22px rgba(54,71,177,.08)}
+.devpilot-splash__orbit::before,.devpilot-splash__orbit::after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:#56d9ff;box-shadow:0 0 12px #28c9f4}
+.devpilot-splash__orbit::before{top:-3px;left:50%}.devpilot-splash__orbit::after{right:-3px;top:50%;background:#986dff;box-shadow:0 0 12px #7c4dff}
+.devpilot-splash__orbit--outer{width:166px;height:166px;margin:-83px;border-style:dashed;animation:devpilot-splash-orbit 13s linear infinite}
+.devpilot-splash__orbit--inner{width:116px;height:116px;margin:-58px;animation:devpilot-splash-orbit-reverse 9s linear infinite}
+.devpilot-splash__signal{position:absolute;z-index:3;display:grid;width:36px;height:36px;place-items:center;border:1px solid rgba(91,112,166,.62);border-radius:11px;color:#b8c9e3;background:linear-gradient(145deg,rgba(17,28,52,.96),rgba(7,14,29,.98));box-shadow:0 10px 30px rgba(0,0,0,.32);animation:devpilot-splash-signal 2.8s ease-in-out infinite}
+.devpilot-splash__signal--repository{left:1px;top:75px;color:#b59aff}.devpilot-splash__signal--analysis{right:1px;top:75px;color:#4fdcff;animation-delay:-.7s}.devpilot-splash__signal--code{left:76px;top:1px;color:#61b7ff;animation-delay:-1.4s}.devpilot-splash__signal--safety{left:76px;bottom:1px;color:#55e6a5;animation-delay:-2.1s}
+.devpilot-splash__core-glow{width:88px;height:88px;margin:-44px;background:conic-gradient(from 20deg,rgba(40,201,244,.5),rgba(102,66,239,.78),rgba(40,201,244,.5));filter:blur(16px);opacity:.45;animation:devpilot-splash-core-glow 2.4s ease-in-out infinite}
+.devpilot-splash__core{display:grid;width:72px;height:72px;margin:-36px;place-items:center;border:1px solid rgba(137,106,255,.78);color:#eef2ff;background:radial-gradient(circle at 35% 25%,rgba(69,208,255,.22),transparent 42%),linear-gradient(145deg,#2c1d67,#10183b 68%,#082338);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 8px rgba(83,61,188,.08),0 18px 46px rgba(39,26,121,.36)}
+.devpilot-splash__brand{gap:9px;animation:none}.devpilot-splash__logo{height:58px;filter:drop-shadow(0 9px 24px rgba(46,53,190,.18))}.devpilot-splash__ai-badge{margin-top:3px;padding:2px 8px;font-size:10px;font-weight:700;letter-spacing:.08em}
+.devpilot-splash__tagline{margin:8px 0 0;color:#9aa9bd;font-size:12px;font-weight:400;line-height:1.6;letter-spacing:0;text-transform:none}
+.devpilot-splash__progress{width:min(290px,82%);height:5px;margin-top:27px;background:#101a2c;box-shadow:inset 0 0 0 1px rgba(73,91,128,.34)}
+.devpilot-splash__progress-track{position:absolute;inset:0;background:linear-gradient(90deg,rgba(107,49,239,.2),rgba(79,201,236,.1))}
+.devpilot-splash__progress-fill{inset:0 auto 0 -38%;left:-38%;width:38%;background:linear-gradient(90deg,transparent,#754eff 30%,#3abde9 74%,transparent);box-shadow:0 0 14px rgba(72,156,255,.5);animation:devpilot-splash-premium-progress 1.35s cubic-bezier(.45,0,.55,1) infinite}
+.devpilot-splash__loading{display:flex;align-items:center;margin:13px 0 0;color:#8594aa;font-size:10.5px;letter-spacing:.035em}
+.devpilot-splash__loading-pulse{width:6px;height:6px;margin-right:8px;border-radius:50%;background:#52d9ff;box-shadow:0 0 0 0 rgba(82,217,255,.42);animation:devpilot-splash-loading-pulse 1.6s ease-out infinite}
+.devpilot-splash__principles{display:flex;align-items:center;justify-content:center;gap:9px;margin-top:19px;color:#627187;font-size:8.5px;letter-spacing:.025em}.devpilot-splash__principles i{width:2px;height:2px;border-radius:50%;background:#6753c8}
+@keyframes devpilot-splash-premium-out{to{opacity:0;transform:scale(1.018);filter:blur(7px)}}
+@keyframes devpilot-splash-premium-rise{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes devpilot-splash-ambient{to{transform:translate3d(18px,-12px,0) scale(1.08)}}
+@keyframes devpilot-splash-beam{50%{opacity:.45;transform:scaleX(.78)}}
+@keyframes devpilot-splash-orbit{to{transform:rotate(360deg)}}@keyframes devpilot-splash-orbit-reverse{to{transform:rotate(-360deg)}}
+@keyframes devpilot-splash-signal{50%{transform:translateY(-3px);border-color:rgba(123,91,242,.78);box-shadow:0 12px 32px rgba(43,43,151,.34),0 0 18px rgba(56,189,248,.09)}}
+@keyframes devpilot-splash-core-glow{50%{opacity:.72;transform:scale(1.12)}}
+@keyframes devpilot-splash-premium-progress{to{left:100%}}
+@keyframes devpilot-splash-loading-pulse{70%{box-shadow:0 0 0 7px rgba(82,217,255,0)}100%{box-shadow:0 0 0 0 rgba(82,217,255,0)}}
+@media(max-width:480px){.devpilot-splash__content{width:min(390px,calc(100vw - 24px));padding-inline:16px}.devpilot-splash__eyebrow{margin-bottom:16px;font-size:8.5px}.devpilot-splash__stage{width:164px;height:164px}.devpilot-splash__orbit--outer{width:144px;height:144px;margin:-72px}.devpilot-splash__orbit--inner{width:104px;height:104px;margin:-52px}.devpilot-splash__signal{width:32px;height:32px}.devpilot-splash__signal--repository,.devpilot-splash__signal--analysis{top:66px}.devpilot-splash__signal--code,.devpilot-splash__signal--safety{left:66px}.devpilot-splash__logo{height:49px}.devpilot-splash__tagline{max-width:280px;font-size:11px}.devpilot-splash__principles{gap:7px;font-size:7.5px}}
+@media(prefers-reduced-motion:reduce){.devpilot-splash,.devpilot-splash.is-leaving,.devpilot-splash__content,.devpilot-splash__ambient,.devpilot-splash__beam,.devpilot-splash__orbit,.devpilot-splash__signal,.devpilot-splash__core-glow,.devpilot-splash__progress-fill,.devpilot-splash__loading-pulse,.devpilot-splash__dots::after{animation:none}.devpilot-splash.is-leaving{opacity:0;transform:none;filter:none}.devpilot-splash__progress-fill{left:31%}}

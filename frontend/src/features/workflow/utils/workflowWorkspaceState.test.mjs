@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { URLSearchParams } from "node:url";
-import { activeStageView, canRunPostChange, codingProgress, currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, isWorkflowExecuting, nextWorkflowTask, proposalProgress, selectDiffProposal, shouldShowCodingRequestError, taskExecutionState, taskLabel, taskProgress, taskSelectionAfterMutation, timelineStage, workspaceSearch } from "./workflowWorkspaceState.ts";
+import { activeStageView, canRunPostChange, codingProgress, currentWorkspaceView, eventIndicator, executionCounts, isTaskEligible, isWorkflowExecuting, newlyCompletedTimelineViews, nextWorkflowTask, proposalProgress, selectDiffProposal, shouldShowCodingRequestError, taskExecutionState, taskLabel, taskProgress, taskSelectionAfterMutation, timelineStage, workspaceSearch } from "./workflowWorkspaceState.ts";
 
 const run = (status, taskStatus = "ready", stageStatus = "completed") => ({
   status,
@@ -12,6 +12,12 @@ const run = (status, taskStatus = "ready", stageStatus = "completed") => ({
 
 test("cancelled workflow remains an overview even with historical task failure", () => {
   assert.equal(currentWorkspaceView(run("cancelled", "failed", "failed")), "overview");
+});
+
+test("completion motion is eligible only for a genuine persisted state transition", () => {
+  assert.deepEqual(newlyCompletedTimelineViews({coding: "running", repository: "completed"}, {coding: "completed", repository: "completed"}), ["coding"]);
+  assert.deepEqual(newlyCompletedTimelineViews({coding: "completed"}, {coding: "completed"}), []);
+  assert.deepEqual(newlyCompletedTimelineViews({coding: "failed"}, {coding: "failed"}), []);
 });
 
 test("a retryable saved task failure is a failure view", () => {

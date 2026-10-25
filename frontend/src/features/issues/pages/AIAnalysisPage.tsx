@@ -6,9 +6,11 @@ import { analyzeIssue, listAnalyses, type IssueAnalysis } from "../api/analysisA
 import { generateEngineeringPlan, listEngineeringPlans, type EngineeringPlan } from "../api/engineeringPlanApi";
 import { aiError } from "../utils/aiError";
 import { SeverityBadge, StatusBadge } from "../components/Badge";
-import { ErrorState, LoadingState } from "../components/AsyncState";
+import { ErrorState } from "../components/AsyncState";
 import { IssueMarkdown } from "../components/IssueMarkdown";
 import { PlanGenerationState } from "../components/PlanGenerationState";
+import { AIWorkingState } from "../../../components/AIWorkingState";
+import { PlanningWorkspaceSkeleton } from "../components/PlanningWorkspaceSkeleton";
 import "../styles/issues-shared.css";
 import "../styles/section-05.css";
 
@@ -97,7 +99,7 @@ export default function AIAnalysisPage() {
     }
   };
 
-  if (loading && !issue) return <LoadingState label="Loading issue…" />;
+  if (loading && !issue) return <PlanningWorkspaceSkeleton label="Loading saved issue analysis…" />;
   if (error || !issue) return <ErrorState message={error ?? "Issue not found."} onRetry={() => setReload((value) => value + 1)} />;
   const analysis = selectedId ? history.find((item) => item.id === selectedId) : history[0];
   const savedPlan = analysis
@@ -139,6 +141,7 @@ export default function AIAnalysisPage() {
     {missingSelection && <div className="section05-error" role="alert"><AlertCircle /> This analysis is not available for this issue. <button onClick={() => setParams({})}>View latest</button></div>}
     {planError && <div className="section05-error" role="alert"><AlertCircle /> {planError} <Link to={`${issuePath}/engineering-plan`}>View saved plans</Link></div>}
     {planning && <PlanGenerationState source="analysis" />}
+    {!planning && running && <AIWorkingState heading="Analyzing repository issue" description="The AI request is processing the synchronized issue context." detail={fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "No completion percentage is supplied. Refresh can check the persisted result."} />}
     {failed && <div className="section05-error" role="alert"><AlertCircle size={34} /><div><h2>Analysis failed</h2><p>{failureMessage}</p><small>{fixtureMode === "error" ? "Deterministic development fixture; no AI provider was called." : analyzeError ? "Refresh to check for a newly saved run." : `Model: ${analysis?.model_used ?? "Unavailable"} · ${analysis?.created_at ? new Date(analysis.created_at).toLocaleString() : "No saved run time"}`}</small></div></div>}
     {!planning && (running || completed || failed) && <div className="section05-analysis-grid">
       <aside className="section05-panel section05-context">
@@ -158,7 +161,6 @@ export default function AIAnalysisPage() {
         </> : null}
       </section>
     </div>}
-    {!planning && running && <div className="section05-running" role="status"><span className="section05-spinner" /><div><strong>Analyzing issue and generating findings…</strong><p>{fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "This may take a few moments. Refresh to check the persisted result."}</p></div></div>}
     {!analysis && !running && !failed && !missingSelection && <section className="section05-empty section05-analysis-empty">
       <div className="section05-empty-visual" aria-hidden="true"><BrainCircuit /><span><FileSearch /></span><i /></div>
       <span className="section05-kicker">Issue intelligence</span>

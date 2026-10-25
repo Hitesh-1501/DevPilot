@@ -1,32 +1,28 @@
-import { CircleCheck } from "lucide-react";
+import { AlertTriangle, Check, LockKeyhole } from "lucide-react";
+import { ONBOARDING_STEPS, type OnboardingStepStatus } from "../utils/onboardingProgress";
 
-// "Ready to Go" is intentionally excluded — it's a brief transition
-// screen, not a configuration step, so it isn't counted in the bar.
-const steps = [
-  { number: 1, label: "GitHub Connected" },
-  { number: 2, label: "Repository Access" },
-  { number: 3, label: "Permissions" },
-  { number: 4, label: "Configuration" },
-];
-
-export function OnboardingStepper({ currentStep }: { currentStep: number }) {
+export function OnboardingStepper({ statuses }: { statuses: OnboardingStepStatus[] }) {
   return (
     <nav className="onboarding-stepper" aria-label="GitHub onboarding progress">
-      {steps.map((step, index) => {
-        const completed = step.number < currentStep;
-        const active = step.number === currentStep;
+      {ONBOARDING_STEPS.map((step, index) => {
+        const status = statuses[index] ?? "pending";
+        const completed = status === "completed";
+        const active = status === "active";
         return (
-          <div className="onboarding-stepper__item" key={step.number}>
+          <div className={`onboarding-stepper__item is-${status}`} data-state={status} key={step.number}>
             <div
-              className={`onboarding-stepper__circle ${active ? "is-active" : ""} ${completed ? "is-complete" : ""}`}
+              className={`onboarding-stepper__circle is-${status}`}
               aria-current={active ? "step" : undefined}
+              aria-label={`${step.label}: ${status}`}
             >
-              {completed ? <CircleCheck size={15} aria-hidden="true" /> : step.number}
+              {completed ? <Check size={14} aria-hidden="true" /> : status === "failed" ? <AlertTriangle size={13} aria-hidden="true" /> : status === "blocked" ? <LockKeyhole size={13} aria-hidden="true" /> : step.number}
             </div>
             <span>{step.label}</span>
-            {index < steps.length - 1 && (
+            <small className="sr-only">{status}</small>
+            {index < ONBOARDING_STEPS.length - 1 && (
               <span
                 className={`onboarding-stepper__line ${completed ? "is-complete" : ""}`}
+                data-state={completed ? "completed" : active ? "running" : "pending"}
                 aria-hidden="true"
               />
             )}

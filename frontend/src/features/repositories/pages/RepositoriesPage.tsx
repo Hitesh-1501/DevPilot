@@ -12,11 +12,17 @@ import {
   syncRepositories,
   type GitHubRepository,
 } from "../../onboarding/api/githubApi";
-import { EmptyState, ErrorState, LoadingState } from "../../issues/components/AsyncState";
+import { EmptyState, ErrorState } from "../../issues/components/AsyncState";
 import { formatTimeAgo } from "../../issues/utils/formatTime";
 import "../styles/repositories.css";
 
 const PAGE_SIZE = 12;
+
+function RepositoryListSkeleton() {
+  return <div className="repositories-list-skeleton" aria-label="Loading repositories" aria-busy="true">
+    {[0, 1, 2, 3].map((item) => <span key={item} aria-hidden="true"><i /><b /><em /></span>)}
+  </div>;
+}
 
 export default function RepositoriesPage() {
   const navigate = useNavigate();
@@ -84,6 +90,7 @@ export default function RepositoriesPage() {
       setSyncing(false);
     }
   };
+  const hasActiveFilters = Boolean(search || visibility || language);
 
   return (
     <div className="repositories-page">
@@ -122,19 +129,20 @@ export default function RepositoriesPage() {
 
       {notice && <div className="repositories-notice" role="status">{notice}</div>}
 
-      {loading ? (
-        <LoadingState label="Loading repositories…" />
-      ) : error ? (
+      {loading && repositories.length === 0 ? (
+        <RepositoryListSkeleton />
+      ) : error && repositories.length === 0 ? (
         <ErrorState message={error} onRetry={load} />
       ) : repositories.length === 0 ? (
         <EmptyState
           icon={<FolderGit2 size={32} aria-hidden="true" />}
-          title={search ? "No matching repositories" : "No repositories available"}
-          description={search ? "Try a different repository name or clear the search." : "Sync GitHub to import repositories you have authorized for DevPilot."}
+          title={hasActiveFilters ? "No matching repositories" : "No repositories available"}
+          description={hasActiveFilters ? "Try different repository filters or clear the search." : "Sync GitHub to import repositories you have authorized for DevPilot."}
         />
       ) : (
         <>
-          <div className="repositories-list" aria-label="Connected repositories">
+          {error && <div className="repositories-error" role="alert">{error}<button type="button" onClick={() => void load()}>Retry</button></div>}
+          <div className={`repositories-list${loading ? " is-refreshing" : ""}`} aria-label="Connected repositories" aria-busy={loading}>
             {repositories.map((repository, index) => (
               <article className="repository-list-row" key={repository.id}>
                 <span className={`repository-list-row__icon repository-list-row__icon--tone-${index % 4}`}><FolderGit2 size={23} aria-hidden="true" /></span>

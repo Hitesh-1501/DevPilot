@@ -3,18 +3,14 @@ import "../styles/save-progress.css";
 
 interface SaveProgressOverlayProps {
   open: boolean;
-  progress: number;
   label: string;
 }
 
 export function SaveProgressOverlay({
   open,
-  progress,
   label,
 }: SaveProgressOverlayProps) {
   if (!open) return null;
-
-  const clamped = Math.min(100, Math.max(0, Math.round(progress)));
 
   return (
     <div className="devpilot-save-overlay" role="status" aria-live="polite">
@@ -31,17 +27,10 @@ export function SaveProgressOverlay({
         <div
           className="devpilot-save-overlay__bar"
           role="progressbar"
-          aria-valuenow={clamped}
-          aria-valuemin={0}
-          aria-valuemax={100}
+          aria-label="Configuration save in progress"
         >
-          <div
-            className="devpilot-save-overlay__bar-fill"
-            style={{ width: `${clamped}%` }}
-          />
+          <div className="devpilot-save-overlay__bar-fill" />
         </div>
-
-        <span className="devpilot-save-overlay__percent">{clamped}%</span>
       </div>
     </div>
   );

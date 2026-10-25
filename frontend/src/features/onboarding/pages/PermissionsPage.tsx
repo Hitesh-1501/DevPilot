@@ -20,6 +20,7 @@ import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import { getGitHubLoginUrl } from "../../auth/api/authApi";
+import { classifyApiError } from "../../../api/errorMessage";
 import {
   getRepositoryPermissions,
   type RepositoryPermissionsResponse,
@@ -75,20 +76,6 @@ const requiredPermissionKeys: PermissionKey[] = [
   "read_branches",
 ];
 
-function getPermissionErrorMessage(error: unknown): string {
-  const response = (
-    error as {
-      response?: { data?: { message?: string; detail?: string } };
-    }
-  )?.response;
-
-  return (
-    response?.data?.message ??
-    response?.data?.detail ??
-    "Unable to check GitHub permissions."
-  );
-}
-
 export default function PermissionsPage() {
   const navigate = useNavigate();
   const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
@@ -116,7 +103,7 @@ export default function PermissionsPage() {
     } catch (requestError) {
       setLocalPermissions(null);
       setPermissions(null);
-      setError(getPermissionErrorMessage(requestError));
+      setError(classifyApiError(requestError, "Unable to check GitHub permissions.").message);
     } finally {
       setLoading(false);
     }
@@ -141,7 +128,7 @@ export default function PermissionsPage() {
   );
 
   return (
-    <OnboardingFrame currentStep={3} className="permissions-page">
+    <OnboardingFrame currentStep={3} className="permissions-page" currentStatus={error ? "failed" : !loading && !allGranted ? "blocked" : "active"}>
       <header className="onboarding-page-header">
         <h1>Repository Permissions</h1>
         <p>
@@ -178,7 +165,7 @@ export default function PermissionsPage() {
 
         <div className="permissions-list">
           {loading && (
-            <div className="permission-state">
+            <div className="permission-state" role="status" aria-live="polite">
               <LoaderCircle size={20} className="configuration-spinner" />
               Checking GitHub permissions...
             </div>
@@ -230,6 +217,7 @@ export default function PermissionsPage() {
         <div className="permissions-error" role="alert">
           <AlertCircle size={17} aria-hidden="true" />
           <span>{error}</span>
+          <button type="button" onClick={() => void loadPermissions()} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Retry</button>
         </div>
       )}
 
@@ -252,7 +240,7 @@ export default function PermissionsPage() {
       )}
 
       {!loading && !error && allGranted && (
-        <div className="permissions-note">
+        <div className="permissions-note" role="status" aria-live="polite">
           <LockKeyhole size={16} aria-hidden="true" />
           <span>All required read capabilities are available.</span>
         </div>

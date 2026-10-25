@@ -8,7 +8,7 @@ import {
   LoaderCircle,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { queryClient } from "../../../app/queryClient";
 import { profileQueryKeys } from "../../application/hooks/useProfileData";
@@ -26,21 +26,8 @@ import {
   type GitHubBranch,
 } from "../api/githubApi";
 import { useOnboardingStore } from "../store/onboardingStore";
+import { classifyApiError } from "../../../api/errorMessage";
 import "../styles/project-configuration.css";
-
-function getApiErrorMessage(error: unknown): string {
-  const response = (
-    error as {
-      response?: { data?: { message?: string; detail?: string } };
-    }
-  )?.response;
-
-  return (
-    response?.data?.message ??
-    response?.data?.detail ??
-    "Unable to save the project configuration. Please try again."
-  );
-}
 
 export default function ProjectConfigurationPage() {
   const navigate = useNavigate();
@@ -66,78 +53,39 @@ export default function ProjectConfigurationPage() {
   const [error, setError] = useState<string | null>(null);
   const [showSaveConfirm, setShowSaveConfirm] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
-  const [saveProgress, setSaveProgress] = useState(0);
   const [saveStatusLabel, setSaveStatusLabel] = useState(
-    "Applying your settings…",
+    "Validating the selected branch and permissions…",
   );
 
-  useEffect(() => {
+  const loadConfigurationData = useCallback(async () => {
     if (!selectedRepository) {
       navigate("/onboarding/repository-access", { replace: true });
       return;
     }
-
-    let mounted = true;
-
-    const loadConfigurationData = async () => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const [branchItems, savedConfiguration] = await Promise.all([
-          getAllRepositoryBranches(selectedRepository.id),
-          getRepositoryConfiguration(selectedRepository.id),
-        ]);
-
-        if (!mounted) return;
-
-        setBranches(branchItems);
-
-        setConfiguration({
-          defaultBranch:
-            savedConfiguration.configured_branch ??
-            selectedRepository.default_branch ??
-            branchItems[0]?.name ??
-            "",
-          aiAnalysis: savedConfiguration.ai_analysis_enabled,
-          automaticIssueAnalysis:
-            savedConfiguration.automatic_issue_analysis_enabled,
-          draftPullRequests:
-            savedConfiguration.draft_pull_requests_enabled,
-          workflowNotifications:
-            savedConfiguration.workflow_notifications_enabled,
-        });
-      } catch {
-        try {
-          const branchItems = await getAllRepositoryBranches(
-            selectedRepository.id,
-          );
-
-          if (!mounted) return;
-
-          setBranches(branchItems);
-          setConfiguration({
-            defaultBranch:
-              selectedRepository.default_branch ??
-              branchItems[0]?.name ??
-              "",
-          });
-        } catch {
-          if (mounted) {
-            setError("Unable to load repository branches.");
-          }
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
-    void loadConfigurationData();
-
-    return () => {
-      mounted = false;
-    };
+    setLoading(true);
+    setError(null);
+    try {
+      const [branchItems, savedConfiguration] = await Promise.all([
+        getAllRepositoryBranches(selectedRepository.id),
+        getRepositoryConfiguration(selectedRepository.id),
+      ]);
+      setBranches(branchItems);
+      setConfiguration({
+        defaultBranch: savedConfiguration.configured_branch ?? selectedRepository.default_branch ?? branchItems[0]?.name ?? "",
+        aiAnalysis: savedConfiguration.ai_analysis_enabled,
+        automaticIssueAnalysis: savedConfiguration.automatic_issue_analysis_enabled,
+        draftPullRequests: savedConfiguration.draft_pull_requests_enabled,
+        workflowNotifications: savedConfiguration.workflow_notifications_enabled,
+      });
+    } catch (requestError) {
+      setBranches([]);
+      setError(classifyApiError(requestError, "Unable to load repository configuration.").message);
+    } finally {
+      setLoading(false);
+    }
   }, [navigate, selectedRepository, setConfiguration]);
+
+  useEffect(() => { void loadConfigurationData(); }, [loadConfigurationData]);
 
   const handleSaveClick = () => {
     if (!selectedRepository) return;
@@ -152,24 +100,16 @@ export default function ProjectConfigurationPage() {
   };
 
   const runSaveFlow = async () => {
+    if (saving) return;
     setShowSaveConfirm(false);
 
     if (!selectedRepository) return;
 
     setSaving(true);
-    setSaveProgress(6);
-    setSaveStatusLabel("Applying your settings…");
+    setSaveStatusLabel("Validating the selected branch and permissions…");
     setError(null);
     setConfigurationSaved(false);
     setOnboardingCompleted(false);
-
-    // Smoothly animate progress while the request is in flight, so the
-    // bar always feels alive rather than jumping straight to 100%.
-    const progressTimer = window.setInterval(() => {
-      setSaveProgress((current) =>
-        current < 82 ? current + 4 + Math.random() * 6 : current,
-      );
-    }, 220);
 
     const request = {
       repository_id: selectedRepository.id,
@@ -187,7 +127,6 @@ export default function ProjectConfigurationPage() {
       );
 
       if (!validation.valid) {
-        window.clearInterval(progressTimer);
         setSaving(false);
         setError(
           validation.errors.length > 0
@@ -204,25 +143,18 @@ export default function ProjectConfigurationPage() {
       await saveRepositoryConfiguration(selectedRepository.id, request);
       void queryClient.invalidateQueries({ queryKey: profileQueryKeys.dashboardRoot });
 
-      window.clearInterval(progressTimer);
-      setSaveStatusLabel("All set — taking you to your dashboard…");
-      setSaveProgress(100);
       setConfigurationSaved(true);
       setOnboardingCompleted(true);
-      window.setTimeout(() => {
-        setSaving(false);
-        setShowSuccess(true);
-      }, 450);
-    } catch (requestError) {
-      window.clearInterval(progressTimer);
       setSaving(false);
-      setSaveProgress(0);
-      setError(getApiErrorMessage(requestError));
+      setShowSuccess(true);
+    } catch (requestError) {
+      setSaving(false);
+      setError(classifyApiError(requestError, "Unable to save the project configuration. Please try again.").message);
     }
   };
 
   return (
-    <OnboardingFrame currentStep={4} className="project-configuration">
+    <OnboardingFrame currentStep={4} className="project-configuration" currentStatus={error ? "failed" : "active"}>
       <header className="onboarding-page-header">
         <h1>Project Configuration</h1>
         <p>
@@ -232,7 +164,7 @@ export default function ProjectConfigurationPage() {
       </header>
 
       <section className="configuration-card" aria-label="Project settings">
-        <div className="configuration-row">
+        <div className={`configuration-row${loading ? " is-loading" : ""}`}>
           <span className="configuration-icon">
             <GitBranch size={21} aria-hidden="true" />
           </span>
@@ -306,6 +238,7 @@ export default function ProjectConfigurationPage() {
         <div className="configuration-error" role="alert">
           <AlertCircle size={17} aria-hidden="true" />
           <span>{error}</span>
+          {!saving && branches.length === 0 && <button type="button" onClick={() => void loadConfigurationData()}><LoaderCircle size={14} aria-hidden="true" /> Retry loading</button>}
         </div>
       )}
 
@@ -363,7 +296,6 @@ export default function ProjectConfigurationPage() {
 
       <SaveProgressOverlay
         open={saving}
-        progress={saveProgress}
         label={saveStatusLabel}
       />
       <RepositoryReadyDialog

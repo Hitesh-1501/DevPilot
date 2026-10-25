@@ -20,11 +20,11 @@ export default function LoginPage() {
   const handleGitHubLogin = () => {
     if (isConnecting) return;
     setIsConnecting(true);
-    window.setTimeout(() => window.location.assign(getGitHubLoginUrl()), 550);
+    window.location.assign(getGitHubLoginUrl());
   };
 
   return (
-    <main className="devpilot-login">
+    <main className="devpilot-login devpilot-login--entering">
       <header className="devpilot-login__topbar">
         <a className="devpilot-login__topbar-brand" href="/" aria-label="DevPilot home">
           <img src={logoSrc} alt="DevPilot" /><span>AI</span>

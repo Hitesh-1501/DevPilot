@@ -192,3 +192,14 @@
   .workflow-review__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .workflow-review__filters { align-items: stretch; flex-direction: column; }
 }
+
+/* Day 11 Batch B: saved proposal feedback appears only when an artifact is rendered. */
+.workflow-coding__result{animation:workflow-coding-result-in 280ms ease-out both}.workflow-coding__hero .issue-badge{transition:color 180ms ease,background-color 180ms ease,border-color 180ms ease}.workflow-coding>.ai-working-state{margin:0}
+@keyframes workflow-coding-result-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.workflow-coding__result{animation:none}.workflow-coding__hero .issue-badge{transition:none}}
+
+/* Day 11 Batch C: selecting a saved file reveals the panel without animating diff lines. */
+.workflow-review__file,.workflow-review--diff .workflow-diff-files button{transition:border-color 160ms ease,background-color 160ms ease,box-shadow 160ms ease,color 160ms ease}
+.workflow-diff-main--revealed{animation:workflow-diff-reveal 220ms ease-out both}
+@keyframes workflow-diff-reveal{from{opacity:.72;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.workflow-review__file,.workflow-review--diff .workflow-diff-files button{transition:none}.workflow-diff-main--revealed{animation:none}}

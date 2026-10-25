@@ -13,6 +13,7 @@ const compiled = buildSync({
       import { CodingView } from "../components/WorkflowCoding";
       import { ChangesView, DiffView } from "../components/WorkflowCodeReview";
       import { PlanGenerationState } from "../../issues/components/PlanGenerationState";
+      import { PostChangePanel } from "../components/PostChangePanel";
       import { workflowFixture } from "../../../../qa/workflowFixtures";
       export { workflowFixture };
       export function renderCoding(run, taskId = "T3") {
@@ -31,13 +32,17 @@ const compiled = buildSync({
       }
       export function renderPlanGeneration(source = "analysis") {
         return renderToStaticMarkup(React.createElement(PlanGenerationState, {source}));
+      }
+      export function renderPostChange(result, focus) {
+        return renderToStaticMarkup(React.createElement(PostChangePanel, {result, focus}));
       }`,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)), loader: "tsx",
   },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
+  loader: { ".css": "text" },
   banner: { js: `import { createRequire } from "node:module"; const require = createRequire(${JSON.stringify(fileURLToPath(new URL("../../../../package.json", import.meta.url)))});` },
 });
-const { render, renderCoding, renderChanges, renderDiff, renderPlanGeneration, workflowFixture } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
+const { render, renderCoding, renderChanges, renderDiff, renderPlanGeneration, renderPostChange, workflowFixture } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
 
 function fixture(status = "ready_for_execution") {
   return {
@@ -71,8 +76,36 @@ test("plan generation uses the same duplicate-safe skeleton from analysis and pl
   assert.match(initial, /request is locked to prevent duplicate generation/i);
   assert.equal((initial.match(/section05-generation-skeleton/g) ?? []).length, 1);
   assert.equal((regeneration.match(/section05-generation-skeleton/g) ?? []).length, 1);
-  assert.match(initial, /Turning this analysis into an engineering plan/);
-  assert.match(regeneration, /Generating and saving a new plan version/);
+  assert.match(initial, /Turning the selected saved analysis into a reviewable task plan/);
+  assert.match(regeneration, /Generating and saving a new immutable plan version/);
+});
+
+test("AI working visual appears only for a persisted or request-backed coding execution", () => {
+  const running = workflowFixture();
+  running.status = "running";
+  running.current_stage = "coding";
+  running.current_task_id = "T3";
+  running.tasks[2].status = "in_progress";
+  assert.match(renderCoding(running, "T3"), /Generating code proposal/);
+  assert.match(renderCoding(running, "T3"), /aria-busy="true"/);
+  assert.doesNotMatch(renderCoding(workflowFixture(), "T3"), /Generating code proposal/);
+});
+
+test("not-run testing remains distinct from passed and uses persisted evidence", () => {
+  const saved = workflowFixture("downstream");
+  const markup = renderPostChange(saved.post_change, "testing");
+  assert.match(markup, /Execution not completed/);
+  assert.match(markup, /testing-status--not_run/);
+  assert.match(markup, /No command was executed/);
+  assert.doesNotMatch(markup, /Proposed-code checks passed/);
+
+  saved.post_change.testing.status = "passed";
+  saved.post_change.testing.regression_status = "passed";
+  saved.post_change.testing.commands = [{command: "pytest -q", status: "passed", exit_code: 0, duration_ms: 42, output: "2 passed", passed_count: 2, failed_count: 0, skipped_count: 0}];
+  const executed = renderPostChange(saved.post_change, "testing");
+  assert.match(executed, /pytest -q/);
+  assert.match(executed, />2<\/strong><span>Passed/);
+  assert.match(executed, /42 ms/);
 });
 
 test("execution rail renders every supported downstream and publication stage without inventing reporting", () => {

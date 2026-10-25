@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, BellRing, Check, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, FileCheck2, FileText, GitPullRequest, Inbox, RefreshCw, RotateCcw, SlidersHorizontal, XCircle, type LucideIcon } from "lucide-react";
 import { getApiErrorMessage } from "../../../api/errorMessage";
@@ -7,6 +7,7 @@ import notificationHeaderIllustration from "../../../assets/notification-header-
 import { getNotifications, markAllNotificationsRead, markNotificationRead, type Notification, type NotificationsResponse } from "../api/applicationApi";
 import { PremiumMetricCard } from "../components/PremiumMetricCard";
 import { notificationCategory, notificationDateFrom, notificationOutcome, notificationTone, relativeNotificationTime, safeNotificationDestination, updateNotificationRead, type NotificationCategory, type NotificationTone } from "../utils/notificationPresentation";
+import { rovingIndexForKey } from "../../../utils/keyboard";
 import "../styles/application.css";
 
 type DateRange = "all" | "7" | "30";
@@ -38,6 +39,7 @@ export default function NotificationsPage() {
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const category = activeTab === "workflow" || activeTab === "plan" || activeTab === "publication" ? activeTab : undefined;
   const effectiveUnreadOnly = unreadOnly || activeTab === "unread";
   const dateFrom = useMemo(() => notificationDateFrom(dateRange), [dateRange]);
@@ -51,6 +53,13 @@ export default function NotificationsPage() {
   useEffect(() => { void load(false); }, [load]);
 
   const setTab = (value: NotificationCategory) => { setActiveTab(value); setPage(1); };
+  const handleTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>, current: number) => {
+    const next = rovingIndexForKey(current, event.key, tabs.length);
+    if (next === null) return;
+    event.preventDefault();
+    setTab(tabs[next].value);
+    tabRefs.current[next]?.focus();
+  };
   const open = async (item: Notification) => {
     if (openingId) return;
     const destination = safeNotificationDestination(item.resource_url);
@@ -90,8 +99,8 @@ export default function NotificationsPage() {
       <div className="notifications-hero__title"><span><BellRing size={27} /></span><div><h1>Notifications</h1><p>Follow plan decisions, workflow outcomes and publication updates.</p></div></div>
       <div className="notifications-hero__art"><img src={notificationHeaderIllustration} alt="" /><span><strong>Saved activity</strong><small>Persisted DevPilot events</small></span></div>
     </header>
-    {error && <div className="application-error notifications-error" role="alert"><span><strong>Notifications need attention</strong>{error}</span><button onClick={() => void load()}>Try again</button></div>}
-    {actionNotice && <p className="sr-only" role="status" aria-live="polite">{actionNotice}</p>}
+    {error && <div className="application-error notifications-error" role="alert"><span><strong>Notifications need attention</strong>{error}{data && <small>Previously loaded notifications remain available below.</small>}</span><button onClick={() => void load()}>Try again</button></div>}
+    {actionNotice && <div className="application-action-toast" role="status" aria-live="polite"><Check size={15} aria-hidden="true" /><span>{actionNotice}</span></div>}
     <section className="notifications-metrics" aria-label="Notification summary">
       <PremiumMetricCard icon={Bell} label="Total" value={data?.summary.total ?? "—"} helper="Persisted notifications" tone="blue" />
       <PremiumMetricCard icon={BellRing} label="Unread" value={data?.summary.unread ?? "—"} helper="Waiting for review" tone="violet" />
@@ -99,7 +108,7 @@ export default function NotificationsPage() {
       <PremiumMetricCard icon={FileCheck2} label="Approvals" value={data?.summary.approvals ?? "—"} helper="Approved plans" tone="green" />
     </section>
     <section className="notifications-toolbar" aria-label="Notification views">
-      <div className="notifications-tabs" role="tablist" aria-label="Notification category">{tabs.map((tab) => <button key={tab.value} type="button" role="tab" aria-selected={activeTab === tab.value} onClick={() => setTab(tab.value)}>{tab.label}<span>{tabCount(tab.value)}</span></button>)}</div>
+      <div className="notifications-tabs" role="tablist" aria-label="Notification category">{tabs.map((tab, index) => <button id={`notification-tab-${tab.value}`} ref={(node) => { tabRefs.current[index] = node; }} key={tab.value} type="button" role="tab" aria-selected={activeTab === tab.value} aria-controls="notification-feed-panel" tabIndex={activeTab === tab.value ? 0 : -1} onKeyDown={(event) => handleTabKey(event, index)} onClick={() => setTab(tab.value)}>{tab.label}<span>{tabCount(tab.value)}</span></button>)}</div>
       <button className="notifications-read-all" disabled={markingAll || !data?.summary.unread} onClick={() => void readAll()}>{markingAll ? <RefreshCw className="is-spinning" size={15} /> : <CheckCheck size={15} />}{markingAll ? "Updating…" : "Mark all read"}</button>
     </section>
     {data && data.summary.total === 0 && !hasFilters ? <section className="notifications-empty-showcase" aria-labelledby="notifications-empty-title">
@@ -109,13 +118,13 @@ export default function NotificationsPage() {
       <p>Plan decisions, workflow outcomes and publication updates will appear here when DevPilot records them.</p>
       <div><button onClick={() => void load(true)} disabled={loading}><RefreshCw className={loading ? "is-spinning" : ""} size={15} />Refresh</button><button className="is-secondary" onClick={() => navigate("/dashboard")}>Return to Dashboard</button></div>
     </section> : <div className="notifications-layout">
-      <section className="notifications-feed" aria-labelledby="notification-feed-title">
+      <section id="notification-feed-panel" className={`notifications-feed${loading && data ? " is-refreshing" : ""}`} aria-labelledby="notification-feed-title" aria-busy={loading}>
         <header><div><h2 id="notification-feed-title">Activity feed</h2><p>{effectiveUnreadOnly ? "Unread saved events" : "Newest saved events first"}</p></div><button aria-label="Refresh notifications" disabled={loading} onClick={() => void load(true)}><RefreshCw className={loading ? "is-spinning" : ""} size={15} /> Refresh</button></header>
-        {loading && !data ? <div className="notifications-skeleton" aria-label="Loading notifications">{[1, 2, 3, 4].map((item) => <span key={item}><i /><b /><em /></span>)}</div> : data?.notifications.length ? <ul className="notification-feed-list">{data.notifications.map((item) => {
+        {loading && !data ? <div className="notifications-skeleton" aria-label="Loading notifications" aria-busy="true">{[1, 2, 3, 4].map((item) => <span key={item} aria-hidden="true"><i /><b /><em /></span>)}</div> : data?.notifications.length ? <ul className="notification-feed-list">{data.notifications.map((item) => {
           const destination = safeNotificationDestination(item.resource_url); const tone = notificationTone(item.kind); const categoryName = notificationCategory(item.kind);
-          return <li key={item.id} className={item.is_read ? "" : "is-unread"} data-tone={tone}><button type="button" disabled={openingId === item.id} onClick={() => void open(item)} aria-label={`${item.is_read ? "Open" : "Mark as read and open"} ${item.title}`}>
+          return <li key={item.id} className={`${item.is_read ? "" : "is-unread"}${openingId === item.id ? " is-pending" : ""}`} data-tone={tone}><button type="button" disabled={openingId === item.id} aria-busy={openingId === item.id} onClick={() => void open(item)} aria-label={`${item.is_read ? "Open" : "Mark as read and open"} ${item.title}`}>
             <NotificationIcon item={item} /><span className="notification-feed__copy"><span><strong>{item.title}</strong>{!item.is_read && <i>New</i>}</span><p>{item.message}</p><small><time title={new Date(item.created_at).toLocaleString()}>{relativeNotificationTime(item.created_at)}</time><span>{categoryName === "other" ? "System" : categoryName}</span></small></span>
-            <span className={`notification-feed__outcome is-${tone}`}>{notificationOutcome(item.kind)}</span>{destination ? <ChevronRight className="notification-feed__chevron" size={17} /> : <span className="notification-feed__read"><Check size={14} />{item.is_read ? "Read" : "Mark read"}</span>}
+            <span className={`notification-feed__outcome is-${tone}`}>{notificationOutcome(item.kind)}</span>{openingId === item.id ? <RefreshCw className="notification-feed__chevron is-spinning" size={17} aria-label="Updating notification" /> : destination ? <ChevronRight className="notification-feed__chevron" size={17} /> : <span className="notification-feed__read"><Check size={14} />{item.is_read ? "Read" : "Mark read"}</span>}
           </button></li>;
         })}</ul> : <div className="notifications-empty"><img src={emptyNotifications} alt="" /><h2>{data?.summary.total ? "No matching notifications" : "You’re all caught up"}</h2><p>{data?.summary.total ? "Adjust the category, unread, or date filters to see other saved events." : "Plan decisions and workflow outcomes will appear here when DevPilot records them."}</p>{hasFilters ? <button onClick={resetFilters}><RotateCcw size={15} /> Reset filters</button> : <button onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>}</div>}
         {!!data?.pagination.total_pages && data.pagination.total_pages > 1 && <footer className="notifications-pagination"><span>Page {data.pagination.page} of {data.pagination.total_pages}</span><div><button disabled={!data.pagination.has_previous || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}><ChevronLeft size={15} /> Previous</button><button disabled={!data.pagination.has_next || loading} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={15} /></button></div></footer>}

@@ -99,7 +99,6 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
       <div className="app-header__actions">
         {primaryAction && (
           <button
-            ref={menuTriggerRef}
             type="button"
             className="app-header__primary-action"
             aria-label={primaryAction.label}
@@ -126,6 +125,7 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
 
         <div className="app-header__profile" ref={menuRef}>
           <button
+            ref={menuTriggerRef}
             type="button"
             className="app-header__profile-trigger"
             onClick={() => { menuInitialIndexRef.current = 0; setMenuOpen((open) => !open); }}
