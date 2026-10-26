@@ -6,7 +6,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 
 ### D12-A-001 — Configured repository branch is not the workflow/publication base
 
-- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26, Batch B.1). Deterministic source-identity/publication tests pass, the 161-test frontend suite/build/lint pass, and the migration has one valid Alembic head. The managed host has no disposable PostgreSQL service and its async runtime blocks during socket-pair initialization, so persisted API/migration execution remains blocked. The in-chat browser cannot reach the host loopback server, so authenticated browser acceptance remains pending. See `DAY_12_BATCH_B_FINAL_VERIFICATION.md`.
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 final B+C acceptance). The 10-test deterministic backend set and 165-test frontend suite/build/lint pass. Capability checks still find no PostgreSQL/Redis/backend/frontend listener, and prior async/loopback blockers remain; persisted migration/API acceptance is blocked. See `DAY_12_BATCH_BC_FINAL_ACCEPTANCE.md`.
 - **Severity:** P1
 - **Confidence:** HIGH-CONFIDENCE source finding
 - **Screens/components:** Repository Settings, Engineering Plan, Workflow Start, Publication
@@ -27,7 +27,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 
 ### D12-A-003 — Publication human-input state can persist across run selection
 
-- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26, Batch B.1). Exact-run remount and run-scoped query/mutation contracts are covered by the passing frontend suite. A deterministic production-component browser harness could not be reached from the in-chat browser because host loopback timed out; Run A → Run B interaction and focus acceptance therefore remain pending. See `DAY_12_BATCH_B_FINAL_VERIFICATION.md`.
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 final B+C acceptance). Exact-run remount/query contracts continue to pass in the 165-test suite. No reachable local application or DOM harness is available, so dirty Run A → Run B dialog/focus/late-response acceptance remains blocked. See `DAY_12_BATCH_BC_FINAL_ACCEPTANCE.md`.
 - **Severity:** P1
 - **Confidence:** HIGH-CONFIDENCE source finding
 - **Screen/component:** `PublicationPanel`
@@ -42,7 +42,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 
 ### D12-A-002 — Opening Repository Access triggers a synchronization mutation
 
-- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26, Batch B.1). Mount now uses the persisted GET contract and the explicit guarded Sync action is covered by the passing frontend suite. The in-chat browser could not reach the host loopback server, so real Strict Mode/network-panel request-count verification remains pending. See `DAY_12_BATCH_B_FINAL_VERIFICATION.md`.
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 final B+C acceptance). GET-only mount and guarded explicit sync contracts continue to pass. No reachable local application is available, so Strict Mode/network-panel GET/POST counts remain blocked. See `DAY_12_BATCH_BC_FINAL_ACCEPTANCE.md`.
 - **Severity:** P2
 - **Confidence:** HIGH-CONFIDENCE source finding
 - **Screen/component:** `RepositoryAccessPage`
@@ -59,6 +59,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 
 ### D12-A-004 — Reports filters do not restore from browser history
 
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 final B+C acceptance). URL-authoritative parsing/transitions and malformed-value checks pass within the 165-test suite. A real Back/Forward/reload/detail-return browser session remains blocked because no local application is reachable. See `DAY_12_BATCH_BC_FINAL_ACCEPTANCE.md`.
 - **Severity:** P2
 - **Confidence:** HIGH-CONFIDENCE source finding; browser reproduction pending
 - **Screen/component:** `ReportsPage`
@@ -69,10 +70,11 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 - **Contract impact:** misleading deep link/history, wrong visible result set for the address bar.
 - **Smallest safe fix:** make URL parameters the canonical applied state or add guarded two-way synchronization that consumes `urlParams` changes without loops. Preserve draft-vs-applied filter behavior.
 - **Required regression:** direct deep link, apply, clear, Back, Forward, reload, invalid page/date, and detail→reports return all restore identical controls and request parameters.
-- **Planned batch:** C
+- **Implemented in:** Batch C; browser acceptance remains pending.
 
 ### D12-A-005 — Onboarding exit copy promises behavior that does not occur
 
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 final B+C acceptance). Leave policy/session-progress preservation passes in the 165-test suite. Real browser Back/Escape/focus, explicit logout request, and session-expiry acceptance remain blocked by the unavailable local application. See `DAY_12_BATCH_BC_FINAL_ACCEPTANCE.md`.
 - **Severity:** P2
 - **Confidence:** CONFIRMED source/UI mismatch
 - **Screen/component:** onboarding cancel/back guards
@@ -85,7 +87,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 - **Contract impact:** user is misled about session and persisted input; sensitive shared-device expectation may be wrong.
 - **Smallest safe fix:** decide the supported product behavior. If “sign out,” invoke the existing logout/cache-clear flow and then navigate. If “leave setup,” preserve auth/progress and rewrite every dialog consistently.
 - **Required regression:** confirm/cancel via click, Escape, browser Back; assert auth state, cache state, onboarding store, route, and focus restoration match copy.
-- **Planned batch:** C
+- **Implemented in:** Batch C; browser acceptance remains pending.
 
 ### D12-A-007 — Repository picker exposes incomplete listbox keyboard semantics
 
@@ -119,6 +121,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 
 ### D12-A-006 — Repository search does not match full repository identity
 
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 final B+C acceptance). Two compiled PostgreSQL-query tests pass for name/owner/full identity, literal wildcard escaping, account scope and stable ordering. Real PostgreSQL/API fixture execution remains blocked because no disposable database/async runtime is available. See `DAY_12_BATCH_BC_FINAL_ACCEPTANCE.md`.
 - **Severity:** P3
 - **Confidence:** HIGH-CONFIDENCE source finding
 - **Screens/components:** header repository search and Repository list
@@ -129,7 +132,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 - **Contract impact:** valid repository can appear missing; no data/safety impact.
 - **Smallest safe fix:** extend the existing bounded query to name/full_name/owner (and only add description/language if the UI promises them). Preserve ownership filter and escaped/bound parameters.
 - **Required regression:** name, owner, full-name, case-insensitive, no-match, pagination, and cross-account isolation.
-- **Planned batch:** C
+- **Implemented in:** Batch C; PostgreSQL/API integration remains pending.
 
 ## Intentional limitations (not defects)
 

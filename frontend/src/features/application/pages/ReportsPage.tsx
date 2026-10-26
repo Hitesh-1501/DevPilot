@@ -14,12 +14,13 @@ import { PremiumMetricCard } from "../components/PremiumMetricCard";
 import {
   formatDuration, formatStage, formatStatus, reportStatusTone, trendPath,
 } from "../utils/reportPresentation";
+import {
+  DEFAULT_REPORTS_URL_STATE, parseReportsUrlState, serializeReportsUrlState,
+  updateReportsUrlState, type ReportsSortKey,
+} from "../utils/reportsUrlState";
 import "../styles/application.css";
 
-type SortKey = "started" | "updated" | "status" | "issue";
-type SortDirection = "asc" | "desc";
 type FilterDraft = { status: string; repositoryId: string; dateFrom: string; dateTo: string };
-const EMPTY_FILTERS: FilterDraft = { status: "", repositoryId: "", dateFrom: "", dateTo: "" };
 const STAGE_COLORS = ["#8b5cf6", "#06b6d4", "#22c55e", "#f59e0b", "#ef4444", "#64748b"];
 
 function ReportsSkeleton() {
@@ -62,24 +63,18 @@ function StageDistribution({ counts }: { counts: Record<string, number> }) {
 
 export default function ReportsPage() {
   const [urlParams, setUrlParams] = useSearchParams();
-  const initialFilters: FilterDraft = {
-    status: urlParams.get("status") ?? "",
-    repositoryId: urlParams.get("repository") ?? "",
-    dateFrom: urlParams.get("from") ?? "",
-    dateTo: urlParams.get("to") ?? "",
+  const urlKey = urlParams.toString();
+  const applied = useMemo(() => parseReportsUrlState(new URLSearchParams(urlKey)), [urlKey]);
+  const appliedFilters: FilterDraft = {
+    status: applied.status,
+    repositoryId: applied.repositoryId,
+    dateFrom: applied.dateFrom,
+    dateTo: applied.dateTo,
   };
   const [data, setData] = useState<ReportsResponse | null>(null);
   const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
-  const [draft, setDraft] = useState<FilterDraft>(initialFilters);
-  const [filters, setFilters] = useState<FilterDraft>(initialFilters);
-  const [searchDraft, setSearchDraft] = useState(urlParams.get("q") ?? "");
-  const [search, setSearch] = useState(urlParams.get("q") ?? "");
-  const [sortBy, setSortBy] = useState<SortKey>(() => {
-    const value = urlParams.get("sort");
-    return value && ["started", "updated", "status", "issue"].includes(value) ? value as SortKey : "started";
-  });
-  const [sortDirection, setSortDirection] = useState<SortDirection>(urlParams.get("direction") === "asc" ? "asc" : "desc");
-  const [page, setPage] = useState(() => Math.max(1, Number(urlParams.get("page")) || 1));
+  const [draft, setDraft] = useState<FilterDraft>(appliedFilters);
+  const [searchDraft, setSearchDraft] = useState(applied.search);
   const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -90,44 +85,49 @@ export default function ReportsPage() {
 
   useEffect(() => { void getAllStoredRepositories().then(setRepositories).catch(() => setRepositories([])); }, []);
   useEffect(() => {
+    setDraft({
+      status: applied.status,
+      repositoryId: applied.repositoryId,
+      dateFrom: applied.dateFrom,
+      dateTo: applied.dateTo,
+    });
+    setSearchDraft(applied.search);
+  }, [applied.dateFrom, applied.dateTo, applied.repositoryId, applied.search, applied.status]);
+  useEffect(() => {
     let active = true;
     setLoading(true); setError(null);
     void getReports({
-      status: filters.status || undefined, repository_id: filters.repositoryId || undefined,
-      date_from: filters.dateFrom || undefined, date_to: filters.dateTo || undefined,
-      search: search || undefined, sort_by: sortBy, sort_direction: sortDirection,
-      page, per_page: 20,
+      status: applied.status || undefined, repository_id: applied.repositoryId || undefined,
+      date_from: applied.dateFrom || undefined, date_to: applied.dateTo || undefined,
+      search: applied.search || undefined, sort_by: applied.sortBy, sort_direction: applied.sortDirection,
+      page: applied.page, per_page: 20,
     }).then((result) => { if (active) { setData(result); if (manualRefresh.current) setRefreshNotice("Reports refreshed."); } })
       .catch((reason) => { if (active) setError(getApiErrorMessage(reason, "Reports are unavailable.")); })
       .finally(() => { if (active) { setLoading(false); manualRefresh.current = false; } });
     return () => { active = false; };
-  }, [filters, search, sortBy, sortDirection, page, retryKey]);
+  }, [applied.dateFrom, applied.dateTo, applied.page, applied.repositoryId, applied.search, applied.sortBy, applied.sortDirection, applied.status, retryKey]);
 
-  useEffect(() => {
-    const next = new URLSearchParams();
-    if (filters.status) next.set("status", filters.status);
-    if (filters.repositoryId) next.set("repository", filters.repositoryId);
-    if (filters.dateFrom) next.set("from", filters.dateFrom);
-    if (filters.dateTo) next.set("to", filters.dateTo);
-    if (search) next.set("q", search);
-    if (sortBy !== "started") next.set("sort", sortBy);
-    if (sortDirection !== "desc") next.set("direction", sortDirection);
-    if (page > 1) next.set("page", String(page));
-    setUrlParams(next, { replace: true });
-  }, [filters, page, search, setUrlParams, sortBy, sortDirection]);
-
-  const hasFilters = useMemo(() => Boolean(Object.values(filters).some(Boolean) || search), [filters, search]);
-  const applyFilters = (event: FormEvent) => { event.preventDefault(); if (dateError) return; setFilters(draft); setPage(1); };
-  const applySearch = (event: FormEvent) => { event.preventDefault(); setSearch(searchDraft.trim()); setPage(1); };
-  const clearFilters = () => { setDraft(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); setSearchDraft(""); setSearch(""); setPage(1); };
-  const changeSort = (key: SortKey) => {
-    if (sortBy === key) setSortDirection((value) => value === "asc" ? "desc" : "asc");
-    else { setSortBy(key); setSortDirection("asc"); }
-    setPage(1);
+  const hasFilters = Boolean(Object.values(appliedFilters).some(Boolean) || applied.search);
+  const applyFilters = (event: FormEvent) => {
+    event.preventDefault();
+    if (dateError) return;
+    setUrlParams(updateReportsUrlState(applied, draft, true));
   };
-  const sortIcon = (key: SortKey) => sortBy === key
-    ? (sortDirection === "asc" ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : null;
-  const returnTo = `/reports${urlParams.toString() ? `?${urlParams}` : ""}`;
+  const applySearch = (event: FormEvent) => {
+    event.preventDefault();
+    setUrlParams(updateReportsUrlState(applied, { search: searchDraft.trim().slice(0, 120) }, true));
+  };
+  const clearFilters = () => setUrlParams(serializeReportsUrlState(DEFAULT_REPORTS_URL_STATE));
+  const changeSort = (key: ReportsSortKey) => {
+    const sortDirection = applied.sortBy === key
+      ? (applied.sortDirection === "asc" ? "desc" : "asc")
+      : "asc";
+    setUrlParams(updateReportsUrlState(applied, { sortBy: key, sortDirection }, true));
+  };
+  const sortIcon = (key: ReportsSortKey) => applied.sortBy === key
+    ? (applied.sortDirection === "asc" ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : null;
+  const canonicalParams = serializeReportsUrlState(applied).toString();
+  const returnTo = `/reports${canonicalParams ? `?${canonicalParams}` : ""}`;
 
   return <main className="application-page reports-page">
     <header className="reports-heading">
@@ -167,7 +167,7 @@ export default function ReportsPage() {
       </section>
 
       <section className="reports-table-panel">
-        <header><div><h2>Workflow history</h2><p>{data.pagination.total_count} saved {data.pagination.total_count === 1 ? "run" : "runs"}</p></div><form onSubmit={applySearch}><Search size={16} /><input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search issue or repository" aria-label="Search reports" /><button type="submit">Search</button></form></header>
+        <header><div><h2>Workflow history</h2><p>{data.pagination.total_count} saved {data.pagination.total_count === 1 ? "run" : "runs"}</p></div><form onSubmit={applySearch}><Search size={16} /><input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} maxLength={120} placeholder="Search issue or repository" aria-label="Search reports" /><button type="submit">Search</button></form></header>
         <div className="application-table-wrap reports-table-wrap"><table><thead><tr><th><button onClick={() => changeSort("issue")}>Issue / repository {sortIcon("issue")}</button></th><th><button onClick={() => changeSort("status")}>Workflow status {sortIcon("status")}</button></th><th>Tasks</th><th>Code changes</th><th>Validation</th><th><button onClick={() => changeSort("started")}>Started {sortIcon("started")}</button></th><th>Actions</th></tr></thead><tbody>{data.runs.map((run) => <tr key={run.id}>
           <td data-label="Issue / repository"><strong>#{run.issue_number} {run.issue_title}</strong><small>{run.repository_full_name}</small></td>
           <td data-label="Workflow status"><span className={`application-status application-status--${reportStatusTone(run.status)}`}>{formatStatus(run.status)}</span><small>{formatStage(run.current_stage)}</small></td>
@@ -180,6 +180,6 @@ export default function ReportsPage() {
       </section>
       </>}
     </div>}
-    {data && data.pagination.total_pages > 1 && <nav className="application-pagination" aria-label="Reports pagination"><button disabled={!data.pagination.has_previous || loading} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} />Previous</button><span>Page {page} of {data.pagination.total_pages}</span><button disabled={!data.pagination.has_next || loading} onClick={() => setPage((value) => value + 1)}>Next<ChevronRight size={16} /></button></nav>}
+    {data && data.pagination.total_pages > 1 && <nav className="application-pagination" aria-label="Reports pagination"><button disabled={!data.pagination.has_previous || loading} onClick={() => setUrlParams(updateReportsUrlState(applied, { page: applied.page - 1 }))}><ChevronLeft size={16} />Previous</button><span>Page {applied.page} of {data.pagination.total_pages}</span><button disabled={!data.pagination.has_next || loading} onClick={() => setUrlParams(updateReportsUrlState(applied, { page: applied.page + 1 }))}>Next<ChevronRight size={16} /></button></nav>}
   </main>;
 }
