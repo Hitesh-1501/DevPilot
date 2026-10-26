@@ -103,6 +103,60 @@ async def test_list_by_github_account_filters_by_search():
                 "devpilot-backend",
             }
 
+            owner_matches, owner_total = (
+                await repository_repository.list_by_github_account(
+                    github_account.id,
+                    search="TEST-USER",
+                )
+            )
+            assert owner_total == 3
+            assert len(owner_matches) == 3
+
+            full_name_matches, full_name_total = (
+                await repository_repository.list_by_github_account(
+                    github_account.id,
+                    search="test-user/DEVpilot-front",
+                )
+            )
+            assert full_name_total == 1
+            assert full_name_matches[0].name == "devpilot-frontend"
+
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_list_by_github_account_treats_search_wildcards_as_literal_text():
+    async with AsyncSessionLocal() as db:
+        try:
+            github_account = await _create_github_account(db)
+            repository_repository = RepositoryRepository(db)
+
+            for name in ["percent%repo", "percentXrepo", "under_repo", "underXrepo"]:
+                await repository_repository.create(
+                    github_account_id=github_account.id,
+                    github_id=uuid4().int % 2_000_000_000,
+                    name=name,
+                    full_name=f"literal-owner/{name}",
+                    owner="literal-owner",
+                    visibility="private",
+                    default_branch="main",
+                    html_url=f"https://github.com/literal-owner/{name}",
+                )
+
+            percent, percent_total = await repository_repository.list_by_github_account(
+                github_account.id, search="%",
+            )
+            underscore, underscore_total = await repository_repository.list_by_github_account(
+                github_account.id, search="_",
+            )
+
+            assert percent_total == 1
+            assert [item.name for item in percent] == ["percent%repo"]
+            assert underscore_total == 1
+            assert [item.name for item in underscore] == ["under_repo"]
             await db.rollback()
         except Exception:
             await db.rollback()
@@ -212,33 +266,34 @@ async def test_list_by_github_account_scoped_to_account():
             await repository_repository.create(
                 github_account_id=account_one.id,
                 github_id=uuid4().int % 2_000_000_000,
-                name="account-one-repo",
-                full_name="test-user/account-one-repo",
-                owner="test-user",
+                name="shared-repo",
+                full_name="account-one/shared-repo",
+                owner="account-one",
                 visibility="private",
                 default_branch="main",
-                html_url="https://github.com/test-user/account-one-repo",
+                html_url="https://github.com/account-one/shared-repo",
             )
 
             await repository_repository.create(
                 github_account_id=account_two.id,
                 github_id=uuid4().int % 2_000_000_000,
-                name="account-two-repo",
-                full_name="test-user/account-two-repo",
-                owner="test-user",
+                name="shared-repo",
+                full_name="account-two/shared-repo",
+                owner="account-two",
                 visibility="private",
                 default_branch="main",
-                html_url="https://github.com/test-user/account-two-repo",
+                html_url="https://github.com/account-two/shared-repo",
             )
 
             repositories, total_count = (
                 await repository_repository.list_by_github_account(
                     account_one.id,
+                    search="shared",
                 )
             )
 
             assert total_count == 1
-            assert repositories[0].name == "account-one-repo"
+            assert repositories[0].full_name == "account-one/shared-repo"
 
             await db.rollback()
         except Exception:
