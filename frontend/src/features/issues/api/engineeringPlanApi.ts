@@ -42,6 +42,8 @@ export interface EngineeringPlan {
   status: EngineeringPlanStatus;
   approval_status: PlanApprovalStatus;
   model_used: string;
+  source_branch: string | null;
+  source_revision: string | null;
   summary: string | null;
   approach: string | null;
   tasks: EngineeringTask[];
