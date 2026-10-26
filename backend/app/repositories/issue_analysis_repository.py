@@ -57,6 +57,8 @@ class IssueAnalysisRepository:
         issue_id: uuid.UUID,
         status: AnalysisStatus,
         model_used: str,
+        source_branch: str | None = None,
+        source_revision: str | None = None,
     ) -> IssueAnalysis:
         """Create a new (pending) analysis run.
 
@@ -70,6 +72,8 @@ class IssueAnalysisRepository:
             issue_id=issue_id,
             status=status.value,
             model_used=model_used,
+            source_branch=source_branch,
+            source_revision=source_revision,
             affected_areas=[],
             recommendations=[],
         )

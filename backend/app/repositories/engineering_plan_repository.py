@@ -79,6 +79,8 @@ class EngineeringPlanRepository:
         analysis_id: uuid.UUID,
         status: EngineeringPlanStatus,
         model_used: str,
+        source_branch: str | None = None,
+        source_revision: str | None = None,
     ) -> EngineeringPlan:
         """Create a new (pending) plan generation run.
 
@@ -92,6 +94,8 @@ class EngineeringPlanRepository:
             analysis_id=analysis_id,
             status=status.value,
             model_used=model_used,
+            source_branch=source_branch,
+            source_revision=source_revision,
             tasks=[],
             testing_strategy=[],
         )
