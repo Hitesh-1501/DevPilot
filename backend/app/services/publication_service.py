@@ -45,9 +45,29 @@ class PublicationService:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 
+    @staticmethod
+    def _source_identity(run: WorkflowRun) -> tuple[str, str]:
+        context = run.context or {}
+        branch = context.get("source_branch")
+        revision = context.get("source_revision")
+        if not isinstance(branch, str) or not branch.strip():
+            raise PublicationLifecycleError(
+                "The workflow has no verified pinned source branch. Historical publication cannot guess from current repository settings.",
+                code="PUBLICATION_SOURCE_IDENTITY_MISSING",
+                status_code=409,
+            )
+        if not isinstance(revision, str) or len(revision) != 40:
+            raise PublicationLifecycleError(
+                "The workflow has no verified pinned source revision.",
+                code="PUBLICATION_SOURCE_IDENTITY_MISSING",
+                status_code=409,
+            )
+        return branch.strip(), revision
+
     def proposal_snapshot(self, run: WorkflowRun) -> tuple[str, list[PublishFile], list[str]]:
         if run.status != "completed" or not run.tasks:
             raise PublicationLifecycleError("The workflow must be completed before publication review.")
+        source_branch, source_revision = self._source_identity(run)
         trusted = (run.context or {}).get("verified_file_contents") or {}
         if not isinstance(trusted, dict):
             trusted = {}
@@ -91,14 +111,12 @@ class PublicationService:
                 paths.append(path)
                 files.append(PublishFile(path=path, content=None if item.action.value == "delete" else item.new_content))
             normalized.append(change.model_dump(mode="json"))
-        source_revision = (run.context or {}).get("source_revision")
-        if not isinstance(source_revision, str) or len(source_revision) != 40:
-            raise PublicationLifecycleError("The workflow has no verified pinned source revision.")
         snapshot = {
             "workflow_id": str(run.id),
             "repository_id": str(run.repository_id),
             "issue_id": str(run.issue_id),
             "plan_id": str(run.plan_id),
+            "source_branch": source_branch,
             "source_revision": source_revision,
             "changes": normalized,
         }
@@ -233,11 +251,12 @@ class PublicationService:
         commit_message: str,
         testing_status: str | None,
     ) -> dict[str, Any]:
+        base_branch, base_sha = self._source_identity(run)
         return {
             "workflow_id": str(run.id), "proposal_digest": proposal_digest,
             "documentation_version": draft.version, "repository": run.repository.full_name,
-            "base_branch": run.repository.default_branch,
-            "base_sha": (run.context or {}).get("source_revision"),
+            "base_branch": base_branch,
+            "base_sha": base_sha,
             "head_branch": head_branch, "commit_message": commit_message,
             "testing_status": testing_status,
             "review": {
@@ -254,13 +273,13 @@ class PublicationService:
         draft = state["documentation"]
         review = state["review"]
         assert digest and draft and review
-        base_sha = (run.context or {})["source_revision"]
+        base_branch, base_sha = self._source_identity(run)
         head_branch = BranchManager.build_isolated_branch_name(run.issue.number, "publication")
         client = GitHubAccountClientService.create_client(account)
         try:
             await GitHubPublisher(client).verify_readiness(
                 run.repository.owner, run.repository.name,
-                base_branch=run.repository.default_branch, base_sha=base_sha, head_branch=head_branch,
+                base_branch=base_branch, base_sha=base_sha, head_branch=head_branch,
             )
         except GitHubError as error:
             status = getattr(error, "status_code", None)
@@ -295,7 +314,7 @@ class PublicationService:
         row.approval_digest = approval_digest
         row.documentation_version = draft.version
         row.source_repository = run.repository.full_name
-        row.base_branch = run.repository.default_branch
+        row.base_branch = base_branch
         row.base_sha = base_sha
         row.head_branch = head_branch
         row.commit_message = commit_message.strip()

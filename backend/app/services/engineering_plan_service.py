@@ -115,6 +115,8 @@ class EngineeringPlanService:
             analysis_id=analysis.id,
             status=EngineeringPlanStatus.IN_PROGRESS,
             model_used="unavailable",
+            source_branch=analysis.source_branch,
+            source_revision=analysis.source_revision,
         )
 
         context = build_engineering_plan_context(
@@ -124,7 +126,7 @@ class EngineeringPlanService:
                 full_name=repository.full_name,
                 description=repository.description,
                 language=repository.language,
-                default_branch=repository.default_branch,
+                default_branch=analysis.source_branch or repository.default_branch,
             ),
             issue_number=issue.number,
             issue_title=issue.title,
@@ -271,6 +273,8 @@ class EngineeringPlanService:
             analysis_id=source_plan.analysis_id,
             status=EngineeringPlanStatus.IN_PROGRESS,
             model_used="deterministic-scope-resolution",
+            source_branch=source_plan.source_branch,
+            source_revision=source_plan.source_revision,
         )
         return await self._repository.mark_completed(
             revised,
