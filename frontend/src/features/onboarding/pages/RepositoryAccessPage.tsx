@@ -9,7 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
@@ -17,7 +17,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import "../styles/repository-access.css";
 
-import { getAllRepositories, type GitHubRepository } from "../api/githubApi";
+import { getAllStoredRepositories, syncRepositories, type GitHubRepository } from "../api/githubApi";
 import { classifyApiError } from "../../../api/errorMessage";
 import repositoriesEmptyIllustration from "../../../assets/repositories-empty.svg";
 
@@ -46,21 +46,43 @@ export default function RepositoryAccessPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const syncInFlight = useRef(false);
 
-  const loadRepositories = useCallback(async (announceSuccess = false) => {
+  const loadRepositories = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setRefreshNotice(null);
     try {
-      const items = await getAllRepositories();
+      const items = await getAllStoredRepositories();
       setRepositories(items);
-      if (announceSuccess) setRefreshNotice("Repositories refreshed from GitHub.");
     } catch (requestError) {
       setError(classifyApiError(requestError, "Unable to load your GitHub repositories.").message);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const syncAndReload = useCallback(async () => {
+    if (syncInFlight.current) return;
+    syncInFlight.current = true;
+    setSyncing(true);
+    setSyncError(null);
+    setRefreshNotice(null);
+    try {
+      await syncRepositories();
+      const items = await getAllStoredRepositories();
+      setRepositories(items);
+      const selectedStillExists = selectedRepository && items.some((item) => item.id === selectedRepository.id);
+      if (selectedRepository && !selectedStillExists) setSelectedRepository(null);
+      setRefreshNotice("Repositories refreshed from GitHub.");
+    } catch (requestError) {
+      setSyncError(classifyApiError(requestError, "Unable to refresh repositories from GitHub.").message);
+    } finally {
+      syncInFlight.current = false;
+      setSyncing(false);
+    }
+  }, [selectedRepository, setSelectedRepository]);
 
   useEffect(() => {
     void loadRepositories();
@@ -163,11 +185,9 @@ export default function RepositoryAccessPage() {
 
           <Search size={18} aria-hidden="true" />
           </label>
-          {!loading && !error && (
-            <span className="repository-count">
-              {filteredRepositories.length} {filteredRepositories.length === 1 ? "repository" : "repositories"}
-            </span>
-          )}
+          {!loading && !error && <><span className="repository-count">
+            {filteredRepositories.length} {filteredRepositories.length === 1 ? "repository" : "repositories"}
+          </span><button type="button" className="repository-sync-button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" />{syncing ? "Syncing…" : "Sync GitHub"}</button></>}
         </div>
 
         {/* Repository list */}
@@ -186,7 +206,7 @@ export default function RepositoryAccessPage() {
               <AlertCircle size={22} aria-hidden="true" />
               <strong>Repositories unavailable</strong>
               <span>{error}</span>
-              <button type="button" onClick={() => void loadRepositories(true)}><RefreshCw size={15} aria-hidden="true" /> Retry</button>
+              <button type="button" onClick={() => void loadRepositories()} aria-label="Retry loading saved repositories"><RefreshCw size={15} aria-hidden="true" /> Retry</button>
             </div>
           )}
 
@@ -240,7 +260,7 @@ export default function RepositoryAccessPage() {
               <img src={repositoriesEmptyIllustration} alt="" />
               <strong>{repositories.length ? "No matching repositories" : "No repositories available"}</strong>
               <span>{repositories.length ? "Try a different repository name, language, or description." : "GitHub did not return any repositories for this authorization."}</span>
-              {!repositories.length && <button type="button" onClick={() => void loadRepositories(true)}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>}
+              {!repositories.length && <button type="button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" /> {syncing ? "Syncing…" : "Sync from GitHub"}</button>}
             </div>
           )}
         </div>
@@ -282,6 +302,7 @@ export default function RepositoryAccessPage() {
       </section>
 
       {refreshNotice && <div className="repository-refresh-notice" role="status" aria-live="polite">{refreshNotice}</div>}
+      {syncError && <div className="repository-selection-warning" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{syncError} Saved repositories remain available.</span><button type="button" disabled={syncing} onClick={() => void syncAndReload()}>Retry sync</button></div>}
 
       {selectionWarning && (
         <div className="repository-selection-warning" role="alert">

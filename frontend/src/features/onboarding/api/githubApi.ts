@@ -142,11 +142,8 @@ export const getAllStoredRepositories = async (
 };
 
 export const getAllRepositories = async (): Promise<GitHubRepository[]> => {
-  // Repositories are stored locally and only refreshed from GitHub via
-  // an explicit sync — this brings in anything new before reading the
-  // (fast, rate-limit-free) local list below.
-  await syncRepositories();
-
+  // Read-only compatibility alias. GitHub synchronization is an explicit
+  // user action and must never be hidden inside a page-entry read.
   return getAllStoredRepositories();
 };
 
