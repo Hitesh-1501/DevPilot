@@ -98,6 +98,11 @@ class EngineeringPlan(Base):
         nullable=False,
     )
 
+    # Copied from the completed analysis that produced this plan. These fields
+    # are append-only execution evidence, not a view of current configuration.
+    source_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
     summary: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
