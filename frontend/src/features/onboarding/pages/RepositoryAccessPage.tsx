@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
+import { ONBOARDING_LEAVE_DIALOG } from "../utils/onboardingExitPolicy";
 import "../styles/repository-access.css";
 
 import { getAllStoredRepositories, syncRepositories, type GitHubRepository } from "../api/githubApi";
@@ -27,11 +28,10 @@ const INITIAL_REPOSITORY_COUNT = 6;
 
 export default function RepositoryAccessPage() {
   const navigate = useNavigate();
-  const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
+  const { showDialog, requestLeave, confirmLeave, cancelLeave } = useBrowserBackGuard();
 
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const [showExitDialog, setShowExitDialog] = useState(false);
   const [selectionWarning, setSelectionWarning] = useState(false);
 
   const selectedRepository = useOnboardingStore(
@@ -316,7 +316,7 @@ export default function RepositoryAccessPage() {
         <button
           type="button"
           className="onboarding-button onboarding-button--back"
-          onClick={() => setShowExitDialog(true)}
+          onClick={requestLeave}
         >
           <ArrowLeft size={17} aria-hidden="true" />
           Back
@@ -335,25 +335,14 @@ export default function RepositoryAccessPage() {
 
       <ConfirmDialog
         open={showDialog}
-        title="Stop Configuration?"
-        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
-        confirmLabel="Yes, Stop"
-        cancelLabel="No, Continue"
-        tone="danger"
+        title={ONBOARDING_LEAVE_DIALOG.title}
+        message={ONBOARDING_LEAVE_DIALOG.message}
+        confirmLabel={ONBOARDING_LEAVE_DIALOG.confirmLabel}
+        cancelLabel={ONBOARDING_LEAVE_DIALOG.cancelLabel}
         onConfirm={confirmLeave}
         onCancel={cancelLeave}
       />
 
-      <ConfirmDialog
-        open={showExitDialog}
-        title="Exit Configuration?"
-        message="Are you really want to exit from configuration? Your progress so far will be lost."
-        confirmLabel="Yes, Exit"
-        cancelLabel="No"
-        tone="danger"
-        onConfirm={() => navigate("/", { replace: true })}
-        onCancel={() => setShowExitDialog(false)}
-      />
     </OnboardingFrame>
   );
 }

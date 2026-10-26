@@ -7,11 +7,12 @@ import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import { useProfileStore } from "../../auth/store/profileStore";
+import { ONBOARDING_LEAVE_DIALOG } from "../utils/onboardingExitPolicy";
 import "../styles/configuration.css";
 
 export default function ConfigurationPage() {
   const navigate = useNavigate();
-  const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
+  const { showDialog, requestLeave, confirmLeave, cancelLeave } = useBrowserBackGuard();
   const profile = useProfileStore((state) => state.profile);
   const profileStatus = useProfileStore((state) => state.status);
   const ensureProfile = useProfileStore((state) => state.ensureProfile);
@@ -83,7 +84,7 @@ export default function ConfigurationPage() {
         <button
           type="button"
           className="onboarding-button onboarding-button--back"
-          onClick={() => navigate("/login")}
+          onClick={requestLeave}
         >
           <ArrowLeft size={18} aria-hidden="true" />
           <span>Back</span>
@@ -102,11 +103,10 @@ export default function ConfigurationPage() {
 
       <ConfirmDialog
         open={showDialog}
-        title="Stop Configuration?"
-        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
-        confirmLabel="Yes, Stop"
-        cancelLabel="No, Continue"
-        tone="danger"
+        title={ONBOARDING_LEAVE_DIALOG.title}
+        message={ONBOARDING_LEAVE_DIALOG.message}
+        confirmLabel={ONBOARDING_LEAVE_DIALOG.confirmLabel}
+        cancelLabel={ONBOARDING_LEAVE_DIALOG.cancelLabel}
         onConfirm={confirmLeave}
         onCancel={cancelLeave}
       />
