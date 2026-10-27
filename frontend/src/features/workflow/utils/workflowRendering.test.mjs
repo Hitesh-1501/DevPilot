@@ -101,9 +101,17 @@ test("not-run testing remains distinct from passed and uses persisted evidence",
 
   saved.post_change.testing.status = "passed";
   saved.post_change.testing.regression_status = "passed";
-  saved.post_change.testing.commands = [{command: "pytest -q", status: "passed", exit_code: 0, duration_ms: 42, output: "2 passed", passed_count: 2, failed_count: 0, skipped_count: 0}];
+  saved.post_change.testing.runtime_profile_id = "python-pytest";
+  saved.post_change.testing.runtime_profile_version = "1";
+  saved.post_change.testing.verified_image_digest = `sha256:${"a".repeat(64)}`;
+  saved.post_change.testing.commands = [{command: "python -m pytest -q test_app.py", phase: "pytest", selected_files: ["test_app.py"], status: "passed", exit_code: 0, duration_ms: 42, output: "2 passed", output_truncated: false, output_bytes: 8, cleanup_attempted: true, cleanup_succeeded: true, passed_count: 2, failed_count: 0, skipped_count: 0}];
+  saved.post_change.testing.compile_phase = {command: "python -m compileall -q .", phase: "compilation", status: "passed", exit_code: 0, duration_ms: 4, output: ""};
+  saved.post_change.testing.test_phase = saved.post_change.testing.commands[0];
   const executed = renderPostChange(saved.post_change, "testing");
-  assert.match(executed, /pytest -q/);
+  assert.match(executed, /python-pytest v1/);
+  assert.match(executed, /python -m pytest -q test_app.py/);
+  assert.match(executed, /Selected tests: test_app.py/);
+  assert.match(executed, /Cleanup: confirmed/);
   assert.match(executed, />2<\/strong><span>Passed/);
   assert.match(executed, /42 ms/);
 });

@@ -143,6 +143,25 @@ export interface RepositoryUnderstanding {
   content_chars_sent: number;
 }
 
+export interface TestCommandEvidence {
+  command: string;
+  status: "passed" | "failed" | "timed_out" | "cancelled";
+  exit_code: number | null;
+  duration_ms: number;
+  output: string;
+  phase?: "compilation" | "pytest" | null;
+  argv?: string[];
+  selected_files?: string[];
+  output_truncated?: boolean;
+  output_bytes?: number | null;
+  cleanup_attempted?: boolean;
+  cleanup_succeeded?: boolean | null;
+  cleanup_error?: string | null;
+  passed_count?: number | null;
+  failed_count?: number | null;
+  skipped_count?: number | null;
+}
+
 export interface PostChangeResult {
   status: "completed" | "failed";
   error: string | null;
@@ -182,16 +201,7 @@ export interface PostChangeResult {
     status: "not_run" | "passed" | "failed";
     summary: string;
     recommended_tests: string[];
-    commands: Array<{
-      command: string;
-      status: "passed" | "failed" | "timed_out";
-      exit_code: number | null;
-      duration_ms: number;
-      output: string;
-      passed_count?: number | null;
-      failed_count?: number | null;
-      skipped_count?: number | null;
-    }>;
+    commands: TestCommandEvidence[];
     coverage_percent: number | null;
     coverage_tool: string | null;
     regression_status: "not_run" | "passed" | "failed";
@@ -202,6 +212,14 @@ export interface PostChangeResult {
     workspace_digest?: string | null;
     verified_files?: string[];
     limitations?: string[];
+    evidence_schema_version?: number;
+    runtime_profile_id?: string | null;
+    runtime_profile_version?: string | null;
+    verified_image_digest?: string | null;
+    compile_phase?: TestCommandEvidence | null;
+    test_phase?: TestCommandEvidence | null;
+    runner_unavailable_reason?: string | null;
+    cancellation_reason?: string | null;
   };
   review: null | {
     summary: string;
