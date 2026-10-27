@@ -100,9 +100,12 @@ def test_testing_agent_never_fabricates_execution_or_coverage():
 class FakeRunner:
     profile = python_runtime_profile("sha256:" + "a" * 64)
 
-    def run(self, artifacts, plan):
+    def run(self, artifacts, plan, **kwargs):
         assert artifacts["test_auth.py"].startswith("def test_login")
-        assert plan == build_python_execution_plan(self.profile, artifacts)
+        assert plan == build_python_execution_plan(
+            self.profile, artifacts, source_revision=kwargs["source_revision"],
+            workspace=kwargs["workspace_digest"],
+        )
         assert plan.steps[-1].selected_files[-1] == "test_auth.py"
         return [
             CommandResult(
@@ -137,14 +140,14 @@ def test_testing_agent_records_measured_isolated_execution():
     assert result.coverage_percent is None
     assert result.proposal_verification == "verified"
     assert result.workspace_digest == "b" * 64
-    assert result.evidence_schema_version == 2
+    assert result.evidence_schema_version == 3
     assert result.runtime_profile_id == "python-pytest"
     assert result.compile_phase is not None
     assert result.test_phase is not None
 
 
 class CompileOnlyRunner(FakeRunner):
-    def run(self, artifacts, plan):
+    def run(self, artifacts, plan, **kwargs):
         step = plan.steps[0]
         return [CommandResult(
             command=" ".join(step.argv), argv=list(step.argv), phase=step.phase,
@@ -170,7 +173,7 @@ def test_python_compile_without_eligible_pytest_remains_not_run():
 
 
 class CompileFailureRunner(FakeRunner):
-    def run(self, artifacts, plan):
+    def run(self, artifacts, plan, **kwargs):
         step = plan.steps[0]
         return [CommandResult(
             command=" ".join(step.argv), argv=list(step.argv), phase=step.phase,
@@ -196,7 +199,7 @@ def test_compilation_failure_does_not_claim_pytest_ran():
 
 
 class UnavailableRunner(FakeRunner):
-    def run(self, artifacts, plan):
+    def run(self, artifacts, plan, **kwargs):
         raise DockerExecutionError("Docker engine unavailable")
 
 

@@ -28,7 +28,13 @@ from ai.context.issue_context import RepositoryContext
 from ai.documentation.main import DocumentationAgent
 from ai.llm.base import LLMClient, LLMGenerationError
 from ai.llm.mock_client import MockLLMClient
-from ai.execution import DockerTestRunner, RuntimeProfileConfigurationError, python_runtime_profile
+from ai.execution import (
+    DockerTestRunner,
+    RuntimeProfileConfigurationError,
+    javascript_runtime_profile,
+    python_runtime_profile,
+    typescript_runtime_profile,
+)
 from ai.graph.devpilot_graph import (
     GraphDependencies,
     build_devpilot_graph,
@@ -803,24 +809,27 @@ class WorkflowService:
                 )
             else:
                 try:
-                    profile = python_runtime_profile(settings.TEST_RUNNER_IMAGE_DIGEST)
                     workspace = await self._prepare_testing_workspace(
                         run, ordered_tasks, changes, github_account
                     )
+                    runners: dict[str, DockerTestRunner] = {}
+                    configured_profiles = (
+                        ("python", python_runtime_profile, settings.TEST_RUNNER_IMAGE_DIGEST),
+                        ("javascript", javascript_runtime_profile, settings.TEST_RUNNER_JAVASCRIPT_IMAGE_DIGEST),
+                        ("typescript", typescript_runtime_profile, settings.TEST_RUNNER_TYPESCRIPT_IMAGE_DIGEST),
+                    )
+                    for language, factory, digest in configured_profiles:
+                        try:
+                            runners[language] = DockerTestRunner(factory(digest))
+                        except RuntimeProfileConfigurationError:
+                            # The Testing Agent records unavailability only for detected languages.
+                            continue
                     testing = await asyncio.to_thread(
                         testing_agent.execute,
                         changes,
-                        DockerTestRunner(profile),
+                        runners,
                         workspace,
                     )
-                except RuntimeProfileConfigurationError as error:
-                    testing = testing_agent.analyze(
-                        changes,
-                        reason=f"Isolated execution is unavailable because the Python runner profile is not trusted: {error}",
-                    ).model_copy(update={
-                        "evidence_schema_version": 2,
-                        "runner_unavailable_reason": str(error),
-                    })
                 except TestingWorkspaceError as error:
                     testing = TestingResult(
                         status="failed",

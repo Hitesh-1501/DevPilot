@@ -10,6 +10,7 @@ from ai.execution import (
     RunnerLimits,
     build_python_execution_plan,
     python_runtime_profile,
+    workspace_digest,
 )
 
 
@@ -30,7 +31,14 @@ def _runner(timeout: int = 30) -> DockerTestRunner:
 
 
 def _run(runner: DockerTestRunner, artifacts: dict[str, str]):
-    return runner.run(artifacts, build_python_execution_plan(runner.profile, artifacts))
+    source_revision = "a" * 40
+    digest = workspace_digest(source_revision, artifacts)
+    plan = build_python_execution_plan(
+        runner.profile, artifacts, source_revision=source_revision, workspace=digest,
+    )
+    return runner.run(
+        artifacts, plan, source_revision=source_revision, workspace_digest=digest,
+    )
 
 
 def test_runner_passes_in_non_root_networkless_secret_free_read_only_container():
@@ -50,7 +58,7 @@ def test_isolation():
     results = _run(_runner(), {"test_isolation.py": source})
     assert results[0].status == "passed"
     assert results[0].exit_code == 0
-    assert results[0].passed_count == 1
+    assert results[-1].passed_count == 1
 
 
 def test_runner_persists_failed_exit_and_bounded_output():

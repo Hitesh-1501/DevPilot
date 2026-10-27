@@ -46,6 +46,8 @@ class Settings(BaseSettings):
 
     TEST_RUNNER_ENABLED: bool = False
     TEST_RUNNER_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_JAVASCRIPT_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_TYPESCRIPT_IMAGE_DIGEST: str | None = None
 
     GITHUB_TOKEN: str | None = None
 
