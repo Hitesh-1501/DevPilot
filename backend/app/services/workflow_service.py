@@ -28,7 +28,7 @@ from ai.context.issue_context import RepositoryContext
 from ai.documentation.main import DocumentationAgent
 from ai.llm.base import LLMClient, LLMGenerationError
 from ai.llm.mock_client import MockLLMClient
-from ai.execution import DockerTestRunner
+from ai.execution import DockerTestRunner, RuntimeProfileConfigurationError, python_runtime_profile
 from ai.graph.devpilot_graph import (
     GraphDependencies,
     build_devpilot_graph,
@@ -803,15 +803,24 @@ class WorkflowService:
                 )
             else:
                 try:
+                    profile = python_runtime_profile(settings.TEST_RUNNER_IMAGE_DIGEST)
                     workspace = await self._prepare_testing_workspace(
                         run, ordered_tasks, changes, github_account
                     )
                     testing = await asyncio.to_thread(
                         testing_agent.execute,
                         changes,
-                        DockerTestRunner(settings.TEST_RUNNER_IMAGE),
+                        DockerTestRunner(profile),
                         workspace,
                     )
+                except RuntimeProfileConfigurationError as error:
+                    testing = testing_agent.analyze(
+                        changes,
+                        reason=f"Isolated execution is unavailable because the Python runner profile is not trusted: {error}",
+                    ).model_copy(update={
+                        "evidence_schema_version": 2,
+                        "runner_unavailable_reason": str(error),
+                    })
                 except TestingWorkspaceError as error:
                     testing = TestingResult(
                         status="failed",

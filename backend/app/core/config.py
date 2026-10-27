@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.6-flash"
 
     TEST_RUNNER_ENABLED: bool = False
-    TEST_RUNNER_IMAGE: str = "devpilot-test-runner:section7"
+    TEST_RUNNER_IMAGE_DIGEST: str | None = None
 
     GITHUB_TOKEN: str | None = None
 
