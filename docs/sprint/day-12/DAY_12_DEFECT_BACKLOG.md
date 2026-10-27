@@ -91,6 +91,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 
 ### D12-A-007 — Repository picker exposes incomplete listbox keyboard semantics
 
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 Batch D). The incomplete custom listbox was replaced by a labelled native radio group, focused behavior tests and the complete frontend suite pass, and build/lint pass. Rendered keyboard, touch and screen-reader acceptance remains blocked by the unavailable browser environment. See `DAY_12_BATCH_D_ACCESSIBILITY_RESPONSIVE_AUDIT.md`.
 - **Severity:** P2
 - **Confidence:** HIGH-CONFIDENCE accessibility finding
 - **Screen/component:** Repository Access repository picker
@@ -105,6 +106,7 @@ Only confirmed or strongly evidenced findings are included. Unverified controls,
 
 ### D12-A-008 — Reports sort and Notifications tab semantics are incomplete
 
+- **Status:** IMPLEMENTED — VERIFICATION PENDING (2026-10-26 Batch D). Reports now places dynamic `aria-sort` on the active column header and exposes guarded, labelled controls for all four existing sort keys; Notifications now has one focusable tabpanel labelled by the selected tab. Focused behavior tests and the complete frontend suite pass, but rendered accessibility-tree and screen-reader acceptance remains blocked. See `DAY_12_BATCH_D_ACCESSIBILITY_RESPONSIVE_AUDIT.md`.
 - **Severity:** P2
 - **Confidence:** HIGH-CONFIDENCE accessibility finding
 - **Screens/components:** `ReportsPage`, `NotificationsPage`
