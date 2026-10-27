@@ -45,6 +45,8 @@ Stop after Python/profile acceptance and report real Docker evidence. Do not beg
 
 ## Batch C — JavaScript and TypeScript profiles plus result-contract integration
 
+**Implementation status (2026-10-27): IMPLEMENTED — VERIFICATION PENDING.** Python carryover contracts, JavaScript/TypeScript profiles, deterministic mixed-language planning, schema-version-3 evidence, and frontend presentation are implemented and deterministically tested. Docker, persisted API/database, and authenticated browser acceptance remain blocked by the local environment. See `DAY_13_BATCH_C_WEB_LANGUAGE_INTEGRATION_AUDIT.md` and `DAY_13_BATCH_BC_REMAINING_VERIFICATION.md`.
+
 ### Scope
 
 - Add pinned JavaScript and TypeScript profiles using the Batch B registry.
@@ -164,6 +166,6 @@ Do not convert a blocked Docker run, source review, unit test, or build result i
 - No fabricated coverage, test cases, language support, or historical evidence.
 - No dependency installation until separately authorized and threat-modelled.
 
-## Batch A handoff
+## Batch A handoff (historical)
 
 Batch A provides the verified architecture baseline, capability matrix, known gaps, and incremental plan. The next permitted action is user review and explicit authorization for Batch B. No Batch B implementation was started.

@@ -758,6 +758,23 @@
 .testing-hero__facts small { margin-bottom: 3px; color: var(--text-muted); font-size: 9px; }
 .testing-hero__facts strong { overflow: hidden; color: var(--text-primary); font-size: 12px; text-transform: capitalize; text-overflow: ellipsis; }
 .testing-workspace__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.testing-languages { display: grid; gap: 16px; }
+.testing-languages > header { display: flex; gap: 12px; align-items: flex-start; }
+.testing-languages > header svg { color: var(--workflow-violet, #8b5cf6); flex: 0 0 auto; }
+.testing-languages > header h3, .testing-languages > header p { margin: 0; }
+.testing-languages > header p { color: var(--text-muted); margin-top: 4px; }
+.testing-languages__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.testing-language { min-width: 0; padding: 14px; border: 1px solid var(--workflow-line); border-radius: 12px; background: rgba(7, 23, 38, .72); }
+.testing-language.is-failed { border-color: var(--error-border); }
+.testing-language__heading { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.testing-language__heading > div { display: grid; gap: 3px; min-width: 0; }
+.testing-language__heading strong { text-transform: capitalize; }
+.testing-language__heading small, .testing-language__files { color: var(--text-muted); overflow-wrap: anywhere; }
+.testing-language > p { color: var(--text-secondary); margin: 12px 0; }
+.testing-language dl { display: grid; gap: 7px; margin: 0 0 10px; }
+.testing-language dl div { display: flex; justify-content: space-between; gap: 12px; }
+.testing-language dt { color: var(--text-muted); }
+.testing-language dd { margin: 0; text-transform: capitalize; text-align: right; }
 .testing-card { min-width: 0; padding: 19px; }
 .testing-card > header { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 15px; }
 .testing-card > header > svg { flex: none; color: var(--secondary); }
