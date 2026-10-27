@@ -9,15 +9,16 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
+import { ONBOARDING_LEAVE_DIALOG } from "../utils/onboardingExitPolicy";
 import "../styles/repository-access.css";
 
-import { getAllRepositories, type GitHubRepository } from "../api/githubApi";
+import { getAllStoredRepositories, syncRepositories, type GitHubRepository } from "../api/githubApi";
 import { classifyApiError } from "../../../api/errorMessage";
 import repositoriesEmptyIllustration from "../../../assets/repositories-empty.svg";
 
@@ -27,11 +28,10 @@ const INITIAL_REPOSITORY_COUNT = 6;
 
 export default function RepositoryAccessPage() {
   const navigate = useNavigate();
-  const { showDialog, confirmLeave, cancelLeave } = useBrowserBackGuard();
+  const { showDialog, requestLeave, confirmLeave, cancelLeave } = useBrowserBackGuard();
 
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const [showExitDialog, setShowExitDialog] = useState(false);
   const [selectionWarning, setSelectionWarning] = useState(false);
 
   const selectedRepository = useOnboardingStore(
@@ -46,21 +46,43 @@ export default function RepositoryAccessPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const syncInFlight = useRef(false);
 
-  const loadRepositories = useCallback(async (announceSuccess = false) => {
+  const loadRepositories = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setRefreshNotice(null);
     try {
-      const items = await getAllRepositories();
+      const items = await getAllStoredRepositories();
       setRepositories(items);
-      if (announceSuccess) setRefreshNotice("Repositories refreshed from GitHub.");
     } catch (requestError) {
       setError(classifyApiError(requestError, "Unable to load your GitHub repositories.").message);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const syncAndReload = useCallback(async () => {
+    if (syncInFlight.current) return;
+    syncInFlight.current = true;
+    setSyncing(true);
+    setSyncError(null);
+    setRefreshNotice(null);
+    try {
+      await syncRepositories();
+      const items = await getAllStoredRepositories();
+      setRepositories(items);
+      const selectedStillExists = selectedRepository && items.some((item) => item.id === selectedRepository.id);
+      if (selectedRepository && !selectedStillExists) setSelectedRepository(null);
+      setRefreshNotice("Repositories refreshed from GitHub.");
+    } catch (requestError) {
+      setSyncError(classifyApiError(requestError, "Unable to refresh repositories from GitHub.").message);
+    } finally {
+      syncInFlight.current = false;
+      setSyncing(false);
+    }
+  }, [selectedRepository, setSelectedRepository]);
 
   useEffect(() => {
     void loadRepositories();
@@ -150,6 +172,9 @@ export default function RepositoryAccessPage() {
 
       <section className="repository-picker" aria-labelledby="repository-picker-title">
         <h2 id="repository-picker-title" className="sr-only">Available repositories</h2>
+        <p id="repository-picker-instructions" className="sr-only">
+          Choose one repository. Use Tab to enter the repository choices and the arrow keys to move between choices.
+        </p>
         <div className="repository-picker__toolbar">
           <label className="repository-search">
           <span className="sr-only">Search repositories</span>
@@ -159,26 +184,27 @@ export default function RepositoryAccessPage() {
             onChange={handleSearchChange}
             placeholder="Search repositories..."
             type="search"
+            disabled={loading}
           />
 
           <Search size={18} aria-hidden="true" />
           </label>
-          {!loading && !error && (
-            <span className="repository-count">
-              {filteredRepositories.length} {filteredRepositories.length === 1 ? "repository" : "repositories"}
-            </span>
-          )}
+          {!loading && !error && <><span className="repository-count">
+            {filteredRepositories.length} {filteredRepositories.length === 1 ? "repository" : "repositories"}
+          </span><button type="button" className="repository-sync-button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" />{syncing ? "Syncing…" : "Sync GitHub"}</button></>}
         </div>
 
         {/* Repository list */}
-        <div
+        <fieldset
           id="repository-list"
           className={`repository-list ${
             showAll ? "repository-list--expanded" : ""
           }`}
-          role="listbox"
-          aria-label="Repositories"
+          aria-describedby="repository-picker-instructions"
+          aria-busy={loading}
+          disabled={loading}
         >
+          <legend className="sr-only">Repositories</legend>
           {loading && <div className="repository-skeleton" aria-label="Loading repositories" role="status">{Array.from({ length: 5 }, (_, index) => <span key={index}><i /><b /><small /></span>)}</div>}
 
           {error && !loading && (
@@ -186,7 +212,7 @@ export default function RepositoryAccessPage() {
               <AlertCircle size={22} aria-hidden="true" />
               <strong>Repositories unavailable</strong>
               <span>{error}</span>
-              <button type="button" onClick={() => void loadRepositories(true)}><RefreshCw size={15} aria-hidden="true" /> Retry</button>
+              <button type="button" onClick={() => void loadRepositories()} aria-label="Retry loading saved repositories"><RefreshCw size={15} aria-hidden="true" /> Retry</button>
             </div>
           )}
 
@@ -196,16 +222,20 @@ export default function RepositoryAccessPage() {
               const selected = selectedRepository?.id === repo.id;
 
               return (
-                <button
+                <label
                   key={repo.id}
-                  type="button"
                   className={`repository-option ${
                     selected ? "is-selected" : ""
                   }`}
-                  role="option"
-                  aria-selected={selected}
-                  onClick={() => handleRepositorySelect(repo)}
                 >
+                  <input
+                    className="repository-option__input"
+                    type="radio"
+                    name="selected-repository"
+                    value={repo.id}
+                    checked={selected}
+                    onChange={() => handleRepositorySelect(repo)}
+                  />
                   <span
                     className={`repository-check ${
                       selected ? "is-selected" : ""
@@ -231,7 +261,7 @@ export default function RepositoryAccessPage() {
                     <span>{repo.language || "Language unavailable"}</span>
                     {selected && <span className="repository-selected-label">Selected</span>}
                   </span>
-                </button>
+                </label>
               );
             })}
 
@@ -240,10 +270,10 @@ export default function RepositoryAccessPage() {
               <img src={repositoriesEmptyIllustration} alt="" />
               <strong>{repositories.length ? "No matching repositories" : "No repositories available"}</strong>
               <span>{repositories.length ? "Try a different repository name, language, or description." : "GitHub did not return any repositories for this authorization."}</span>
-              {!repositories.length && <button type="button" onClick={() => void loadRepositories(true)}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>}
+              {!repositories.length && <button type="button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" /> {syncing ? "Syncing…" : "Sync from GitHub"}</button>}
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* View all / Show less */}
         {!loading && !error && hasMoreRepositories && (
@@ -282,6 +312,7 @@ export default function RepositoryAccessPage() {
       </section>
 
       {refreshNotice && <div className="repository-refresh-notice" role="status" aria-live="polite">{refreshNotice}</div>}
+      {syncError && <div className="repository-selection-warning" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{syncError} Saved repositories remain available.</span><button type="button" disabled={syncing} onClick={() => void syncAndReload()}>Retry sync</button></div>}
 
       {selectionWarning && (
         <div className="repository-selection-warning" role="alert">
@@ -295,7 +326,7 @@ export default function RepositoryAccessPage() {
         <button
           type="button"
           className="onboarding-button onboarding-button--back"
-          onClick={() => setShowExitDialog(true)}
+          onClick={requestLeave}
         >
           <ArrowLeft size={17} aria-hidden="true" />
           Back
@@ -314,25 +345,14 @@ export default function RepositoryAccessPage() {
 
       <ConfirmDialog
         open={showDialog}
-        title="Stop Configuration?"
-        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
-        confirmLabel="Yes, Stop"
-        cancelLabel="No, Continue"
-        tone="danger"
+        title={ONBOARDING_LEAVE_DIALOG.title}
+        message={ONBOARDING_LEAVE_DIALOG.message}
+        confirmLabel={ONBOARDING_LEAVE_DIALOG.confirmLabel}
+        cancelLabel={ONBOARDING_LEAVE_DIALOG.cancelLabel}
         onConfirm={confirmLeave}
         onCancel={cancelLeave}
       />
 
-      <ConfirmDialog
-        open={showExitDialog}
-        title="Exit Configuration?"
-        message="Are you really want to exit from configuration? Your progress so far will be lost."
-        confirmLabel="Yes, Exit"
-        cancelLabel="No"
-        tone="danger"
-        onConfirm={() => navigate("/", { replace: true })}
-        onCancel={() => setShowExitDialog(false)}
-      />
     </OnboardingFrame>
   );
 }

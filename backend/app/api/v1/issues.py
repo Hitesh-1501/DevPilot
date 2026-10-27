@@ -28,6 +28,7 @@ from app.services.github_account_client_service import (
     GitHubAccountClientService,
 )
 from app.services.issue_analysis_service import IssueAnalysisService
+from app.services.source_identity_service import SourceIdentityError, SourceIdentityService
 from app.services.issue_service import IssueService
 from app.services.issue_sync_service import IssueSyncService
 from app.services.notification_service import NotificationService
@@ -49,6 +50,7 @@ from app.schemas.issue_analysis import (
     IssueAnalysisResponse,
 )
 from github.issues.fetcher import IssueFetcher
+from github.repositories.tree import RepositoryTreeFetcher
 
 logger = logging.getLogger(__name__)
 
@@ -438,12 +440,22 @@ async def analyze_repository_issue(
 
     issue = await _get_synced_issue(db, repository_id, issue_number)
 
-    comments: list[IssueComment] = []
-
     github_client = GitHubAccountClientService.create_client(
         github_account
     )
 
+    try:
+        source_identity = await SourceIdentityService(db).resolve(repository, github_client)
+    except SourceIdentityError as error:
+        await github_client.close()
+        raise AppException(
+            message=str(error), status_code=409, code="SOURCE_BRANCH_UNAVAILABLE"
+        ) from error
+    except Exception:
+        await github_client.close()
+        raise
+
+    comments: list[IssueComment] = []
     try:
         fetcher = IssueFetcher(github_client)
 
@@ -478,6 +490,8 @@ async def analyze_repository_issue(
         repository,
         issue,
         comments=comments,
+        source_branch=source_identity.branch,
+        source_revision=source_identity.revision,
     )
 
     await db.commit()
@@ -646,9 +660,35 @@ async def generate_engineering_plan(
 
     plan_service = EngineeringPlanService(db)
 
+    if not analysis.source_branch or not analysis.source_revision:
+        raise AppException(
+            message="This analysis has no verified repository source identity. Run a new analysis before generating a plan.",
+            status_code=409,
+            code="ANALYSIS_SOURCE_IDENTITY_MISSING",
+        )
+
+    existing = await plan_service.get_latest_plan_for_analysis(analysis.id)
+    if existing is not None and not regenerate:
+        return EngineeringPlanResponse.model_validate(existing)
+
+    github_client = GitHubAccountClientService.create_client(github_account)
+    try:
+        repository_paths, _ = await RepositoryTreeFetcher(github_client).list_paths(
+            repository.owner, repository.name, analysis.source_revision
+        )
+    except Exception as error:
+        raise AppException(
+            message="The pinned repository revision could not be read. Run a new analysis after verifying repository access.",
+            status_code=409,
+            code="ANALYSIS_SOURCE_REVISION_UNAVAILABLE",
+        ) from error
+    finally:
+        await github_client.close()
+
     try:
         plan = await plan_service.generate_plan(
             repository, issue, analysis, regenerate=regenerate,
+            repository_paths=repository_paths,
         )
     except EngineeringPlanApprovalError as error:
         raise AppException(message=str(error), status_code=400, code="ENGINEERING_PLAN_STALE_ANALYSIS") from error

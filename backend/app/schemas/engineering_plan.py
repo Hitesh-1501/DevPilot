@@ -31,6 +31,8 @@ class EngineeringPlanResponse(BaseModel):
     status: str
     approval_status: str
     model_used: str
+    source_branch: str | None = None
+    source_revision: str | None = None
     summary: str | None
     approach: str | None
     tasks: list[EngineeringTaskResponse]

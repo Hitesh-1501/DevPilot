@@ -19,6 +19,7 @@ import { useNavigate } from "react-router-dom";
 import { OnboardingFrame } from "../components/OnboardingFrame";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
+import { ONBOARDING_LEAVE_DIALOG } from "../utils/onboardingExitPolicy";
 import { getGitHubLoginUrl } from "../../auth/api/authApi";
 import { classifyApiError } from "../../../api/errorMessage";
 import {
@@ -270,11 +271,10 @@ export default function PermissionsPage() {
 
       <ConfirmDialog
         open={showDialog}
-        title="Stop Configuration?"
-        message="Do you really want to stop configuration? You'll be signed out and taken back to the login screen."
-        confirmLabel="Yes, Stop"
-        cancelLabel="No, Continue"
-        tone="danger"
+        title={ONBOARDING_LEAVE_DIALOG.title}
+        message={ONBOARDING_LEAVE_DIALOG.message}
+        confirmLabel={ONBOARDING_LEAVE_DIALOG.confirmLabel}
+        cancelLabel={ONBOARDING_LEAVE_DIALOG.cancelLabel}
         onConfirm={confirmLeave}
         onCancel={cancelLeave}
       />

@@ -62,6 +62,8 @@ class IssueAnalysisService:
         issue: Issue,
         *,
         comments: list[IssueComment] | None = None,
+        source_branch: str | None = None,
+        source_revision: str | None = None,
     ) -> IssueAnalysis:
         """Run a new analysis for ``issue`` and persist the outcome.
 
@@ -80,6 +82,8 @@ class IssueAnalysisService:
             issue_id=issue.id,
             status=AnalysisStatus.IN_PROGRESS,
             model_used="unavailable",
+            source_branch=source_branch,
+            source_revision=source_revision,
         )
 
         context = build_issue_analysis_context(
@@ -88,7 +92,7 @@ class IssueAnalysisService:
             repository_full_name=repository.full_name,
             repository_description=repository.description,
             repository_language=repository.language,
-            repository_default_branch=repository.default_branch,
+            repository_default_branch=source_branch or repository.default_branch,
             issue_number=issue.number,
             issue_title=issue.title,
             issue_body=issue.body,

@@ -72,6 +72,12 @@ class IssueAnalysis(Base):
         nullable=False,
     )
 
+    # Immutable repository identity used for this analysis. Legacy rows remain
+    # null: guessing from today's mutable default/configured branch would make
+    # an old approval appear to cover evidence it never saw.
+    source_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
     problem_summary: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

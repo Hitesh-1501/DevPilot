@@ -8,6 +8,8 @@ export interface IssueAnalysis {
   issue_id: string;
   status: AnalysisStatus;
   model_used: string;
+  source_branch: string | null;
+  source_revision: string | null;
   problem_summary: string | null;
   possible_cause: string | null;
   severity: IssueSeverity | null;

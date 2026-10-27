@@ -6,6 +6,16 @@ from github.branches import BranchManager, GitHubBranchProtectionError
 from github.utils.exceptions import GitHubNotFoundError, GitHubPermissionError, GitHubValidationError
 
 
+def run_immediate(coroutine):
+    """Drive an async unit that only awaits deterministic mock responses."""
+
+    try:
+        coroutine.send(None)
+    except StopIteration as completed:
+        return completed.value
+    raise AssertionError("The unit test unexpectedly attempted asynchronous I/O")
+
+
 def test_branch_names_and_protected_targets():
     assert BranchManager.build_isolated_branch_name(42, "run-a1") == "devpilot/issue-42-run-a1"
     for name in ("main", "master", "develop", "dev", "production", "prod"):
@@ -47,6 +57,27 @@ async def test_prepares_publication_branch_without_remote_write():
         "name": "devpilot/issue-1-publication", "status": "proposed", "created": False,
         "base_branch": "master", "base_sha": "a" * 40, "head_sha": None,
     }
+    client.post.assert_not_awaited()
+
+
+def test_prepares_from_configured_non_default_source_branch():
+    client = MagicMock()
+    client.get = AsyncMock(side_effect=[
+        {"default_branch": "main", "permissions": {"push": True}},
+        {"object": {"sha": "d" * 40}},
+        GitHubNotFoundError("missing"),
+    ])
+    client.post = AsyncMock()
+
+    result = run_immediate(
+        BranchManager(client).prepare_isolated_branch(
+            "owner", "repo", 1, "publication",
+            expected_default_branch="main", source_branch="develop", source_sha="d" * 40,
+        )
+    )
+
+    assert result["base_branch"] == "develop"
+    assert "/git/ref/heads/develop" in client.get.await_args_list[1].args[0]
     client.post.assert_not_awaited()
 
 
