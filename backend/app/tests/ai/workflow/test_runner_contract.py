@@ -1,36 +1,69 @@
+from dataclasses import replace
+
 import pytest
 
-from ai.execution.docker_runner import DockerExecutionError, DockerTestRunner, _summary_count
+from ai.agents.post_change_schemas import TestingResult as HistoricalTestingResult
+from ai.execution import (
+    DockerExecutionError,
+    DockerTestRunner,
+    ExecutionStep,
+    RuntimeProfileConfigurationError,
+    build_python_execution_plan,
+    python_runtime_profile,
+)
+from ai.execution.docker_runner import _summary_count
 
 
-def test_allowlist_accepts_exact_javascript_and_typescript_commands():
-    artifacts = {
-        "src/app.js": "export const value = 1;\n",
-        "src/app.ts": "export const value: number = 1;\n",
-        "tsconfig.json": '{"compilerOptions":{"strict":true}}',
-    }
-    DockerTestRunner._validate_command(["node", "--check", "src/app.js"], artifacts)
-    DockerTestRunner._validate_command(
-        [
-            "tsc", "--noEmit", "--pretty", "false", "--incremental", "false",
-            "--project", "tsconfig.json",
-        ],
-        artifacts,
-    )
+DIGEST = "sha256:" + "a" * 64
 
 
-@pytest.mark.parametrize("command", [
-    ["npm", "install"],
-    ["npm", "test"],
-    ["node", "src/app.js"],
-    ["tsc", "--project", "../tsconfig.json"],
-])
-def test_allowlist_rejects_install_scripts_and_unbounded_commands(command):
-    with pytest.raises(DockerExecutionError, match="not allowlisted"):
-        DockerTestRunner._validate_command(
-            command,
-            {"src/app.js": "export const value = 1;\n", "tsconfig.json": "{}"},
-        )
+@pytest.mark.parametrize("value", [None, "", "runner:latest", "sha256:short", "sha256:" + "g" * 64])
+def test_python_profile_rejects_missing_mutable_and_malformed_images(value):
+    with pytest.raises(RuntimeProfileConfigurationError, match="sha256"):
+        python_runtime_profile(value)
+
+
+def test_python_plan_is_server_generated_and_bounds_eligible_tests():
+    profile = python_runtime_profile(DIGEST)
+    artifacts = {"src/app.py": "value = 1\n"}
+    artifacts.update({f"tests/test_{index}.py": "def test_ok(): assert True\n" for index in range(15)})
+    plan = build_python_execution_plan(profile, artifacts)
+
+    assert plan.profile_id == "python-pytest"
+    assert [step.phase for step in plan.steps] == ["compilation", "pytest"]
+    assert len(plan.steps[1].selected_files) == 12
+    assert plan.steps[1].argv[:6] == ("python", "-m", "pytest", "-q", "-p", "no:cacheprovider")
+
+
+def test_runner_rejects_commands_and_images_not_generated_by_profile():
+    profile = python_runtime_profile(DIGEST)
+    artifacts = {"test_app.py": "def test_ok(): assert True\n"}
+    plan = build_python_execution_plan(profile, artifacts)
+    runner = DockerTestRunner(profile)
+
+    forged_command = replace(plan, steps=(ExecutionStep("pytest", ("pip", "install", "evil")),))
+    with pytest.raises(DockerExecutionError, match="server-owned runtime profile"):
+        runner._validate_plan(forged_command, artifacts)
+    forged_image = replace(plan, image_digest="sha256:" + "b" * 64)
+    with pytest.raises(DockerExecutionError, match="server-owned runtime profile"):
+        runner._validate_plan(forged_image, artifacts)
+
+
+def test_no_eligible_tests_generates_compilation_only_plan():
+    profile = python_runtime_profile(DIGEST)
+    plan = build_python_execution_plan(profile, {"src/app.py": "value = 1\n"})
+    assert [step.phase for step in plan.steps] == ["compilation"]
+
+
+def test_historical_testing_evidence_remains_readable():
+    historical = HistoricalTestingResult.model_validate({
+        "status": "not_run", "summary": "Historical result.", "recommended_tests": [],
+        "commands": [], "coverage_percent": None, "coverage_tool": None,
+        "regression_status": "not_run", "execution_environment": "Unavailable.",
+    })
+    assert historical.evidence_schema_version == 1
+    assert historical.runtime_profile_id is None
+    assert historical.compile_phase is None
 
 
 def test_pytest_summary_counts_are_only_recorded_when_present():

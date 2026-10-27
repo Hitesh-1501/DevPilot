@@ -1180,6 +1180,7 @@ async def test_post_change_explicit_isolated_execution_persists_evidence(client:
     )
     with (
         patch("app.services.workflow_service.settings.TEST_RUNNER_ENABLED", True),
+        patch("app.services.workflow_service.settings.TEST_RUNNER_IMAGE_DIGEST", "sha256:" + "a" * 64),
         patch(
             "app.services.workflow_service.WorkflowService._prepare_testing_workspace",
             new=AsyncMock(return_value=TestingWorkspace(

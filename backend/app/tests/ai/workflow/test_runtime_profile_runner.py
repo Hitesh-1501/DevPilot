@@ -1,0 +1,233 @@
+from __future__ import annotations
+
+import io
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+
+import pytest
+
+from ai.execution import (
+    DockerExecutionError,
+    DockerTestRunner,
+    RunnerCancellation,
+    RunnerLimits,
+    build_python_execution_plan,
+    python_runtime_profile,
+)
+
+
+DIGEST = "sha256:" + "a" * 64
+
+
+class FakeProcess:
+    def __init__(self, output: bytes = b"", *, exit_code: int | None = 0):
+        self.stdout = io.BytesIO(output)
+        self._exit_code = exit_code
+
+    def poll(self):
+        return self._exit_code
+
+    def wait(self, timeout=None):
+        if self._exit_code is None:
+            raise subprocess.TimeoutExpired("docker", timeout)
+        return self._exit_code
+
+
+class CompletingProcess(FakeProcess):
+    def __init__(self, cancellation):
+        super().__init__(exit_code=0)
+        self.cancellation = cancellation
+
+    def poll(self):
+        self.cancellation.cancel()
+        return 0
+
+def _docker_run_result(args, **kwargs):
+    if args[:3] == ["docker", "image", "inspect"]:
+        return subprocess.CompletedProcess(args, 0, stdout=(DIGEST + "\n").encode(), stderr=b"")
+    if args[:2] == ["docker", "rm"]:
+        return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+    if args[:2] == ["docker", "kill"]:
+        return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+    raise AssertionError(args)
+
+
+class WorkspaceTemporaryDirectory:
+    def __init__(self, **kwargs):
+        self.path = Path.cwd() / f".runner-unit-{uuid.uuid4().hex}"
+
+    def __enter__(self):
+        self.path.mkdir()
+        return str(self.path)
+
+    def __exit__(self, *args):
+        shutil.rmtree(self.path)
+
+
+def _workspace_temp(monkeypatch):
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.tempfile.TemporaryDirectory",
+        WorkspaceTemporaryDirectory,
+    )
+
+
+def test_runner_uses_digest_no_pull_and_isolation_flags(monkeypatch):
+    profile = python_runtime_profile(DIGEST)
+    runner = DockerTestRunner(profile)
+    artifacts = {"app.py": "value = 1\n"}
+    plan = build_python_execution_plan(profile, artifacts)
+    captured: list[str] = []
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
+    _workspace_temp(monkeypatch)
+
+    def popen(args, **kwargs):
+        captured.extend(args)
+        return FakeProcess()
+
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.Popen", popen)
+    result = runner.run(artifacts, plan)[0]
+
+    assert result.status == "passed"
+    assert result.phase == "compilation"
+    assert result.cleanup_succeeded is True
+    assert captured[captured.index("--pull") + 1] == "never"
+    assert "none" == captured[captured.index("--network") + 1]
+    assert "ALL" == captured[captured.index("--cap-drop") + 1]
+    assert DIGEST in captured
+    assert not any("DOCKER_HOST=" in item for item in captured)
+
+
+def test_runner_refuses_local_image_digest_mismatch(monkeypatch):
+    runner = DockerTestRunner(python_runtime_profile(DIGEST))
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.run",
+        lambda args, **kwargs: subprocess.CompletedProcess(
+            args, 0, stdout=("sha256:" + "b" * 64).encode(), stderr=b""
+        ),
+    )
+    artifacts = {"app.py": "value = 1\n"}
+
+    with pytest.raises(DockerExecutionError, match="digest does not match"):
+        runner.run(artifacts, build_python_execution_plan(runner.profile, artifacts))
+
+
+def test_cancellation_before_start_is_scoped_and_does_not_spawn(monkeypatch):
+    runner = DockerTestRunner(python_runtime_profile(DIGEST))
+    artifacts = {"app.py": "value = 1\n"}
+    plan = build_python_execution_plan(runner.profile, artifacts)
+    cancellation = RunnerCancellation.create()
+    cancellation.cancel()
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
+    _workspace_temp(monkeypatch)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("container spawned")),
+    )
+
+    result = runner.run(artifacts, plan, cancellation=cancellation)[0]
+    assert result.status == "cancelled"
+    assert result.phase == "compilation"
+
+
+def test_timeout_kills_and_cleans_exact_attempt_container(monkeypatch):
+    runner = DockerTestRunner(
+        python_runtime_profile(DIGEST), RunnerLimits(timeout_seconds=0)
+    )
+    artifacts = {"app.py": "value = 1\n"}
+    plan = build_python_execution_plan(runner.profile, artifacts)
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return _docker_run_result(args, **kwargs)
+
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", run)
+    _workspace_temp(monkeypatch)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: FakeProcess(exit_code=None),
+    )
+    result = runner.run(artifacts, plan)[0]
+
+    assert result.status == "timed_out"
+    kill_name = next(args[2] for args in calls if args[:2] == ["docker", "kill"])
+    remove_name = next(args[3] for args in calls if args[:3] == ["docker", "rm", "-f"])
+    assert kill_name == remove_name
+    assert result.cleanup_attempted is True
+    assert result.cleanup_succeeded is True
+
+
+def test_output_truncation_records_original_byte_count(monkeypatch):
+    runner = DockerTestRunner(
+        python_runtime_profile(DIGEST), RunnerLimits(max_output_bytes=10)
+    )
+    artifacts = {"app.py": "value = 1\n"}
+    plan = build_python_execution_plan(runner.profile, artifacts)
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
+    _workspace_temp(monkeypatch)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: FakeProcess(b"abcdefghijklmnopqrstuvwxyz"),
+    )
+    result = runner.run(artifacts, plan)[0]
+
+    assert result.output_truncated is True
+    assert result.output_bytes == 26
+    assert "output truncated" in result.output
+
+
+def test_terminal_completion_wins_over_near_simultaneous_cancellation(monkeypatch):
+    runner = DockerTestRunner(python_runtime_profile(DIGEST))
+    artifacts = {"app.py": "value = 1\n"}
+    plan = build_python_execution_plan(runner.profile, artifacts)
+    cancellation = RunnerCancellation.create()
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
+    _workspace_temp(monkeypatch)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: CompletingProcess(cancellation),
+    )
+    result = runner.run(artifacts, plan, cancellation=cancellation)[0]
+
+    assert cancellation.requested is True
+    assert result.status == "passed"
+
+
+def test_cleanup_failure_is_recorded_without_hiding_command_result(monkeypatch):
+    runner = DockerTestRunner(python_runtime_profile(DIGEST))
+    artifacts = {"app.py": "value = 1\n"}
+    plan = build_python_execution_plan(runner.profile, artifacts)
+
+    def run(args, **kwargs):
+        if args[:3] == ["docker", "image", "inspect"]:
+            return subprocess.CompletedProcess(args, 0, stdout=(DIGEST + "\n").encode(), stderr=b"")
+        if args[:2] == ["docker", "rm"]:
+            return subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"daemon unavailable")
+        return _docker_run_result(args, **kwargs)
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", run)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: FakeProcess(),
+    )
+    _workspace_temp(monkeypatch)
+    result = runner.run(artifacts, plan)[0]
+
+    assert result.status == "passed"
+    assert result.cleanup_attempted is True
+    assert result.cleanup_succeeded is False
+    assert result.cleanup_error
