@@ -16,7 +16,8 @@ import {
 } from "../utils/reportPresentation";
 import {
   DEFAULT_REPORTS_URL_STATE, parseReportsUrlState, serializeReportsUrlState,
-  updateReportsUrlState, type ReportsSortKey,
+  nextReportsSort, reportsAriaSort, reportsSortActionLabel, updateReportsUrlState,
+  type ReportsSortKey,
 } from "../utils/reportsUrlState";
 import "../styles/application.css";
 
@@ -119,10 +120,8 @@ export default function ReportsPage() {
   };
   const clearFilters = () => setUrlParams(serializeReportsUrlState(DEFAULT_REPORTS_URL_STATE));
   const changeSort = (key: ReportsSortKey) => {
-    const sortDirection = applied.sortBy === key
-      ? (applied.sortDirection === "asc" ? "desc" : "asc")
-      : "asc";
-    setUrlParams(updateReportsUrlState(applied, { sortBy: key, sortDirection }, true));
+    if (loading) return;
+    setUrlParams(updateReportsUrlState(applied, nextReportsSort(applied, key), true));
   };
   const sortIcon = (key: ReportsSortKey) => applied.sortBy === key
     ? (applied.sortDirection === "asc" ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : null;
@@ -168,13 +167,14 @@ export default function ReportsPage() {
 
       <section className="reports-table-panel">
         <header><div><h2>Workflow history</h2><p>{data.pagination.total_count} saved {data.pagination.total_count === 1 ? "run" : "runs"}</p></div><form onSubmit={applySearch}><Search size={16} /><input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} maxLength={120} placeholder="Search issue or repository" aria-label="Search reports" /><button type="submit">Search</button></form></header>
-        <div className="application-table-wrap reports-table-wrap"><table><thead><tr><th><button onClick={() => changeSort("issue")}>Issue / repository {sortIcon("issue")}</button></th><th><button onClick={() => changeSort("status")}>Workflow status {sortIcon("status")}</button></th><th>Tasks</th><th>Code changes</th><th>Validation</th><th><button onClick={() => changeSort("started")}>Started {sortIcon("started")}</button></th><th>Actions</th></tr></thead><tbody>{data.runs.map((run) => <tr key={run.id}>
+        <div className="application-table-wrap reports-table-wrap"><table><thead><tr><th aria-sort={reportsAriaSort("issue", applied)}><button type="button" disabled={loading} aria-label={reportsSortActionLabel("issue or repository", "issue", applied)} onClick={() => changeSort("issue")}>Issue / repository {sortIcon("issue")}</button></th><th aria-sort={reportsAriaSort("status", applied)}><button type="button" disabled={loading} aria-label={reportsSortActionLabel("workflow status", "status", applied)} onClick={() => changeSort("status")}>Workflow status {sortIcon("status")}</button></th><th>Tasks</th><th>Code changes</th><th>Validation</th><th aria-sort={reportsAriaSort("started", applied)}><button type="button" disabled={loading} aria-label={reportsSortActionLabel("start time", "started", applied)} onClick={() => changeSort("started")}>Started {sortIcon("started")}</button></th><th aria-sort={reportsAriaSort("updated", applied)}><button type="button" disabled={loading} aria-label={reportsSortActionLabel("last update", "updated", applied)} onClick={() => changeSort("updated")}>Updated {sortIcon("updated")}</button></th><th>Actions</th></tr></thead><tbody>{data.runs.map((run) => <tr key={run.id}>
           <td data-label="Issue / repository"><strong>#{run.issue_number} {run.issue_title}</strong><small>{run.repository_full_name}</small></td>
           <td data-label="Workflow status"><span className={`application-status application-status--${reportStatusTone(run.status)}`}>{formatStatus(run.status)}</span><small>{formatStage(run.current_stage)}</small></td>
           <td data-label="Tasks"><strong>{run.completed_tasks}/{run.task_count}</strong><small>{run.failed_tasks ? `${run.failed_tasks} failed` : "completed"}</small></td>
           <td data-label="Code changes"><strong>{run.code_changes}</strong><small>saved {run.code_changes === 1 ? "proposal" : "proposals"}</small></td>
           <td data-label="Validation">{run.validation_status ? <><span className={`application-status application-status--${reportStatusTone(run.validation_status)}`}>{formatStatus(run.validation_status)}</span><small>Tests: {formatStatus(run.test_status)}{run.review_findings === null ? "" : ` · ${run.review_findings} findings`}</small></> : <><span className="application-status">Not run</span><small>No saved post-change result</small></>}</td>
           <td data-label="Started"><time dateTime={run.created_at}>{new Date(run.created_at).toLocaleDateString()}</time><small>{new Date(run.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></td>
+          <td data-label="Updated"><time dateTime={run.updated_at}>{new Date(run.updated_at).toLocaleDateString()}</time><small>{new Date(run.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></td>
           <td data-label="Actions"><div className="application-links"><Link className="is-primary" to={`/reports/${run.id}?${new URLSearchParams({ from: returnTo })}`}>Report</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>Workflow</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/analysis`}>Analysis</Link><Link to={`/issues/${run.repository_id}/${run.issue_number}/engineering-plan?plan=${encodeURIComponent(run.plan_id)}`}>Plan</Link></div></td>
         </tr>)}</tbody></table></div>
       </section>

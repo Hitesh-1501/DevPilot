@@ -84,3 +84,30 @@ export function updateReportsUrlState(
 ): URLSearchParams {
   return serializeReportsUrlState({ ...state, ...patch, page: resetPage ? 1 : patch.page ?? state.page });
 }
+
+export function nextReportsSort(
+  state: Pick<ReportsUrlState, "sortBy" | "sortDirection">,
+  key: ReportsSortKey,
+): Pick<ReportsUrlState, "sortBy" | "sortDirection"> {
+  return {
+    sortBy: key,
+    sortDirection: state.sortBy === key && state.sortDirection === "asc" ? "desc" : "asc",
+  };
+}
+
+export function reportsAriaSort(
+  key: ReportsSortKey,
+  state: Pick<ReportsUrlState, "sortBy" | "sortDirection">,
+): "ascending" | "descending" | undefined {
+  if (state.sortBy !== key) return undefined;
+  return state.sortDirection === "asc" ? "ascending" : "descending";
+}
+
+export function reportsSortActionLabel(
+  label: string,
+  key: ReportsSortKey,
+  state: Pick<ReportsUrlState, "sortBy" | "sortDirection">,
+): string {
+  const next = nextReportsSort(state, key);
+  return `Sort by ${label}, ${next.sortDirection === "asc" ? "ascending" : "descending"}`;
+}

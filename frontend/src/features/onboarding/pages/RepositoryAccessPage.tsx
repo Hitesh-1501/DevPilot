@@ -172,6 +172,9 @@ export default function RepositoryAccessPage() {
 
       <section className="repository-picker" aria-labelledby="repository-picker-title">
         <h2 id="repository-picker-title" className="sr-only">Available repositories</h2>
+        <p id="repository-picker-instructions" className="sr-only">
+          Choose one repository. Use Tab to enter the repository choices and the arrow keys to move between choices.
+        </p>
         <div className="repository-picker__toolbar">
           <label className="repository-search">
           <span className="sr-only">Search repositories</span>
@@ -181,6 +184,7 @@ export default function RepositoryAccessPage() {
             onChange={handleSearchChange}
             placeholder="Search repositories..."
             type="search"
+            disabled={loading}
           />
 
           <Search size={18} aria-hidden="true" />
@@ -191,14 +195,16 @@ export default function RepositoryAccessPage() {
         </div>
 
         {/* Repository list */}
-        <div
+        <fieldset
           id="repository-list"
           className={`repository-list ${
             showAll ? "repository-list--expanded" : ""
           }`}
-          role="listbox"
-          aria-label="Repositories"
+          aria-describedby="repository-picker-instructions"
+          aria-busy={loading}
+          disabled={loading}
         >
+          <legend className="sr-only">Repositories</legend>
           {loading && <div className="repository-skeleton" aria-label="Loading repositories" role="status">{Array.from({ length: 5 }, (_, index) => <span key={index}><i /><b /><small /></span>)}</div>}
 
           {error && !loading && (
@@ -216,16 +222,20 @@ export default function RepositoryAccessPage() {
               const selected = selectedRepository?.id === repo.id;
 
               return (
-                <button
+                <label
                   key={repo.id}
-                  type="button"
                   className={`repository-option ${
                     selected ? "is-selected" : ""
                   }`}
-                  role="option"
-                  aria-selected={selected}
-                  onClick={() => handleRepositorySelect(repo)}
                 >
+                  <input
+                    className="repository-option__input"
+                    type="radio"
+                    name="selected-repository"
+                    value={repo.id}
+                    checked={selected}
+                    onChange={() => handleRepositorySelect(repo)}
+                  />
                   <span
                     className={`repository-check ${
                       selected ? "is-selected" : ""
@@ -251,7 +261,7 @@ export default function RepositoryAccessPage() {
                     <span>{repo.language || "Language unavailable"}</span>
                     {selected && <span className="repository-selected-label">Selected</span>}
                   </span>
-                </button>
+                </label>
               );
             })}
 
@@ -263,7 +273,7 @@ export default function RepositoryAccessPage() {
               {!repositories.length && <button type="button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" /> {syncing ? "Syncing…" : "Sync from GitHub"}</button>}
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* View all / Show less */}
         {!loading && !error && hasMoreRepositories && (
