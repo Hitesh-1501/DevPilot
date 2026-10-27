@@ -15,10 +15,21 @@ from ai.execution import (
     RunnerLimits,
     build_python_execution_plan,
     python_runtime_profile,
+    workspace_digest,
 )
 
 
 DIGEST = "sha256:" + "a" * 64
+SOURCE = "a" * 40
+
+
+def _bound_plan(profile, artifacts):
+    digest = workspace_digest(SOURCE, artifacts)
+    return build_python_execution_plan(profile, artifacts, source_revision=SOURCE, workspace=digest), digest
+
+
+def _run(runner, artifacts, plan, digest, **kwargs):
+    return runner.run(artifacts, plan, source_revision=SOURCE, workspace_digest=digest, **kwargs)
 
 
 class FakeProcess:
@@ -77,7 +88,7 @@ def test_runner_uses_digest_no_pull_and_isolation_flags(monkeypatch):
     profile = python_runtime_profile(DIGEST)
     runner = DockerTestRunner(profile)
     artifacts = {"app.py": "value = 1\n"}
-    plan = build_python_execution_plan(profile, artifacts)
+    plan, digest = _bound_plan(profile, artifacts)
     captured: list[str] = []
 
     monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
@@ -89,7 +100,7 @@ def test_runner_uses_digest_no_pull_and_isolation_flags(monkeypatch):
         return FakeProcess()
 
     monkeypatch.setattr("ai.execution.docker_runner.subprocess.Popen", popen)
-    result = runner.run(artifacts, plan)[0]
+    result = _run(runner, artifacts, plan, digest)[0]
 
     assert result.status == "passed"
     assert result.phase == "compilation"
@@ -113,13 +124,14 @@ def test_runner_refuses_local_image_digest_mismatch(monkeypatch):
     artifacts = {"app.py": "value = 1\n"}
 
     with pytest.raises(DockerExecutionError, match="digest does not match"):
-        runner.run(artifacts, build_python_execution_plan(runner.profile, artifacts))
+        plan, digest = _bound_plan(runner.profile, artifacts)
+        _run(runner, artifacts, plan, digest)
 
 
 def test_cancellation_before_start_is_scoped_and_does_not_spawn(monkeypatch):
     runner = DockerTestRunner(python_runtime_profile(DIGEST))
     artifacts = {"app.py": "value = 1\n"}
-    plan = build_python_execution_plan(runner.profile, artifacts)
+    plan, digest = _bound_plan(runner.profile, artifacts)
     cancellation = RunnerCancellation.create()
     cancellation.cancel()
 
@@ -131,7 +143,7 @@ def test_cancellation_before_start_is_scoped_and_does_not_spawn(monkeypatch):
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("container spawned")),
     )
 
-    result = runner.run(artifacts, plan, cancellation=cancellation)[0]
+    result = _run(runner, artifacts, plan, digest, cancellation=cancellation)[0]
     assert result.status == "cancelled"
     assert result.phase == "compilation"
 
@@ -141,7 +153,7 @@ def test_timeout_kills_and_cleans_exact_attempt_container(monkeypatch):
         python_runtime_profile(DIGEST), RunnerLimits(timeout_seconds=0)
     )
     artifacts = {"app.py": "value = 1\n"}
-    plan = build_python_execution_plan(runner.profile, artifacts)
+    plan, digest = _bound_plan(runner.profile, artifacts)
     calls: list[list[str]] = []
 
     monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
@@ -156,7 +168,7 @@ def test_timeout_kills_and_cleans_exact_attempt_container(monkeypatch):
         "ai.execution.docker_runner.subprocess.Popen",
         lambda *args, **kwargs: FakeProcess(exit_code=None),
     )
-    result = runner.run(artifacts, plan)[0]
+    result = _run(runner, artifacts, plan, digest)[0]
 
     assert result.status == "timed_out"
     kill_name = next(args[2] for args in calls if args[:2] == ["docker", "kill"])
@@ -171,7 +183,7 @@ def test_output_truncation_records_original_byte_count(monkeypatch):
         python_runtime_profile(DIGEST), RunnerLimits(max_output_bytes=10)
     )
     artifacts = {"app.py": "value = 1\n"}
-    plan = build_python_execution_plan(runner.profile, artifacts)
+    plan, digest = _bound_plan(runner.profile, artifacts)
 
     monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
     monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
@@ -180,7 +192,7 @@ def test_output_truncation_records_original_byte_count(monkeypatch):
         "ai.execution.docker_runner.subprocess.Popen",
         lambda *args, **kwargs: FakeProcess(b"abcdefghijklmnopqrstuvwxyz"),
     )
-    result = runner.run(artifacts, plan)[0]
+    result = _run(runner, artifacts, plan, digest)[0]
 
     assert result.output_truncated is True
     assert result.output_bytes == 26
@@ -190,7 +202,7 @@ def test_output_truncation_records_original_byte_count(monkeypatch):
 def test_terminal_completion_wins_over_near_simultaneous_cancellation(monkeypatch):
     runner = DockerTestRunner(python_runtime_profile(DIGEST))
     artifacts = {"app.py": "value = 1\n"}
-    plan = build_python_execution_plan(runner.profile, artifacts)
+    plan, digest = _bound_plan(runner.profile, artifacts)
     cancellation = RunnerCancellation.create()
 
     monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
@@ -200,7 +212,7 @@ def test_terminal_completion_wins_over_near_simultaneous_cancellation(monkeypatc
         "ai.execution.docker_runner.subprocess.Popen",
         lambda *args, **kwargs: CompletingProcess(cancellation),
     )
-    result = runner.run(artifacts, plan, cancellation=cancellation)[0]
+    result = _run(runner, artifacts, plan, digest, cancellation=cancellation)[0]
 
     assert cancellation.requested is True
     assert result.status == "passed"
@@ -209,7 +221,7 @@ def test_terminal_completion_wins_over_near_simultaneous_cancellation(monkeypatc
 def test_cleanup_failure_is_recorded_without_hiding_command_result(monkeypatch):
     runner = DockerTestRunner(python_runtime_profile(DIGEST))
     artifacts = {"app.py": "value = 1\n"}
-    plan = build_python_execution_plan(runner.profile, artifacts)
+    plan, digest = _bound_plan(runner.profile, artifacts)
 
     def run(args, **kwargs):
         if args[:3] == ["docker", "image", "inspect"]:
@@ -225,7 +237,7 @@ def test_cleanup_failure_is_recorded_without_hiding_command_result(monkeypatch):
         lambda *args, **kwargs: FakeProcess(),
     )
     _workspace_temp(monkeypatch)
-    result = runner.run(artifacts, plan)[0]
+    result = _run(runner, artifacts, plan, digest)[0]
 
     assert result.status == "passed"
     assert result.cleanup_attempted is True

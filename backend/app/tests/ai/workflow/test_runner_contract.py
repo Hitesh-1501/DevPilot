@@ -10,6 +10,7 @@ from ai.execution import (
     RuntimeProfileConfigurationError,
     build_python_execution_plan,
     python_runtime_profile,
+    workspace_digest,
 )
 from ai.execution.docker_runner import _summary_count
 
@@ -38,15 +39,23 @@ def test_python_plan_is_server_generated_and_bounds_eligible_tests():
 def test_runner_rejects_commands_and_images_not_generated_by_profile():
     profile = python_runtime_profile(DIGEST)
     artifacts = {"test_app.py": "def test_ok(): assert True\n"}
-    plan = build_python_execution_plan(profile, artifacts)
+    source_revision = "a" * 40
+    digest = workspace_digest(source_revision, artifacts)
+    plan = build_python_execution_plan(profile, artifacts, source_revision=source_revision, workspace=digest)
     runner = DockerTestRunner(profile)
 
     forged_command = replace(plan, steps=(ExecutionStep("pytest", ("pip", "install", "evil")),))
     with pytest.raises(DockerExecutionError, match="server-owned runtime profile"):
-        runner._validate_plan(forged_command, artifacts)
+        runner._validate_plan(
+            forged_command, artifacts, source_revision=source_revision,
+            expected_workspace_digest=digest,
+        )
     forged_image = replace(plan, image_digest="sha256:" + "b" * 64)
     with pytest.raises(DockerExecutionError, match="server-owned runtime profile"):
-        runner._validate_plan(forged_image, artifacts)
+        runner._validate_plan(
+            forged_image, artifacts, source_revision=source_revision,
+            expected_workspace_digest=digest,
+        )
 
 
 def test_no_eligible_tests_generates_compilation_only_plan():
