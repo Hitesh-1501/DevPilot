@@ -56,7 +56,8 @@ class TestCommandResult(BaseModel):
     exit_code: int | None = None
     duration_ms: int = Field(ge=0)
     output: str = Field(default="", max_length=20_000)
-    phase: Literal["compilation", "pytest"] | None = None
+    phase: Literal["compilation", "pytest", "syntax", "node_test", "typecheck"] | None = None
+    language: Literal["python", "javascript", "typescript"] | None = None
     argv: list[str] = Field(default_factory=list, max_length=30)
     selected_files: list[str] = Field(default_factory=list, max_length=20)
     output_truncated: bool = False
@@ -67,6 +68,29 @@ class TestCommandResult(BaseModel):
     passed_count: int | None = Field(default=None, ge=0)
     failed_count: int | None = Field(default=None, ge=0)
     skipped_count: int | None = Field(default=None, ge=0)
+
+
+class LanguageTestingResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: str = Field(min_length=1, max_length=40)
+    status: Literal["not_run", "passed", "failed"]
+    reason_code: Literal[
+        "completed", "compile_error", "test_failure", "runtime_error", "runner_unavailable",
+        "unsupported_language", "dependency_unavailable", "timed_out", "cancelled", "no_tests",
+        "invalid_configuration",
+    ]
+    summary: str = Field(min_length=1, max_length=2000)
+    detected_files: list[str] = Field(default_factory=list, max_length=20)
+    config_files: list[str] = Field(default_factory=list, max_length=10)
+    runtime_profile_id: str | None = Field(default=None, max_length=100)
+    runtime_profile_version: str | None = Field(default=None, max_length=40)
+    verified_image_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
+    runner_available: bool = False
+    compile_status: Literal["not_run", "passed", "failed", "timed_out", "cancelled"] = "not_run"
+    test_status: Literal["not_run", "passed", "failed", "timed_out", "cancelled"] = "not_run"
+    phases: list[TestCommandResult] = Field(default_factory=list, max_length=20)
+    limitations: list[str] = Field(default_factory=list, max_length=20)
 
 
 class TestingResult(BaseModel):
@@ -94,6 +118,7 @@ class TestingResult(BaseModel):
     test_phase: TestCommandResult | None = None
     runner_unavailable_reason: str | None = Field(default=None, max_length=2000)
     cancellation_reason: str | None = Field(default=None, max_length=1000)
+    language_results: list[LanguageTestingResult] = Field(default_factory=list, max_length=12)
 
 
 class ReviewFinding(BaseModel):
