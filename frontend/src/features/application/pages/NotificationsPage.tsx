@@ -118,7 +118,7 @@ export default function NotificationsPage() {
       <p>Plan decisions, workflow outcomes and publication updates will appear here when DevPilot records them.</p>
       <div><button onClick={() => void load(true)} disabled={loading}><RefreshCw className={loading ? "is-spinning" : ""} size={15} />Refresh</button><button className="is-secondary" onClick={() => navigate("/dashboard")}>Return to Dashboard</button></div>
     </section> : <div className="notifications-layout">
-      <section id="notification-feed-panel" className={`notifications-feed${loading && data ? " is-refreshing" : ""}`} aria-labelledby="notification-feed-title" aria-busy={loading}>
+      <section id="notification-feed-panel" className={`notifications-feed${loading && data ? " is-refreshing" : ""}`} role="tabpanel" tabIndex={0} aria-labelledby={`notification-tab-${activeTab}`} aria-busy={loading}>
         <header><div><h2 id="notification-feed-title">Activity feed</h2><p>{effectiveUnreadOnly ? "Unread saved events" : "Newest saved events first"}</p></div><button aria-label="Refresh notifications" disabled={loading} onClick={() => void load(true)}><RefreshCw className={loading ? "is-spinning" : ""} size={15} /> Refresh</button></header>
         {loading && !data ? <div className="notifications-skeleton" aria-label="Loading notifications" aria-busy="true">{[1, 2, 3, 4].map((item) => <span key={item} aria-hidden="true"><i /><b /><em /></span>)}</div> : data?.notifications.length ? <ul className="notification-feed-list">{data.notifications.map((item) => {
           const destination = safeNotificationDestination(item.resource_url); const tone = notificationTone(item.kind); const categoryName = notificationCategory(item.kind);

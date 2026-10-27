@@ -43,8 +43,8 @@ class GitHubPublisher:
     ) -> None:
         BranchManager.validate_target_branch(head_branch, base_branch)
         metadata = await self.client.get(self._repo_path(owner, repo))
-        if not isinstance(metadata, dict) or metadata.get("default_branch") != base_branch:
-            raise GitHubValidationError("Repository default branch changed; publication approval is stale.")
+        if not isinstance(metadata, dict):
+            raise GitHubValidationError("GitHub did not return repository metadata.")
         permissions = metadata.get("permissions") or {}
         if not any(permissions.get(key) is True for key in ("push", "maintain", "admin")):
             raise GitHubPermissionError("GitHub contents write permission is required for publication.")
@@ -197,8 +197,8 @@ class GitHubPublisher:
         BranchManager.validate_target_branch(head_branch, base_branch)
         repo_path = self._repo_path(owner, repo)
         metadata = await self.client.get(repo_path)
-        if not isinstance(metadata, dict) or metadata.get("default_branch") != base_branch:
-            raise GitHubValidationError("Repository default branch changed; reconciliation is unsafe.")
+        if not isinstance(metadata, dict):
+            raise GitHubValidationError("GitHub did not return repository metadata.")
         permissions = metadata.get("permissions") or {}
         if not any(permissions.get(key) is True for key in ("push", "maintain", "admin")):
             raise GitHubPermissionError("GitHub contents write permission is required for reconciliation.")

@@ -195,6 +195,12 @@ class WorkflowService:
             raise WorkflowStartError(
                 "The engineering plan must be approved before the AI workflow can start."
             )
+        source_branch = (plan.source_branch or "").strip()
+        source_revision = (plan.source_revision or "").strip()
+        if not source_branch or len(source_revision) != 40:
+            raise WorkflowStartError(
+                "This approved plan has no verified source branch and revision. Run a new analysis and approve a new plan."
+            )
 
         # Double-click safe: reuse the open run for this plan.
         await self._repository.lock_plan_start(plan.id)
@@ -210,7 +216,11 @@ class WorkflowService:
         run = await self._repository.create(
             repository_id=repository.id, issue_id=issue.id, plan_id=plan.id
         )
-        run.context = {"start_request_id": request_id} if request_id else {}
+        run.context = {
+            **({"start_request_id": request_id} if request_id else {}),
+            "source_branch": source_branch,
+            "source_revision": source_revision,
+        }
 
         llm_client, unavailable_reason = self._resolve_llm()
 
@@ -220,11 +230,16 @@ class WorkflowService:
             return await self._fail(run, f"Could not connect to GitHub: {error}")
 
         try:
-            source_revision = await BranchManager(github_client).get_ref_sha(
-                repository.owner, repository.name, repository.default_branch
+            current_revision = await BranchManager(github_client).get_ref_sha(
+                repository.owner, repository.name, source_branch
             )
+            if current_revision != source_revision:
+                raise WorkflowStartError(
+                    "The approved source branch changed after planning. Run a new analysis and approve a new plan."
+                )
             state = self._build_state(
-                run, repository, issue, plan, analysis, source_revision=source_revision
+                run, repository, issue, plan, analysis,
+                source_branch=source_branch, source_revision=source_revision,
             )
             source = GitHubRepositorySource(github_client, source_ref=source_revision)
         except Exception as error:
@@ -346,6 +361,8 @@ class WorkflowService:
             context["start_request_id"] = request_id
         context["verified_file_contents"] = verified_contents
         context["task_snapshot_sha256"] = task_snapshot_digest(tasks)
+        context["source_branch"] = source_branch
+        context["source_revision"] = source_revision
 
         await self._repository.save_result(
             run,
@@ -478,8 +495,11 @@ class WorkflowService:
             )
 
         source_revision = (run.context or {}).get("source_revision")
+        source_branch = (run.context or {}).get("source_branch")
         if not isinstance(source_revision, str) or len(source_revision) != 40:
             raise WorkflowTaskError("The workflow has no valid pinned repository revision.", code="SOURCE_REVISION_MISSING")
+        if not isinstance(source_branch, str) or not source_branch.strip():
+            raise WorkflowTaskError("The workflow has no valid pinned source branch.", code="SOURCE_REVISION_MISSING")
 
         tasks = [dict(item) for item in run.tasks]
         target["status"] = TaskStatus.IN_PROGRESS.value
@@ -510,6 +530,7 @@ class WorkflowService:
                 run.repository.owner, run.repository.name, run.issue.number,
                 "publication",
                 expected_default_branch=run.repository.default_branch,
+                source_branch=source_branch,
                 source_sha=source_revision,
             )
             originals: dict[str, str] = {}
@@ -548,7 +569,8 @@ class WorkflowService:
 
             analysis = await IssueAnalysisRepository(self._repository.db).get_by_id(plan.analysis_id)
             state = self._build_state(
-                run, run.repository, run.issue, plan, analysis, source_revision=source_revision
+                run, run.repository, run.issue, plan, analysis,
+                source_branch=source_branch, source_revision=source_revision,
             )
             execution_tasks = [dict(item) for item in tasks]
             execution_tasks[task_index]["authorized_create_files"] = sorted(authorized_creates)
@@ -1204,7 +1226,10 @@ class WorkflowService:
         return await self._reload(run.id)
 
     @staticmethod
-    def _build_state(run, repository, issue, plan, analysis, *, source_revision: str | None = None):
+    def _build_state(
+        run, repository, issue, plan, analysis, *,
+        source_branch: str | None = None, source_revision: str | None = None,
+    ):
         analysis_result = (
             IssueAnalysisResult(
                 problem_summary=analysis.problem_summary or "",
@@ -1236,7 +1261,7 @@ class WorkflowService:
                 full_name=repository.full_name,
                 description=repository.description,
                 language=repository.language,
-                default_branch=repository.default_branch,
+                default_branch=source_branch or repository.default_branch,
             ),
             issue={
                 "number": issue.number,

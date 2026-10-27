@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.repository import Repository
@@ -63,8 +63,8 @@ class RepositoryRepository:
     ) -> tuple[list[Repository], int]:
         """List repositories for a GitHub account, with a total count.
 
-        ``search`` matches (case-insensitively) against the repository
-        name.
+        ``search`` matches literal text case-insensitively against the
+        repository name, owner, or full ``owner/name`` identity.
         """
 
         filters: list[Any] = [
@@ -72,7 +72,19 @@ class RepositoryRepository:
         ]
 
         if search:
-            filters.append(Repository.name.ilike(f"%{search}%"))
+            escaped = (
+                search.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{escaped}%"
+            filters.append(
+                or_(
+                    Repository.name.ilike(pattern, escape="\\"),
+                    Repository.full_name.ilike(pattern, escape="\\"),
+                    Repository.owner.ilike(pattern, escape="\\"),
+                )
+            )
 
         if visibility:
             filters.append(
@@ -95,7 +107,7 @@ class RepositoryRepository:
         result = await self.db.execute(
             select(Repository)
             .where(*filters)
-            .order_by(Repository.name)
+            .order_by(func.lower(Repository.name), Repository.id)
             .offset((page - 1) * per_page)
             .limit(per_page)
         )

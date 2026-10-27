@@ -15,6 +15,8 @@ class IssueAnalysisResponse(BaseModel):
     issue_id: uuid.UUID
     status: str
     model_used: str
+    source_branch: str | None = None
+    source_revision: str | None = None
     problem_summary: str | None
     possible_cause: str | None
     severity: str | None

@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { leaveOnboarding } from "../utils/onboardingExitPolicy";
 
 /**
  * Intercepts the browser/hardware back action while the user is on a
  * configuration screen and asks for confirmation before leaving the
  * onboarding flow.
  *
- * Confirming sends the user back to the login screen. Declining keeps
- * them exactly where they were, with no navigation taking place.
+ * Confirming leaves setup for the Dashboard while preserving the signed-in
+ * session and saved onboarding state. Declining keeps the user exactly where
+ * they were, with no navigation taking place.
  */
 export function useBrowserBackGuard(enabled: boolean = true) {
   const navigate = useNavigate();
@@ -44,12 +46,14 @@ export function useBrowserBackGuard(enabled: boolean = true) {
 
   const confirmLeave = () => {
     setShowDialog(false);
-    navigate("/login", { replace: true });
+    leaveOnboarding(navigate);
   };
 
   const cancelLeave = () => {
     setShowDialog(false);
   };
 
-  return { showDialog, confirmLeave, cancelLeave };
+  const requestLeave = () => setShowDialog(true);
+
+  return { showDialog, requestLeave, confirmLeave, cancelLeave };
 }

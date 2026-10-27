@@ -77,6 +77,7 @@ class WorkflowRunResponse(BaseModel):
     issue_number: int
     issue_title: str
     plan_id: uuid.UUID
+    source_branch: str | None = None
     source_revision: str | None = None
     status: str
     current_stage: str | None
