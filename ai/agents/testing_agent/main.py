@@ -5,7 +5,7 @@ from typing import Any
 
 from ai.agents.post_change_schemas import TestingResult
 from ai.agents.testing_agent.workspace import TestingWorkspace
-from ai.execution import DockerExecutionError, DockerTestRunner
+from ai.execution import DockerExecutionError, DockerTestRunner, build_python_execution_plan
 
 
 ISOLATION_DESCRIPTION = (
@@ -27,7 +27,8 @@ class TestingAgent:
         if any(path.endswith(".py") for path in paths):
             recommendations.append("Run Python syntax validation and the approved staged pytest files in the isolated runner.")
         if any(path.endswith((".ts", ".tsx", ".js", ".mjs", ".cjs")) for path in paths):
-            recommendations.append("Run allowlisted JavaScript syntax or TypeScript project checks using existing staged configuration and dependencies.")
+            limitations.append("JavaScript and TypeScript runtime profiles are not enabled in Batch B.")
+            recommendations.append("Run the approved JavaScript or TypeScript checks in a separately configured disposable environment.")
         if any(path.endswith((".kt", ".kts", ".xml")) for path in paths):
             limitations.append("Android/Kotlin compilation and instrumented tests require a separately approved Android runner.")
             recommendations.append("Run the approved Android unit and instrumented suites in a disposable Android build environment.")
@@ -58,50 +59,27 @@ class TestingAgent:
     ) -> TestingResult:
         baseline = self.analyze(changes)
         artifacts = workspace.files
-        commands: list[list[str]] = []
-
-        python_paths = sorted(path for path in artifacts if path.endswith(".py"))
-        if python_paths:
-            commands.append(["python", "-m", "compileall", "-q", "."])
-            test_paths = [
-                path for path in python_paths
-                if PurePosixPath(path).name.startswith("test_")
-                or PurePosixPath(path).name.endswith("_test.py")
-            ][:12]
-            if test_paths:
-                commands.append(["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", *test_paths])
-
-        changed_javascript = sorted(
-            path for path in workspace.changed_files
-            if path in artifacts and path.endswith((".js", ".mjs", ".cjs"))
-        )
-        for path in changed_javascript[: max(0, 4 - len(commands))]:
-            commands.append(["node", "--check", path])
-
-        changed_typescript = any(path.endswith((".ts", ".tsx")) for path in workspace.changed_files)
-        if changed_typescript and "tsconfig.json" in artifacts and len(commands) < 4:
-            commands.append([
-                "tsc", "--noEmit", "--pretty", "false", "--incremental", "false",
-                "--project", "tsconfig.json",
-            ])
-
-        if not commands:
+        plan = build_python_execution_plan(runner.profile, artifacts)
+        if not plan.steps:
             limitations = list(baseline.limitations)
-            if changed_typescript and "tsconfig.json" not in artifacts:
-                limitations.append("TypeScript verification requires an approved tsconfig.json in the materialized scope.")
+            limitations.append("Batch B executes only the approved Python profile; other language profiles remain unavailable.")
             return baseline.model_copy(update={
-                "summary": "The proposal workspace was verified, but no allowlisted command supports its staged files.",
-                "execution_environment": "Approved runner available; no supported command was selected.",
+                "summary": "The proposal workspace was verified, but it contains no Python files supported by the approved profile.",
+                "execution_environment": "Approved Python profile available; no supported phase was selected.",
                 "execution_availability": "available",
                 "proposal_verification": "verified",
                 "source_revision": workspace.source_revision,
                 "workspace_digest": workspace.digest,
                 "verified_files": workspace.changed_files,
                 "limitations": limitations,
+                "evidence_schema_version": 2,
+                "runtime_profile_id": runner.profile.profile_id,
+                "runtime_profile_version": runner.profile.version,
+                "verified_image_digest": runner.profile.image_digest,
             })
 
         try:
-            results = runner.run(artifacts, commands)
+            results = runner.run(artifacts, plan)
         except DockerExecutionError as error:
             return baseline.model_copy(update={
                 "summary": f"The proposed-code workspace was verified, but isolated execution was unavailable: {error}",
@@ -110,14 +88,25 @@ class TestingAgent:
                 "source_revision": workspace.source_revision,
                 "workspace_digest": workspace.digest,
                 "verified_files": workspace.changed_files,
+                "evidence_schema_version": 2,
+                "runtime_profile_id": runner.profile.profile_id,
+                "runtime_profile_version": runner.profile.version,
+                "verified_image_digest": runner.profile.image_digest,
+                "runner_unavailable_reason": str(error),
             })
 
+        compile_phase = next((item for item in results if item.phase == "compilation"), None)
+        test_phase = next((item for item in results if item.phase == "pytest"), None)
         failed = next((item for item in results if item.status != "passed"), None)
-        pytest_ran = any(result.command.startswith("python -m pytest ") for result in results)
+        pytest_ran = test_phase is not None and test_phase.status in {"passed", "failed", "timed_out"}
         if failed:
+            cancelled = failed.status == "cancelled"
             return TestingResult(
                 status="failed",
-                summary=f"Isolated proposed-code validation failed during: {failed.command}",
+                summary=(
+                    f"Isolated proposed-code validation was cancelled during: {failed.command}"
+                    if cancelled else f"Isolated proposed-code validation failed during: {failed.command}"
+                ),
                 recommended_tests=baseline.recommended_tests,
                 commands=results,
                 coverage_percent=None,
@@ -130,6 +119,13 @@ class TestingAgent:
                 workspace_digest=workspace.digest,
                 verified_files=workspace.changed_files,
                 limitations=baseline.limitations,
+                evidence_schema_version=2,
+                runtime_profile_id=runner.profile.profile_id,
+                runtime_profile_version=runner.profile.version,
+                verified_image_digest=runner.profile.image_digest,
+                compile_phase=compile_phase,
+                test_phase=test_phase,
+                cancellation_reason="The exact in-process runner attempt was cancelled." if cancelled else None,
             )
         return TestingResult(
             status="passed" if pytest_ran else "not_run",
@@ -150,4 +146,10 @@ class TestingAgent:
             workspace_digest=workspace.digest,
             verified_files=workspace.changed_files,
             limitations=baseline.limitations,
+            evidence_schema_version=2,
+            runtime_profile_id=runner.profile.profile_id,
+            runtime_profile_version=runner.profile.version,
+            verified_image_digest=runner.profile.image_digest,
+            compile_phase=compile_phase,
+            test_phase=test_phase,
         )
