@@ -25,9 +25,10 @@ from ai.execution import (
     kotlin_runtime_profile,
     python_runtime_profile,
     rust_runtime_profile,
+    typescript_runtime_profile,
     workspace_digest,
 )
-from ai.execution.docker_runner import _go_test_counts
+from ai.execution.docker_runner import _go_test_counts, _rust_summary_count
 
 
 SOURCE = "a" * 40
@@ -67,7 +68,7 @@ def test_header_only_and_kotlin_script_changes_remain_visible_but_unsupported():
     ]
 
 
-def test_java_plan_is_exact_and_rejects_build_tools_or_mixed_kotlin():
+def test_java_plan_is_exact_and_rejects_build_tools():
     profile = java_runtime_profile(DIGESTS["java"])
     artifacts = {"src/Example.java": "final class Example {}"}
     plan = build_java_execution_plan(profile, artifacts)
@@ -78,8 +79,8 @@ def test_java_plan_is_exact_and_rejects_build_tools_or_mixed_kotlin():
     with pytest.raises(ExecutionPlanError) as build_error:
         build_java_execution_plan(profile, {**artifacts, "pom.xml": "<project/>"})
     assert build_error.value.reason_code == "unsupported_project"
-    with pytest.raises(ExecutionPlanError, match="joint classpath"):
-        build_java_execution_plan(profile, {**artifacts, "Other.kt": "class Other"})
+    mixed_plan = build_java_execution_plan(profile, {**artifacts, "Other.kt": "class Other"})
+    assert mixed_plan.steps[0].selected_files == ("src/Example.java",)
 
 
 def test_kotlin_jvm_plan_is_exact_and_android_or_gradle_fails_closed():
@@ -95,6 +96,36 @@ def test_kotlin_jvm_plan_is_exact_and_android_or_gradle_fails_closed():
     assert android_error.value.reason_code == "unsupported_project"
     with pytest.raises(ExecutionPlanError, match="Gradle"):
         build_kotlin_execution_plan(profile, {"Value.kt": "class Value", "build.gradle.kts": "plugins {}"})
+
+
+def test_java_and_kotlin_bounded_entry_point_tests_have_exact_commands():
+    java = build_java_execution_plan(java_runtime_profile(DIGESTS["java"]), {
+        "src/example/ValueTest.java": (
+            "package example; public final class ValueTest { "
+            "public static void main(String[] args) { if (1 + 1 != 2) throw new AssertionError(); } }"
+        ),
+    })
+    assert [step.phase for step in java.steps] == ["compilation", "java_test"]
+    assert java.steps[1].argv == ("java", "-cp", "/scratch", "example.ValueTest")
+
+    kotlin = build_kotlin_execution_plan(kotlin_runtime_profile(DIGESTS["kotlin"]), {
+        "src/example/valueTest.kt": "package example\nfun main() { check(1 + 1 == 2) }\n",
+    })
+    assert [step.phase for step in kotlin.steps] == ["compilation", "kotlin_test"]
+    assert kotlin.steps[1].argv == (
+        "kotlin", "-classpath", "/scratch/devpilot-kotlin.jar", "example.ValueTestKt",
+    )
+
+
+@pytest.mark.parametrize("builder,profile,artifacts,message", [
+    (build_java_execution_plan, java_runtime_profile(DIGESTS["java"]),
+     {"ValueTest.java": "class ValueTest {}"}, "public static void main"),
+    (build_kotlin_execution_plan, kotlin_runtime_profile(DIGESTS["kotlin"]),
+     {"ValueTest.kt": "class ValueTest"}, "top-level fun main"),
+])
+def test_jvm_test_named_files_without_approved_entry_points_fail_closed(builder, profile, artifacts, message):
+    with pytest.raises(ExecutionPlanError, match=message):
+        builder(profile, artifacts)
 
 
 def test_go_plan_is_one_offline_package_with_separate_compile_and_test_phases():
@@ -135,6 +166,14 @@ def test_go_json_counts_are_measured_per_test_only():
     assert _go_test_counts("not json") == (None, None, None)
 
 
+def test_go_test_file_without_eligible_test_function_remains_compile_only():
+    plan = build_go_execution_plan(go_runtime_profile(DIGESTS["go"]), {
+        "value.go": "package value\nfunc Value() int { return 1 }\n",
+        "value_test.go": "package value\nfunc helper() {}\n",
+    })
+    assert [step.phase for step in plan.steps] == ["compilation"]
+
+
 def test_rust_is_single_file_compiler_only_and_rejects_cargo_or_external_reads():
     profile = rust_runtime_profile(DIGESTS["rust"])
     plan = build_rust_execution_plan(profile, {"lib.rs": "pub fn value() -> i32 { 1 }"})
@@ -147,6 +186,22 @@ def test_rust_is_single_file_compiler_only_and_rejects_cargo_or_external_reads()
     assert cargo_error.value.reason_code == "unsupported_project"
     with pytest.raises(ExecutionPlanError, match="include macros"):
         build_rust_execution_plan(profile, {"lib.rs": 'const X: &str = include_str!("../secret");'})
+
+
+def test_rust_test_harness_is_compiled_and_executed_with_measured_summary():
+    profile = rust_runtime_profile(DIGESTS["rust"])
+    plan = build_rust_execution_plan(profile, {
+        "lib.rs": "#[test]\nfn adds() { assert_eq!(1 + 1, 2); }\n",
+    })
+    assert [step.phase for step in plan.steps] == ["compilation", "rust_test"]
+    assert plan.steps[0].argv == (
+        "rustc", "--edition=2021", "--test", "-o", "/scratch/devpilot-rust-test", "lib.rs",
+    )
+    assert plan.steps[1].argv == ("/scratch/devpilot-rust-test", "--test-threads=1")
+    output = "test result: ok. 2 passed; 1 failed; 3 ignored; 0 measured; 0 filtered out"
+    assert _rust_summary_count(output, "passed") == 2
+    assert _rust_summary_count(output, "failed") == 1
+    assert _rust_summary_count(output, "ignored") == 3
 
 
 def test_c_plan_uses_fixed_flags_and_validates_local_and_system_headers():
@@ -177,6 +232,37 @@ def test_cpp_plan_is_separate_cxx20_contract_and_rejects_build_scripts():
     with pytest.raises(ExecutionPlanError) as cmake:
         build_cpp_execution_plan(profile, {"value.cpp": "int x;", "CMakeLists.txt": "project(x)"})
     assert cmake.value.reason_code == "unsupported_project"
+
+
+@pytest.mark.parametrize("builder,profile,artifacts,compile_argv,test_argv", [
+    (build_c_execution_plan, c_runtime_profile(DIGESTS["c"]),
+     {"value.c": "int value(void){return 1;}", "value_test.c": "int value(void); int main(void){return value()!=1;}"},
+     ("gcc", "-std=c17", "-Wall", "-Wextra", "-Wpedantic", "value.c", "value_test.c",
+      "-o", "/scratch/devpilot-c-test"),
+     ("/scratch/devpilot-c-test",)),
+    (build_cpp_execution_plan, cpp_runtime_profile(DIGESTS["cpp"]),
+     {"value.cpp": "int value(){return 1;}", "value_test.cpp": "int value(); int main(){return value()!=1;}"},
+     ("g++", "-std=c++20", "-Wall", "-Wextra", "-Wpedantic", "value.cpp", "value_test.cpp",
+      "-o", "/scratch/devpilot-cpp-test"),
+     ("/scratch/devpilot-cpp-test",)),
+])
+def test_native_test_entry_points_are_linked_and_executed_exactly(
+    builder, profile, artifacts, compile_argv, test_argv,
+):
+    plan = builder(profile, artifacts)
+    assert [step.phase for step in plan.steps] == ["compilation", f"{profile.language}_test"]
+    assert plan.steps[0].argv == compile_argv
+    assert plan.steps[1].argv == test_argv
+    assert profile.scratch_execution is True
+
+
+def test_native_test_contract_rejects_multiple_entry_points():
+    profile = c_runtime_profile(DIGESTS["c"])
+    with pytest.raises(ExecutionPlanError, match="second main"):
+        build_c_execution_plan(profile, {
+            "app.c": "int main(void){return 0;}",
+            "app_test.c": "int main(void){return 0;}",
+        })
 
 
 @pytest.mark.parametrize("profile, artifacts", [
@@ -221,11 +307,41 @@ def test_compiler_only_languages_remain_not_run_but_go_tests_can_pass():
     assert java_result.language_results[0].test_status == "not_run"
     assert java_result.language_results[0].toolchain == "OpenJDK javac 21.0.6"
 
-    go_files = {"a.go": "package a", "a_test.go": "package a"}
+    go_files = {
+        "a.go": "package a",
+        "a_test.go": "package a\nimport \"testing\"\nfunc TestA(t *testing.T) {}",
+    }
     go_workspace = TestingWorkspace(go_files, list(go_files), SOURCE, "y" * 64)
     go_result = TestingAgent().execute([], {"go": FakeRunner(go_runtime_profile(DIGESTS["go"]))}, go_workspace)
     assert go_result.status == "passed"
     assert go_result.regression_status == "passed"
+
+
+@pytest.mark.parametrize("language,profile,files", [
+    ("java", java_runtime_profile(DIGESTS["java"]), {
+        "ValueTest.java": "public class ValueTest { public static void main(String[] args) {} }",
+    }),
+    ("kotlin", kotlin_runtime_profile(DIGESTS["kotlin"]), {
+        "ValueTest.kt": "fun main() { check(true) }",
+    }),
+    ("rust", rust_runtime_profile(DIGESTS["rust"]), {
+        "value.rs": "#[test]\nfn value() { assert_eq!(1, 1); }",
+    }),
+    ("c", c_runtime_profile(DIGESTS["c"]), {
+        "value_test.c": "int main(void){return 0;}",
+    }),
+    ("cpp", cpp_runtime_profile(DIGESTS["cpp"]), {
+        "value_test.cpp": "int main(){return 0;}",
+    }),
+])
+def test_bounded_compiled_entry_point_tests_aggregate_as_executed(language, profile, files):
+    result = TestingAgent().execute([], {language: FakeRunner(profile)}, TestingWorkspace(
+        files, list(files), SOURCE, "v" * 64,
+    ))
+    assert result.status == "passed"
+    assert result.regression_status == "passed"
+    assert result.language_results[0].compile_status == "passed"
+    assert result.language_results[0].test_status == "passed"
 
 
 def test_unsupported_android_project_is_truthful_and_never_invokes_runner():
@@ -239,12 +355,21 @@ def test_unsupported_android_project_is_truthful_and_never_invokes_runner():
 
 def test_overall_command_budget_rejects_every_planned_profile_before_execution():
     files = {f"web/f{index}.js": "module.exports = 1" for index in range(12)}
+    files["web/f0.test.js"] = files.pop("web/f0.js")
     files.update({f"native/f{index}.c": "int value(void){return 1;}" for index in range(4)})
-    files["app.py"] = "value = 1\n"
+    files["test_app.py"] = "def test_value(): assert True\n"
+    files.update({
+        f"jvm/Value{index}Test.java": (
+            f"public class Value{index}Test {{ public static void main(String[] args) {{}} }}"
+        ) for index in range(4)
+    })
+    files["jvm/ValueTest.kt"] = "fun main() { check(true) }"
     runners = {
         "python": FakeRunner(python_runtime_profile("sha256:" + "a" * 64)),
         "javascript": FakeRunner(javascript_runtime_profile("sha256:" + "b" * 64)),
         "c": FakeRunner(c_runtime_profile(DIGESTS["c"])),
+        "java": FakeRunner(java_runtime_profile(DIGESTS["java"])),
+        "kotlin": FakeRunner(kotlin_runtime_profile(DIGESTS["kotlin"])),
     }
     workspace = TestingWorkspace(files, list(files), SOURCE, "z" * 64)
     result = TestingAgent().execute([], runners, workspace)
@@ -263,3 +388,35 @@ def test_cleanup_failure_is_a_failed_language_result():
     result = TestingAgent().execute([], {"java": runner}, TestingWorkspace(files, list(files), SOURCE, "q" * 64))
     assert result.status == "failed"
     assert result.language_results[0].reason_code == "runtime_error"
+
+
+def test_minimal_nine_language_test_plan_fits_bounded_aggregate_and_all_results_remain_independent():
+    files = {
+        "test_app.py": "def test_ok(): assert True\n",
+        "web.test.cjs": "const test=require('node:test'); test('ok',()=>{});",
+        "typed.test.ts": "if (1 + 1 !== 2) throw new Error('failed');",
+        "tsconfig.json": '{"files":["typed.test.ts"]}',
+        "ValueTest.java": "public class ValueTest { public static void main(String[] args) {} }",
+        "KotlinTest.kt": "fun main() { check(true) }",
+        "value.go": "package value\nfunc Value() int { return 1 }",
+        "value_test.go": "package value\nimport \"testing\"\nfunc TestValue(t *testing.T) {}",
+        "value.rs": "#[test]\nfn value() { assert_eq!(1, 1); }",
+        "value_test.c": "int main(void){return 0;}",
+        "value_test.cpp": "int main(){return 0;}",
+    }
+    runners = {
+        "python": FakeRunner(python_runtime_profile("sha256:" + "a" * 64)),
+        "javascript": FakeRunner(javascript_runtime_profile("sha256:" + "b" * 64)),
+        "typescript": FakeRunner(typescript_runtime_profile("sha256:" + "c" * 64)),
+        "java": FakeRunner(java_runtime_profile(DIGESTS["java"])),
+        "kotlin": FakeRunner(kotlin_runtime_profile(DIGESTS["kotlin"])),
+        "go": FakeRunner(go_runtime_profile(DIGESTS["go"])),
+        "rust": FakeRunner(rust_runtime_profile(DIGESTS["rust"])),
+        "c": FakeRunner(c_runtime_profile(DIGESTS["c"])),
+        "cpp": FakeRunner(cpp_runtime_profile(DIGESTS["cpp"])),
+    }
+    result = TestingAgent().execute([], runners, TestingWorkspace(files, list(files), SOURCE, "n" * 64))
+    assert result.status == "passed"
+    assert [item.language for item in result.language_results] == list(runners)
+    assert all(item.test_status == "passed" for item in result.language_results)
+    assert sum(len(item.phases) for item in result.language_results) == 19

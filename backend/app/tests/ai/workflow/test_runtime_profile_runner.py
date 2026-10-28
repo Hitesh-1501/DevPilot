@@ -15,7 +15,9 @@ from ai.execution import (
     RunnerLimits,
     build_python_execution_plan,
     build_go_execution_plan,
+    build_java_execution_plan,
     go_runtime_profile,
+    java_runtime_profile,
     python_runtime_profile,
     workspace_digest,
 )
@@ -64,6 +66,10 @@ def _docker_run_result(args, **kwargs):
         return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
     if args[:2] == ["docker", "kill"]:
         return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+    if args[:3] == ["docker", "volume", "create"]:
+        return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+    if args[:3] == ["docker", "volume", "rm"]:
+        return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
     raise AssertionError(args)
 
 
@@ -92,9 +98,13 @@ def test_runner_uses_digest_no_pull_and_isolation_flags(monkeypatch):
     artifacts = {"app.py": "value = 1\n"}
     plan, digest = _bound_plan(profile, artifacts)
     captured: list[str] = []
+    calls: list[list[str]] = []
 
     monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
-    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
+    def run(args, **kwargs):
+        calls.append(args)
+        return _docker_run_result(args, **kwargs)
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", run)
     _workspace_temp(monkeypatch)
 
     def popen(args, **kwargs):
@@ -112,7 +122,10 @@ def test_runner_uses_digest_no_pull_and_isolation_flags(monkeypatch):
     assert "ALL" == captured[captured.index("--cap-drop") + 1]
     assert DIGEST in captured
     assert not any("DOCKER_HOST=" in item for item in captured)
-    assert any(item.startswith("/scratch:rw,noexec,nosuid,nodev") for item in captured)
+    scratch_mount = next(item for item in captured if item.startswith("type=volume,source=devpilot-testing-scratch-"))
+    assert scratch_mount.endswith(",target=/scratch,volume-nocopy")
+    create = next(args for args in calls if args[:3] == ["docker", "volume", "create"])
+    assert "o=size=16m,noexec,nosuid,nodev,mode=1770,uid=65532,gid=65532" in create
 
 
 def test_go_runner_uses_isolated_executable_scratch_and_offline_environment(monkeypatch):
@@ -134,9 +147,36 @@ def test_go_runner_uses_isolated_executable_scratch_and_offline_environment(monk
     monkeypatch.setattr("ai.execution.docker_runner.subprocess.Popen", popen)
     result = _run(runner, artifacts, plan, digest)[0]
     assert result.status == "passed"
-    assert any(item.startswith("/scratch:rw,exec,nosuid,nodev") for item in captured)
+    assert any(item.startswith("type=volume,source=devpilot-testing-scratch-") for item in captured)
     assert "GOPROXY=off" in captured
     assert "GOSUMDB=off" in captured
+
+
+def test_scratch_volume_is_attempt_scoped_exec_policy_and_removed(monkeypatch):
+    profile = go_runtime_profile(DIGEST)
+    artifacts = {"app.go": "package app\n"}
+    digest = workspace_digest(SOURCE, artifacts)
+    plan = build_go_execution_plan(profile, artifacts, source_revision=SOURCE, workspace=digest)
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    def run(args, **kwargs):
+        calls.append(args)
+        return _docker_run_result(args, **kwargs)
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", run)
+    _workspace_temp(monkeypatch)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: FakeProcess(),
+    )
+
+    result = _run(DockerTestRunner(profile), artifacts, plan, digest)[0]
+    create = next(args for args in calls if args[:3] == ["docker", "volume", "create"])
+    remove = next(args for args in calls if args[:3] == ["docker", "volume", "rm"])
+    assert "o=size=16m,exec,nosuid,nodev,mode=1770,uid=65532,gid=65532" in create
+    assert create[-1] == remove[-1]
+    assert create[-1].startswith("devpilot-testing-scratch-")
+    assert result.cleanup_succeeded is True
 
 
 def test_runner_refuses_local_image_digest_mismatch(monkeypatch):
@@ -277,3 +317,53 @@ def test_cleanup_failure_is_recorded_without_hiding_command_result(monkeypatch):
     assert result.cleanup_attempted is True
     assert result.cleanup_succeeded is False
     assert result.cleanup_error
+
+
+def test_scratch_volume_cleanup_failure_is_recorded(monkeypatch):
+    runner = DockerTestRunner(python_runtime_profile(DIGEST))
+    artifacts = {"app.py": "value = 1\n"}
+    plan, digest = _bound_plan(runner.profile, artifacts)
+
+    def run(args, **kwargs):
+        if args[:3] == ["docker", "volume", "rm"]:
+            return subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"volume busy")
+        return _docker_run_result(args, **kwargs)
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", run)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: FakeProcess(),
+    )
+    _workspace_temp(monkeypatch)
+    result = _run(runner, artifacts, plan, digest)[0]
+
+    assert result.status == "passed"
+    assert result.cleanup_succeeded is False
+    assert "scratch volume" in (result.cleanup_error or "")
+
+
+def test_custom_entry_point_exit_success_does_not_fabricate_test_counts(monkeypatch):
+    profile = java_runtime_profile(DIGEST)
+    runner = DockerTestRunner(profile)
+    artifacts = {
+        "ValueTest.java": "public class ValueTest { public static void main(String[] args) {} }",
+    }
+    digest = workspace_digest(SOURCE, artifacts)
+    plan = build_java_execution_plan(profile, artifacts, source_revision=SOURCE, workspace=digest)
+    outputs = iter((b"", b"1 passed\n"))
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
+    monkeypatch.setattr(
+        "ai.execution.docker_runner.subprocess.Popen",
+        lambda *args, **kwargs: FakeProcess(next(outputs)),
+    )
+    _workspace_temp(monkeypatch)
+    result = _run(runner, artifacts, plan, digest)[-1]
+
+    assert result.phase == "java_test"
+    assert result.status == "passed"
+    assert result.passed_count is None
+    assert result.failed_count is None
+    assert result.skipped_count is None

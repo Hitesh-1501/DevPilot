@@ -90,6 +90,46 @@ def test_typescript_plan_is_exact_and_tsx_is_explicitly_bounded():
     assert plan.steps[0].selected_files == ("app.ts", "view.tsx")
 
 
+def test_typescript_test_entry_is_emitted_and_executed_with_exact_server_commands():
+    profile = typescript_runtime_profile(TS_DIGEST)
+    artifacts = {
+        "math.ts": "export const add = (a: number, b: number) => a + b;",
+        "math.test.ts": "import { add } from './math'; if (add(1, 2) !== 3) throw new Error('failed');",
+        "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["math.ts","math.test.ts"]}',
+    }
+    plan = build_typescript_execution_plan(profile, artifacts)
+    assert [step.phase for step in plan.steps] == ["typecheck", "compilation", "typescript_test"]
+    assert plan.steps[1].argv == (
+        "tsc", "--pretty", "false", "--incremental", "false", "--project", "tsconfig.json",
+        "--noEmit", "false", "--noEmitOnError", "true", "--module", "commonjs",
+        "--moduleResolution", "node", "--target", "ES2022", "--outDir", "/scratch/typescript",
+        "--rootDir", ".", "--sourceMap", "false", "--declaration", "false",
+    )
+    assert plan.steps[2].argv == ("node", "/scratch/typescript/math.test.js")
+    assert plan.steps[2].selected_files == ("math.test.ts",)
+
+
+@pytest.mark.parametrize("source, message", [
+    ("import fs from 'node:fs';", "relative imports only"),
+    ("import { x } from '../outside';", "escapes the bounded workspace"),
+    ("import { x } from './missing';", "not an approved staged source"),
+])
+def test_typescript_test_runtime_rejects_external_or_unverified_imports(source, message):
+    profile = typescript_runtime_profile(TS_DIGEST)
+    artifacts = {
+        "src/value.test.ts": source,
+        "tsconfig.json": '{"files":["src/value.test.ts"]}',
+    }
+    with pytest.raises(ExecutionPlanError, match=message):
+        build_typescript_execution_plan(profile, artifacts)
+
+
+def test_typescript_without_eligible_test_files_remains_typecheck_only():
+    profile = typescript_runtime_profile(TS_DIGEST)
+    artifacts = {"value.ts": "export const value = 1;", "tsconfig.json": '{"files":["value.ts"]}'}
+    assert [step.phase for step in build_typescript_execution_plan(profile, artifacts).steps] == ["typecheck"]
+
+
 def test_typescript_config_cannot_hide_an_unlisted_staged_source():
     profile = typescript_runtime_profile(TS_DIGEST)
     artifacts = {
@@ -191,6 +231,21 @@ def test_typescript_success_is_typecheck_only_not_test_success():
     assert result.status == "not_run"
     assert result.language_results[0].compile_status == "passed"
     assert result.language_results[0].test_status == "not_run"
+
+
+def test_typescript_entry_point_execution_is_aggregated_as_actual_test():
+    files = {
+        "value.test.ts": "if (1 + 1 !== 2) throw new Error('failed');",
+        "tsconfig.json": '{"files":["value.test.ts"]}',
+    }
+    workspace = TestingWorkspace(files=files, changed_files=list(files), source_revision="a" * 40, digest="d" * 64)
+    result = TestingAgent().execute([], {
+        "typescript": FakeLanguageRunner(typescript_runtime_profile(TS_DIGEST)),
+    }, workspace)
+    assert result.status == "passed"
+    assert result.regression_status == "passed"
+    assert result.language_results[0].test_status == "passed"
+    assert result.language_results[0].reason_code == "completed"
 
 
 def test_runner_rejects_forged_source_and_workspace_binding():

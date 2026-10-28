@@ -60,3 +60,28 @@ def test_typescript_typecheck_runs_without_claiming_tests():
     assert results[0].phase == "typecheck"
     assert results[0].status == "passed"
     assert results[0].passed_count is None
+
+
+def test_typescript_bounded_entry_point_test_executes_after_emit():
+    runner = DockerTestRunner(typescript_runtime_profile(os.environ.get("TEST_RUNNER_TYPESCRIPT_IMAGE_DIGEST")))
+    artifacts = {
+        "value.ts": "export const value = () => 1;",
+        "value.test.ts": "import { value } from './value'; if (value() !== 1) throw new Error('failed');",
+        "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["value.ts","value.test.ts"]}',
+    }
+    results = _run(runner, artifacts, build_typescript_execution_plan)
+    assert [item.phase for item in results] == ["typecheck", "compilation", "typescript_test"]
+    assert results[-1].status == "passed"
+    assert results[-1].passed_count is None
+
+
+def test_typescript_bounded_entry_point_failure_is_not_reported_as_passed():
+    runner = DockerTestRunner(typescript_runtime_profile(os.environ.get("TEST_RUNNER_TYPESCRIPT_IMAGE_DIGEST")))
+    artifacts = {
+        "value.test.ts": "throw new Error('expected failure');",
+        "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["value.test.ts"]}',
+    }
+    results = _run(runner, artifacts, build_typescript_execution_plan)
+    assert results[-1].phase == "typescript_test"
+    assert results[-1].status == "failed"
+    assert results[-1].exit_code not in {None, 0}
