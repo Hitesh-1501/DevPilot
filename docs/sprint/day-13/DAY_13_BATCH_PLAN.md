@@ -81,6 +81,8 @@ Stop after web-language profiles and UI/API compatibility are verified.
 
 ## Batch D — Compiled and systems language profiles
 
+**Implementation status (2026-10-27): PARTIAL ACCEPTANCE — ENVIRONMENT BLOCKED.** Bounded Java, Kotlin/JVM, Go, Rust, C, and C++ profiles, deterministic mixed-language planning, schema-version-4 evidence, backend wiring, frontend presentation, provisioning recipes, and deterministic regressions are implemented. Required real Docker, persisted API/database, and authenticated-browser evidence remains blocked. See `DAY_13_BATCH_D_COMPILED_LANGUAGE_AUDIT.md`, `DAY_13_COMPILED_LANGUAGE_ACCEPTANCE_MATRIX.md`, and `DAY_13_BATCH_BC_REMAINING_VERIFICATION.md`.
+
 ### Scope
 
 - Implement, in separate reviewable increments, Java, Kotlin/JVM, Go, Rust, C, and C++ profiles in the order documented in the language matrix.
