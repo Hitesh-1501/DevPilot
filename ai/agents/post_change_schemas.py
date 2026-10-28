@@ -56,7 +56,10 @@ class TestCommandResult(BaseModel):
     exit_code: int | None = None
     duration_ms: int = Field(ge=0)
     output: str = Field(default="", max_length=20_000)
-    phase: Literal["compilation", "pytest", "syntax", "node_test", "typecheck", "go_test"] | None = None
+    phase: Literal[
+        "compilation", "pytest", "syntax", "node_test", "typecheck", "typescript_test",
+        "java_test", "kotlin_test", "go_test", "rust_test", "c_test", "cpp_test",
+    ] | None = None
     language: Literal["python", "javascript", "typescript", "java", "kotlin", "go", "rust", "c", "cpp"] | None = None
     argv: list[str] = Field(default_factory=list, max_length=30)
     selected_files: list[str] = Field(default_factory=list, max_length=20)

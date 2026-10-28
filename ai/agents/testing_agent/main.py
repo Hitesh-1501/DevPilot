@@ -19,6 +19,8 @@ ISOLATION_DESCRIPTION = (
     "Disposable Docker container; non-root, network disabled, read-only root, "
     "bounded CPU/memory/PIDs/disk/time/output."
 )
+MAX_WORKFLOW_COMMANDS = 24
+WORKFLOW_DEADLINE_SECONDS = 90
 
 
 def _dependency_missing(language: str, output: str) -> bool:
@@ -87,7 +89,7 @@ class TestingAgent:
         slots: list[LanguageTestingResult | tuple[Any, Any, Any]] = []
         commands: list[TestCommandResult] = []
         unavailable_reasons: list[str] = []
-        execution_deadline = time.monotonic() + 90
+        execution_deadline = time.monotonic() + WORKFLOW_DEADLINE_SECONDS
 
         for detection in detections:
             if not detection.supported:
@@ -132,10 +134,11 @@ class TestingAgent:
 
         total_planned_commands = sum(len(plan.steps) for item in slots if isinstance(item, tuple)
                                      for plan in (item[2],))
-        if total_planned_commands > 16:
+        if total_planned_commands > MAX_WORKFLOW_COMMANDS:
             slots = [LanguageTestingResult(
                 language=item[0].language, status="not_run", reason_code="budget_exceeded",
-                summary=f"The complete mixed-language plan requires {total_planned_commands} commands, exceeding the 16-command workflow budget; no profile was started.",
+                summary=(f"The complete mixed-language plan requires {total_planned_commands} commands, "
+                         f"exceeding the {MAX_WORKFLOW_COMMANDS}-command workflow budget; no profile was started."),
                 detected_files=list(item[0].files), config_files=list(item[0].config_files),
                 runtime_profile_id=item[1].profile.profile_id,
                 runtime_profile_version=item[1].profile.version,
@@ -169,7 +172,10 @@ class TestingAgent:
             cleanup_failure = next((item for item in phase_results
                                     if item.cleanup_attempted and item.cleanup_succeeded is False), None)
             compile_phases = [item for item in phase_results if item.phase in {"compilation", "syntax", "typecheck"}]
-            test_phases = [item for item in phase_results if item.phase in {"pytest", "node_test", "go_test"}]
+            test_phases = [item for item in phase_results if item.phase in {
+                "pytest", "node_test", "typescript_test", "java_test", "kotlin_test",
+                "go_test", "rust_test", "c_test", "cpp_test",
+            }]
             compile_status = next((item.status for item in compile_phases if item.status != "passed"), "passed" if compile_phases else "not_run")
             test_status = next((item.status for item in test_phases if item.status != "passed"), "passed" if test_phases else "not_run")
             if failure or cleanup_failure:
@@ -179,7 +185,10 @@ class TestingAgent:
                 reason_code = "dependency_unavailable" if dependency_missing else (
                     "runtime_error" if cleanup_failure else
                     "timed_out" if failed_phase.status == "timed_out" else "cancelled" if failed_phase.status == "cancelled"
-                    else "test_failure" if failed_phase.phase in {"pytest", "node_test", "go_test"} else "compile_error"
+                    else "test_failure" if failed_phase.phase in {
+                        "pytest", "node_test", "typescript_test", "java_test", "kotlin_test",
+                        "go_test", "rust_test", "c_test", "cpp_test",
+                    } else "compile_error"
                 )
                 status = "failed"
                 summary = (f"{detection.language} validation completed but isolated cleanup was not confirmed."
@@ -207,7 +216,10 @@ class TestingAgent:
         regression_status = "failed" if any_test_failed else "passed" if all_tested else "not_run"
         profiles = [item for item in language_results if item.runtime_profile_id]
         compile_phase = next((item for item in commands if item.phase in {"compilation", "syntax", "typecheck"}), None)
-        test_phase = next((item for item in commands if item.phase in {"pytest", "node_test", "go_test"}), None)
+        test_phase = next((item for item in commands if item.phase in {
+            "pytest", "node_test", "typescript_test", "java_test", "kotlin_test",
+            "go_test", "rust_test", "c_test", "cpp_test",
+        }), None)
         limitations = list(baseline.limitations)
         limitations.extend(item.summary for item in language_results if item.status == "not_run")
         return TestingResult(

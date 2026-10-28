@@ -10,7 +10,10 @@ from typing import Literal, Mapping
 
 
 Language = Literal["python", "javascript", "typescript", "java", "kotlin", "go", "rust", "c", "cpp"]
-Phase = Literal["compilation", "pytest", "syntax", "node_test", "typecheck", "go_test"]
+Phase = Literal[
+    "compilation", "pytest", "syntax", "node_test", "typecheck", "typescript_test",
+    "java_test", "kotlin_test", "go_test", "rust_test", "c_test", "cpp_test",
+]
 
 PYTHON_PROFILE_ID = "python-pytest"
 JAVASCRIPT_PROFILE_ID = "javascript-node"
@@ -129,21 +132,22 @@ def javascript_runtime_profile(image_digest: str | None) -> RuntimeProfile:
 
 def typescript_runtime_profile(image_digest: str | None) -> RuntimeProfile:
     return _profile(profile_id=TYPESCRIPT_PROFILE_ID, language="typescript", image_digest=image_digest,
-                    toolchain="TypeScript 5.6.3", suffixes=(".ts", ".tsx"),
-                    phases=("typecheck",), tests_supported=False, max_commands=1)
+                    toolchain="TypeScript 5.6.3 / Node.js 22.14.0", suffixes=(".ts", ".tsx"),
+                    phases=("typecheck", "compilation", "typescript_test"),
+                    tests_supported=True, max_commands=6)
 
 
 def java_runtime_profile(image_digest: str | None) -> RuntimeProfile:
     return _profile(profile_id=JAVA_PROFILE_ID, language="java", image_digest=image_digest,
                     toolchain="OpenJDK javac 21.0.6", suffixes=(".java",),
-                    phases=("compilation",), tests_supported=False, max_commands=1,
+                    phases=("compilation", "java_test"), tests_supported=True, max_commands=5,
                     environment=(("HOME", "/tmp"),))
 
 
 def kotlin_runtime_profile(image_digest: str | None) -> RuntimeProfile:
     return _profile(profile_id=KOTLIN_PROFILE_ID, language="kotlin", image_digest=image_digest,
                     toolchain="Kotlin/JVM kotlinc 2.1.10 / JDK 21.0.6", suffixes=(".kt",),
-                    phases=("compilation",), tests_supported=False, max_commands=1,
+                    phases=("compilation", "kotlin_test"), tests_supported=True, max_commands=5,
                     environment=(("HOME", "/tmp"),))
 
 
@@ -159,23 +163,23 @@ def go_runtime_profile(image_digest: str | None) -> RuntimeProfile:
 
 def rust_runtime_profile(image_digest: str | None) -> RuntimeProfile:
     return _profile(profile_id=RUST_PROFILE_ID, language="rust", image_digest=image_digest,
-                    toolchain="rustc 1.85.0", suffixes=(".rs",), phases=("compilation",),
-                    tests_supported=False, max_commands=1,
-                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")))
+                    toolchain="rustc 1.85.0", suffixes=(".rs",), phases=("compilation", "rust_test"),
+                    tests_supported=True, max_commands=2,
+                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")), scratch_execution=True)
 
 
 def c_runtime_profile(image_digest: str | None) -> RuntimeProfile:
     return _profile(profile_id=C_PROFILE_ID, language="c", image_digest=image_digest,
-                    toolchain="GCC 14.2.0 / C17", suffixes=(".c",), phases=("compilation",),
-                    tests_supported=False, max_commands=4,
-                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")))
+                    toolchain="GCC 14.2.0 / C17", suffixes=(".c",), phases=("compilation", "c_test"),
+                    tests_supported=True, max_commands=4,
+                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")), scratch_execution=True)
 
 
 def cpp_runtime_profile(image_digest: str | None) -> RuntimeProfile:
     return _profile(profile_id=CPP_PROFILE_ID, language="cpp", image_digest=image_digest,
                     toolchain="G++ 14.2.0 / C++20", suffixes=(".cc", ".cpp", ".cxx"),
-                    phases=("compilation",), tests_supported=False, max_commands=4,
-                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")))
+                    phases=("compilation", "cpp_test"), tests_supported=True, max_commands=4,
+                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")), scratch_execution=True)
 
 
 def workspace_digest(source_revision: str, artifacts: Mapping[str, str]) -> str:
@@ -190,13 +194,13 @@ def detect_languages(artifacts: Mapping[str, str], changed_files: list[str]) -> 
     definitions = (
         ("python", (".py",), PYTHON_PROFILE_ID, ("compilation", "pytest")),
         ("javascript", (".js", ".mjs", ".cjs"), JAVASCRIPT_PROFILE_ID, ("syntax", "node_test")),
-        ("typescript", (".ts", ".tsx"), TYPESCRIPT_PROFILE_ID, ("typecheck",)),
-        ("java", (".java",), JAVA_PROFILE_ID, ("compilation",)),
-        ("kotlin", (".kt",), KOTLIN_PROFILE_ID, ("compilation",)),
+        ("typescript", (".ts", ".tsx"), TYPESCRIPT_PROFILE_ID, ("typecheck", "compilation", "typescript_test")),
+        ("java", (".java",), JAVA_PROFILE_ID, ("compilation", "java_test")),
+        ("kotlin", (".kt",), KOTLIN_PROFILE_ID, ("compilation", "kotlin_test")),
         ("go", (".go",), GO_PROFILE_ID, ("compilation", "go_test")),
-        ("rust", (".rs",), RUST_PROFILE_ID, ("compilation",)),
-        ("c", (".c",), C_PROFILE_ID, ("compilation",)),
-        ("cpp", (".cc", ".cpp", ".cxx"), CPP_PROFILE_ID, ("compilation",)),
+        ("rust", (".rs",), RUST_PROFILE_ID, ("compilation", "rust_test")),
+        ("c", (".c",), C_PROFILE_ID, ("compilation", "c_test")),
+        ("cpp", (".cc", ".cpp", ".cxx"), CPP_PROFILE_ID, ("compilation", "cpp_test")),
     )
     for language, suffixes, profile_id, phases in definitions:
         files = tuple(path for path in changed if path.endswith(suffixes))
@@ -298,6 +302,10 @@ def build_javascript_execution_plan(profile: RuntimeProfile, artifacts: Mapping[
 
 _UNSAFE_TSC_ROOT = {"extends", "references"}
 _UNSAFE_TSC_OPTIONS = {"baseUrl", "paths", "typeRoots", "types", "plugins", "outDir", "rootDir", "tsBuildInfoFile"}
+_UNSAFE_TSC_EMIT_OPTIONS = {
+    "allowImportingTsExtensions", "declaration", "declarationMap", "emitDeclarationOnly", "jsx",
+    "module", "moduleResolution", "noEmit", "outFile", "sourceMap",
+}
 
 
 def _validate_tsconfig(artifacts: Mapping[str, str]) -> tuple[str, ...]:
@@ -353,9 +361,82 @@ def build_typescript_execution_plan(profile: RuntimeProfile, artifacts: Mapping[
     if not paths:
         return _plan(profile, source_revision, workspace, [])
     selected = _validate_tsconfig(artifacts)
-    return _plan(profile, source_revision, workspace, [ExecutionStep(
+    steps = [ExecutionStep(
         "typecheck", ("tsc", "--noEmit", "--pretty", "false", "--incremental", "false", "--project", "tsconfig.json"), selected,
-    )])
+    )]
+    tests = tuple(path for path in selected if _is_test_path(path, (".ts",)))
+    if tests:
+        if len(tests) > 4:
+            raise ExecutionPlanError("TypeScript test selection exceeds the 4-file bound.",
+                                     reason_code="budget_exceeded")
+        if any(path.endswith(".tsx") for path in selected):
+            raise ExecutionPlanError("TSX emission is outside the bounded TypeScript test profile.",
+                                     reason_code="unsupported_project")
+        _validate_typescript_test_subset(artifacts, selected)
+        steps.append(ExecutionStep(
+            "compilation",
+            ("tsc", "--pretty", "false", "--incremental", "false", "--project", "tsconfig.json",
+             "--noEmit", "false", "--noEmitOnError", "true", "--module", "commonjs",
+             "--moduleResolution", "node", "--target", "ES2022", "--outDir", "/scratch/typescript",
+             "--rootDir", ".", "--sourceMap", "false", "--declaration", "false"),
+            selected,
+        ))
+        steps.extend(ExecutionStep(
+            "typescript_test", ("node", f"/scratch/typescript/{PurePosixPath(path).with_suffix('.js')}"), (path,),
+        ) for path in tests)
+    return _plan(profile, source_revision, workspace, steps)
+
+
+def _is_test_path(path: str, suffixes: tuple[str, ...]) -> bool:
+    name = PurePosixPath(path).name.casefold()
+    return path.endswith(suffixes) and (
+        name.startswith("test_") or any(name.endswith(pattern) for pattern in (
+            ".test.ts", ".spec.ts", "_test.ts", ".test.java", "test.java", "test.kt",
+            "_test.kt", "_test.rs", ".test.c", "_test.c", ".test.cc", ".test.cpp",
+            ".test.cxx", "_test.cc", "_test.cpp", "_test.cxx",
+        ))
+    )
+
+
+_TS_IMPORT_PATTERN = re.compile(
+    r"(?:\b(?:import|export)\s+(?:[^'\"]*?\s+from\s+)?|\brequire\s*\(|\bimport\s*\()"
+    r"['\"]([^'\"]+)['\"]"
+)
+
+
+def _validate_typescript_test_subset(artifacts: Mapping[str, str], selected: tuple[str, ...]) -> None:
+    raw = artifacts["tsconfig.json"]
+    config = json.loads(raw)
+    options = config.get("compilerOptions") or {}
+    unsafe = _UNSAFE_TSC_EMIT_OPTIONS.intersection(options)
+    if unsafe:
+        raise ExecutionPlanError(
+            f"TypeScript test emission does not allow compiler option: {sorted(unsafe)[0]}.",
+            reason_code="unsupported_project",
+        )
+    selected_set = set(selected)
+    for path in selected:
+        for specifier in _TS_IMPORT_PATTERN.findall(artifacts[path]):
+            if not specifier.startswith("./") and not specifier.startswith("../"):
+                raise ExecutionPlanError(
+                    f"TypeScript test execution supports verified relative imports only; found '{specifier}'.",
+                    reason_code="dependency_unavailable",
+                )
+            candidate = PurePosixPath(path).parent / specifier
+            if candidate.is_absolute() or ".." in candidate.parts:
+                raise ExecutionPlanError(
+                    f"TypeScript import '{specifier}' escapes the bounded workspace.",
+                    reason_code="unsupported_project",
+                )
+            candidates = {
+                str(candidate), str(candidate.with_suffix(".ts")), str(candidate.with_suffix(".tsx")),
+                str(candidate / "index.ts"), str(candidate / "index.tsx"),
+            }
+            if not candidates.intersection(selected_set):
+                raise ExecutionPlanError(
+                    f"TypeScript import '{specifier}' is not an approved staged source.",
+                    reason_code="dependency_unavailable",
+                )
 
 
 def _bounded_paths(artifacts: Mapping[str, str], suffixes: tuple[str, ...], *, language: str,
@@ -380,14 +461,32 @@ def build_java_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, s
         raise RuntimeProfileConfigurationError("The Java planner requires the approved Java profile.")
     _reject_build_files(artifacts, {"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
                         "Maven and Gradle projects are outside the compiler-only Java profile.")
-    if any(path.endswith(".kt") for path in artifacts):
-        raise ExecutionPlanError("Mixed Java/Kotlin compilation requires an unsupported joint classpath.",
-                                 reason_code="unsupported_project")
     paths = _bounded_paths(artifacts, (".java",), language="Java")
+    tests = tuple(path for path in paths if _is_test_path(path, (".java",)))
+    if len(tests) > 4:
+        raise ExecutionPlanError("Java test selection exceeds the 4-file bound.", reason_code="budget_exceeded")
+    test_classes: list[str] = []
+    for path in tests:
+        content = artifacts[path]
+        if not re.search(r"\bpublic\s+static\s+void\s+main\s*\(\s*String(?:\s*\[\s*\]|\.\.\.)", content):
+            raise ExecutionPlanError(
+                f"Java test entry point '{path}' must define public static void main(String[] args).",
+                reason_code="unsupported_project",
+            )
+        package_match = re.search(r"(?m)^\s*package\s+([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*;", content)
+        class_name = PurePosixPath(path).stem
+        if not re.search(rf"\bclass\s+{re.escape(class_name)}\b", content):
+            raise ExecutionPlanError(
+                f"Java test file '{path}' must declare a class matching its filename.",
+                reason_code="unsupported_project",
+            )
+        test_classes.append(f"{package_match.group(1)}.{class_name}" if package_match else class_name)
     steps = [] if not paths else [ExecutionStep(
         "compilation", ("javac", "-proc:none", "-implicit:none", "-classpath", "", "-sourcepath", "",
                         "-d", "/scratch", *paths), paths,
     )]
+    steps.extend(ExecutionStep("java_test", ("java", "-cp", "/scratch", class_name), (path,))
+                 for path, class_name in zip(tests, test_classes, strict=True))
     return _plan(profile, source_revision, workspace, steps)
 
 
@@ -408,13 +507,28 @@ def build_kotlin_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str,
                                  reason_code="unsupported_project")
     _reject_build_files(artifacts, {"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
                         "Gradle and Maven projects are outside the plain Kotlin/JVM profile.")
-    if any(path.endswith(".java") for path in artifacts):
-        raise ExecutionPlanError("Mixed Java/Kotlin compilation requires an unsupported joint classpath.",
-                                 reason_code="unsupported_project")
     paths = _bounded_paths(artifacts, (".kt",), language="Kotlin/JVM")
+    tests = tuple(path for path in paths if _is_test_path(path, (".kt",)))
+    if len(tests) > 4:
+        raise ExecutionPlanError("Kotlin test selection exceeds the 4-file bound.", reason_code="budget_exceeded")
+    test_classes: list[str] = []
+    for path in tests:
+        content = artifacts[path]
+        if not re.search(r"(?m)^\s*fun\s+main\s*\(", content):
+            raise ExecutionPlanError(
+                f"Kotlin test entry point '{path}' must define a top-level fun main(...).",
+                reason_code="unsupported_project",
+            )
+        package_match = re.search(r"(?m)^\s*package\s+([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*)\s*$", content)
+        stem = PurePosixPath(path).stem
+        generated = f"{stem[:1].upper()}{stem[1:]}Kt"
+        test_classes.append(f"{package_match.group(1)}.{generated}" if package_match else generated)
     steps = [] if not paths else [ExecutionStep(
         "compilation", ("kotlinc", *paths, "-d", "/scratch/devpilot-kotlin.jar"), paths,
     )]
+    steps.extend(ExecutionStep(
+        "kotlin_test", ("kotlin", "-classpath", "/scratch/devpilot-kotlin.jar", class_name), (path,),
+    ) for path, class_name in zip(tests, test_classes, strict=True))
     return _plan(profile, source_revision, workspace, steps)
 
 
@@ -466,7 +580,9 @@ def build_go_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str
     steps = [ExecutionStep(
         "compilation", ("go", "test", "-c", "-o", "/scratch/devpilot-go.test", *paths), paths,
     )]
-    tests = tuple(path for path in paths if path.endswith("_test.go"))
+    tests = tuple(path for path in paths if path.endswith("_test.go") and re.search(
+        r"(?m)^\s*func\s+Test[A-Za-z0-9_]*\s*\(\s*\w+\s+\*testing\.T\s*\)", artifacts[path]
+    ))
     if tests:
         steps.append(ExecutionStep(
             "go_test", ("go", "test", "-json", "-count=1", "-timeout=20s", *paths), tests,
@@ -487,10 +603,18 @@ def build_rust_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, s
     if paths and _RUST_EXTERNAL_PATTERN.search(artifacts[paths[0]]):
         raise ExecutionPlanError("Rust external modules, crates and include macros are unsupported.",
                                  reason_code="unsupported_project")
-    steps = [] if not paths else [ExecutionStep(
-        "compilation", ("rustc", "--edition=2021", "--crate-type=lib", "--emit=metadata",
-                        "-o", "/scratch/devpilot-rust.rmeta", paths[0]), paths,
-    )]
+    has_tests = bool(paths and re.search(r"(?m)^\s*#\s*\[\s*test\s*]\s*$", artifacts[paths[0]]))
+    if has_tests:
+        steps = [ExecutionStep(
+            "compilation", ("rustc", "--edition=2021", "--test", "-o", "/scratch/devpilot-rust-test", paths[0]), paths,
+        ), ExecutionStep(
+            "rust_test", ("/scratch/devpilot-rust-test", "--test-threads=1"), paths,
+        )]
+    else:
+        steps = [] if not paths else [ExecutionStep(
+            "compilation", ("rustc", "--edition=2021", "--crate-type=lib", "--emit=metadata",
+                            "-o", "/scratch/devpilot-rust.rmeta", paths[0]), paths,
+        )]
     return _plan(profile, source_revision, workspace, steps)
 
 
@@ -543,10 +667,35 @@ def _build_native_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
     header_suffixes = (".h", ".hh", ".hpp", ".hxx") if cpp else (".h",)
     headers = _bounded_paths(artifacts, header_suffixes, language="C++ headers" if cpp else "C headers", maximum=12)
     _validate_native_includes(artifacts, sources + headers, cpp=cpp)
-    steps = [ExecutionStep(
-        "compilation", (compiler, f"-std={standard}", "-Wall", "-Wextra", "-Wpedantic", "-c", source,
-                        "-o", f"/scratch/devpilot-{profile.language}-{index}.o"), (source, *headers),
-    ) for index, source in enumerate(sources)]
+    tests = tuple(path for path in sources if _is_test_path(path, profile.supported_suffixes))
+    if len(tests) > 1:
+        raise ExecutionPlanError(
+            f"The initial {profile.language} test profile supports exactly one test entry point.",
+            reason_code="unsupported_project",
+        )
+    if tests:
+        test_path = tests[0]
+        if not re.search(r"\b(?:int|auto)\s+main\s*\(", artifacts[test_path]):
+            raise ExecutionPlanError(
+                f"Native test entry point '{test_path}' must define main().",
+                reason_code="unsupported_project",
+            )
+        if any(re.search(r"\b(?:int|auto)\s+main\s*\(", artifacts[path])
+               for path in sources if path != test_path):
+            raise ExecutionPlanError(
+                "Production sources with a second main() are outside the bounded native test contract.",
+                reason_code="unsupported_project",
+            )
+        binary = f"/scratch/devpilot-{profile.language}-test"
+        steps = [ExecutionStep(
+            "compilation", (compiler, f"-std={standard}", "-Wall", "-Wextra", "-Wpedantic",
+                            *sources, "-o", binary), (*sources, *headers),
+        ), ExecutionStep(f"{profile.language}_test", (binary,), (test_path,))]
+    else:
+        steps = [ExecutionStep(
+            "compilation", (compiler, f"-std={standard}", "-Wall", "-Wextra", "-Wpedantic", "-c", source,
+                            "-o", f"/scratch/devpilot-{profile.language}-{index}.o"), (source, *headers),
+        ) for index, source in enumerate(sources)]
     return _plan(profile, source_revision, workspace, steps)
 
 

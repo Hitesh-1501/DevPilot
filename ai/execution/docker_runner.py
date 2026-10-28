@@ -147,7 +147,11 @@ class DockerTestRunner:
         self._verify_local_image()
         token = cancellation or RunnerCancellation.create()
         results: list[TestCommandResult] = []
+        scratch_name = f"devpilot-testing-scratch-{token.attempt_id}"
+        scratch_created = False
         try:
+            self._create_scratch_volume(scratch_name, token.attempt_id)
+            scratch_created = True
             with tempfile.TemporaryDirectory(prefix="devpilot-test-") as directory:
                 root = Path(directory)
                 self._stage(root, artifacts)
@@ -158,13 +162,54 @@ class DockerTestRunner:
                     if token.requested:
                         results.append(self._cancelled_before_start(step))
                         break
-                    result = self._run_one(root, step, token, deadline=deadline)
+                    result = self._run_one(root, scratch_name, step, token, deadline=deadline)
                     results.append(result)
                     if result.status != "passed":
                         break
         except OSError as error:
             raise DockerExecutionError("The isolated runner workspace or Docker process was unavailable.") from error
+        finally:
+            if scratch_created:
+                cleanup_error = self._remove_scratch_volume(scratch_name)
+                if cleanup_error and results:
+                    results[-1] = results[-1].model_copy(update={
+                        "cleanup_succeeded": False,
+                        "cleanup_error": cleanup_error,
+                    })
         return results
+
+    def _create_scratch_volume(self, name: str, attempt_id: str) -> None:
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        mount_options = (
+            f"size={self.limits.tmpfs_size},{'exec' if self.profile.scratch_execution else 'noexec'},"
+            "nosuid,nodev,mode=1770,uid=65532,gid=65532"
+        )
+        try:
+            created = subprocess.run(
+                ["docker", "volume", "create", "--driver", "local",
+                 "--label", "devpilot.testing=true", "--label", f"devpilot.attempt={attempt_id}",
+                 "--opt", "type=tmpfs", "--opt", "device=tmpfs", "--opt", f"o={mount_options}", name],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10,
+                env=self._docker_environment(), creationflags=creationflags, check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise DockerExecutionError("The scoped Docker scratch volume could not be created.") from error
+        if created.returncode != 0:
+            raise DockerExecutionError("The scoped Docker scratch volume could not be created.")
+
+    def _remove_scratch_volume(self, name: str) -> str | None:
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            removed = subprocess.run(
+                ["docker", "volume", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE, timeout=10, env=self._docker_environment(),
+                creationflags=creationflags, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return "The scoped Docker scratch volume cleanup command failed."
+        if removed.returncode != 0 and b"No such volume" not in removed.stderr:
+            return "Docker did not confirm removal of the scoped scratch volume."
+        return None
 
     def _cancelled_before_start(self, step: ExecutionStep) -> TestCommandResult:
         return TestCommandResult(
@@ -185,6 +230,7 @@ class DockerTestRunner:
     def _run_one(
         self,
         root: Path,
+        scratch_name: str,
         step: ExecutionStep,
         cancellation: RunnerCancellation,
         *,
@@ -200,7 +246,7 @@ class DockerTestRunner:
             "--pids-limit", str(self.limits.pids), "--memory", self.limits.memory,
             "--cpus", self.limits.cpus,
             "--tmpfs", f"/tmp:rw,noexec,nosuid,size={self.limits.tmpfs_size}",
-            "--tmpfs", f"/scratch:rw,{'exec' if self.profile.scratch_execution else 'noexec'},nosuid,nodev,size={self.limits.tmpfs_size}",
+            "--mount", f"type=volume,source={scratch_name},target=/scratch,volume-nocopy",
             "--mount", f"type=bind,source={mount_source},target=/workspace,readonly",
             "--workdir", self.profile.working_directory, "--env", "PYTHONPYCACHEPREFIX=/tmp/pycache",
         ]
@@ -277,17 +323,21 @@ class DockerTestRunner:
             suffix = "\n[output truncated by DevPilot]"
             maximum = min(self.limits.max_output_bytes, 20_000)
             text = text[: max(0, maximum - len(suffix))] + suffix
-        counted_test_phase = step.phase in {"pytest", "node_test", "go_test"}
         if step.phase == "node_test":
             passed_count = _node_summary_count(text, "pass")
             failed_count = _node_summary_count(text, "fail")
             skipped_count = _node_summary_count(text, "skipped")
         elif step.phase == "go_test":
             passed_count, failed_count, skipped_count = _go_test_counts(text)
+        elif step.phase == "rust_test":
+            passed_count = _rust_summary_count(text, "passed")
+            failed_count = _rust_summary_count(text, "failed")
+            skipped_count = _rust_summary_count(text, "ignored")
         else:
-            passed_count = _summary_count(text, "passed") if counted_test_phase else None
-            failed_count = _summary_count(text, "failed") if counted_test_phase else None
-            skipped_count = _summary_count(text, "skipped") if counted_test_phase else None
+            reliably_counted = step.phase == "pytest"
+            passed_count = _summary_count(text, "passed") if reliably_counted else None
+            failed_count = _summary_count(text, "failed") if reliably_counted else None
+            skipped_count = _summary_count(text, "skipped") if reliably_counted else None
         return TestCommandResult(
             command=" ".join(step.argv), argv=list(step.argv), phase=step.phase,
             language=self.profile.language,
@@ -336,3 +386,8 @@ def _go_test_counts(output: str) -> tuple[int | None, int | None, int | None]:
             measured = True
     return ((counts["pass"], counts["fail"], counts["skip"])
             if measured else (None, None, None))
+
+
+def _rust_summary_count(output: str, label: str) -> int | None:
+    matches = re.findall(rf"(?m)^test result: .+?\b(\d+)\s+{label}\b", output, flags=re.IGNORECASE)
+    return int(matches[-1]) if matches else None

@@ -25,6 +25,34 @@ CASES = (
     ("c", c_runtime_profile, {"a.c": "int a(void){return 1;}"}, {"a.c": "int a("}),
     ("cpp", cpp_runtime_profile, {"a.cpp": "int a(){return 1;}"}, {"a.cpp": "int a("}),
 )
+TEST_CASES = (
+    ("java", java_runtime_profile,
+     {"ValueTest.java": "public final class ValueTest { public static void main(String[] a) {} }"},
+     {"ValueTest.java": "public final class ValueTest { public static void main(String[] a) { throw new AssertionError(); } }"},
+     "java_test"),
+    ("kotlin", kotlin_runtime_profile,
+     {"ValueTest.kt": "fun main() { check(true) }"},
+     {"ValueTest.kt": "fun main() { check(false) }"},
+     "kotlin_test"),
+    ("go", go_runtime_profile,
+     {"value.go": "package value\nfunc Value() int { return 1 }",
+      "value_test.go": "package value\nimport \"testing\"\nfunc TestValue(t *testing.T) { if Value()!=1 { t.Fail() } }"},
+     {"value.go": "package value\nfunc Value() int { return 1 }",
+      "value_test.go": "package value\nimport \"testing\"\nfunc TestValue(t *testing.T) { if Value()!=2 { t.Fail() } }"},
+     "go_test"),
+    ("rust", rust_runtime_profile,
+     {"value.rs": "#[test]\nfn value() { assert_eq!(1, 1); }"},
+     {"value.rs": "#[test]\nfn value() { assert_eq!(1, 2); }"},
+     "rust_test"),
+    ("c", c_runtime_profile,
+     {"value_test.c": "int main(void){return 0;}"},
+     {"value_test.c": "int main(void){return 1;}"},
+     "c_test"),
+    ("cpp", cpp_runtime_profile,
+     {"value_test.cpp": "int main(){return 0;}"},
+     {"value_test.cpp": "int main(){return 1;}"},
+     "cpp_test"),
+)
 
 
 def _profile(language, factory):
@@ -57,3 +85,20 @@ def test_real_compiler_failure(language, factory, valid, invalid):
     results = _run(language, factory, invalid)
     assert results[-1].status == "failed"
     assert results[-1].exit_code not in {None, 0}
+
+
+@pytest.mark.parametrize("language,factory,passing,failing,phase", TEST_CASES)
+def test_real_automated_test_success(language, factory, passing, failing, phase):
+    results = _run(language, factory, passing)
+    assert results[-1].phase == phase
+    assert results[-1].status == "passed"
+    assert results[-1].cleanup_succeeded is True
+
+
+@pytest.mark.parametrize("language,factory,passing,failing,phase", TEST_CASES)
+def test_real_automated_test_failure(language, factory, passing, failing, phase):
+    results = _run(language, factory, failing)
+    assert results[-1].phase == phase
+    assert results[-1].status == "failed"
+    assert results[-1].exit_code not in {None, 0}
+    assert results[-1].cleanup_succeeded is True
