@@ -33,8 +33,11 @@ def test_javascript_plan_has_bounded_syntax_and_builtin_tests_only():
     profile = javascript_runtime_profile(JS_DIGEST)
     artifacts = {f"src/file-{index}.js": "module.exports = 1;" for index in range(15)}
     artifacts["src/math.test.mjs"] = "import test from 'node:test';"
-    plan = build_javascript_execution_plan(profile, artifacts)
+    with pytest.raises(ExecutionPlanError, match="12-file bound"):
+        build_javascript_execution_plan(profile, artifacts)
 
+    bounded = {key: value for key, value in list(artifacts.items())[:12]}
+    plan = build_javascript_execution_plan(profile, bounded)
     assert len([step for step in plan.steps if step.phase == "syntax"]) == 12
     assert all(step.argv[:2] == ("node", "--check") for step in plan.steps if step.phase == "syntax")
     assert not any(token in {"npm", "npx", "yarn", "pnpm"} for step in plan.steps for token in step.argv)
@@ -101,7 +104,8 @@ def test_detection_is_ordered_and_preserves_unsupported_files():
     artifacts = {"a.py": "", "b.js": "", "c.ts": "", "d.kt": ""}
     detected = detect_languages(artifacts, ["d.kt", "c.ts", "a.py", "b.js"])
     assert [item.language for item in detected] == ["python", "javascript", "typescript", "kotlin"]
-    assert detected[-1].supported is False
+    assert detected[-1].supported is True
+    assert detected[-1].profile_id == "kotlin-jvm-kotlinc"
 
 
 class FakeLanguageRunner:
@@ -151,10 +155,10 @@ def test_mixed_language_failure_and_unsupported_evidence_cannot_be_hidden():
     result = TestingAgent().execute([], runners, workspace)
 
     assert result.status == "failed"
-    assert result.evidence_schema_version == 3
+    assert result.evidence_schema_version == 4
     assert [item.language for item in result.language_results] == ["python", "javascript", "typescript", "kotlin"]
     assert result.language_results[2].reason_code == "dependency_unavailable"
-    assert result.language_results[3].reason_code == "unsupported_language"
+    assert result.language_results[3].reason_code == "runner_unavailable"
 
 
 def test_missing_one_profile_is_partial_not_success():

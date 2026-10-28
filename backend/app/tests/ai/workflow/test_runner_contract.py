@@ -8,6 +8,7 @@ from ai.execution import (
     DockerTestRunner,
     ExecutionStep,
     RuntimeProfileConfigurationError,
+    ExecutionPlanError,
     build_python_execution_plan,
     python_runtime_profile,
     workspace_digest,
@@ -28,8 +29,12 @@ def test_python_plan_is_server_generated_and_bounds_eligible_tests():
     profile = python_runtime_profile(DIGEST)
     artifacts = {"src/app.py": "value = 1\n"}
     artifacts.update({f"tests/test_{index}.py": "def test_ok(): assert True\n" for index in range(15)})
-    plan = build_python_execution_plan(profile, artifacts)
+    with pytest.raises(ExecutionPlanError, match="12-file bound"):
+        build_python_execution_plan(profile, artifacts)
 
+    artifacts = {"src/app.py": "value = 1\n"}
+    artifacts.update({f"tests/test_{index}.py": "def test_ok(): assert True\n" for index in range(12)})
+    plan = build_python_execution_plan(profile, artifacts)
     assert plan.profile_id == "python-pytest"
     assert [step.phase for step in plan.steps] == ["compilation", "pytest"]
     assert len(plan.steps[1].selected_files) == 12

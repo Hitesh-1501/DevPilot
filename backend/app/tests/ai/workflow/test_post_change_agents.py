@@ -140,7 +140,7 @@ def test_testing_agent_records_measured_isolated_execution():
     assert result.coverage_percent is None
     assert result.proposal_verification == "verified"
     assert result.workspace_digest == "b" * 64
-    assert result.evidence_schema_version == 3
+    assert result.evidence_schema_version == 4
     assert result.runtime_profile_id == "python-pytest"
     assert result.compile_phase is not None
     assert result.test_phase is not None

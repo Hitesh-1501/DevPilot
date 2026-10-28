@@ -14,6 +14,8 @@ from ai.execution import (
     RunnerCancellation,
     RunnerLimits,
     build_python_execution_plan,
+    build_go_execution_plan,
+    go_runtime_profile,
     python_runtime_profile,
     workspace_digest,
 )
@@ -110,6 +112,31 @@ def test_runner_uses_digest_no_pull_and_isolation_flags(monkeypatch):
     assert "ALL" == captured[captured.index("--cap-drop") + 1]
     assert DIGEST in captured
     assert not any("DOCKER_HOST=" in item for item in captured)
+    assert any(item.startswith("/scratch:rw,noexec,nosuid,nodev") for item in captured)
+
+
+def test_go_runner_uses_isolated_executable_scratch_and_offline_environment(monkeypatch):
+    profile = go_runtime_profile(DIGEST)
+    runner = DockerTestRunner(profile)
+    artifacts = {"app.go": "package app\n"}
+    digest = workspace_digest(SOURCE, artifacts)
+    plan = build_go_execution_plan(profile, artifacts, source_revision=SOURCE, workspace=digest)
+    captured: list[str] = []
+
+    monkeypatch.setattr("ai.execution.docker_runner.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.run", _docker_run_result)
+    _workspace_temp(monkeypatch)
+
+    def popen(args, **kwargs):
+        captured.extend(args)
+        return FakeProcess()
+
+    monkeypatch.setattr("ai.execution.docker_runner.subprocess.Popen", popen)
+    result = _run(runner, artifacts, plan, digest)[0]
+    assert result.status == "passed"
+    assert any(item.startswith("/scratch:rw,exec,nosuid,nodev") for item in captured)
+    assert "GOPROXY=off" in captured
+    assert "GOSUMDB=off" in captured
 
 
 def test_runner_refuses_local_image_digest_mismatch(monkeypatch):
@@ -126,6 +153,13 @@ def test_runner_refuses_local_image_digest_mismatch(monkeypatch):
     with pytest.raises(DockerExecutionError, match="digest does not match"):
         plan, digest = _bound_plan(runner.profile, artifacts)
         _run(runner, artifacts, plan, digest)
+
+
+@pytest.mark.parametrize("path", ["src/.git/config", "nested/.env.local", "lib/.ssh/key", "x/.github/workflows/a.yml"])
+def test_runner_rejects_protected_paths_at_every_depth(path):
+    runner = DockerTestRunner(python_runtime_profile(DIGEST))
+    with pytest.raises(DockerExecutionError, match="Protected files"):
+        runner._stage(Path.cwd(), {path: "secret"})
 
 
 def test_cancellation_before_start_is_scoped_and_does_not_spawn(monkeypatch):
