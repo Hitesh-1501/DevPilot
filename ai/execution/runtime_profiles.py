@@ -9,12 +9,18 @@ from pathlib import PurePosixPath
 from typing import Literal, Mapping
 
 
-Language = Literal["python", "javascript", "typescript"]
-Phase = Literal["compilation", "pytest", "syntax", "node_test", "typecheck"]
+Language = Literal["python", "javascript", "typescript", "java", "kotlin", "go", "rust", "c", "cpp"]
+Phase = Literal["compilation", "pytest", "syntax", "node_test", "typecheck", "go_test"]
 
 PYTHON_PROFILE_ID = "python-pytest"
 JAVASCRIPT_PROFILE_ID = "javascript-node"
 TYPESCRIPT_PROFILE_ID = "typescript-tsc"
+JAVA_PROFILE_ID = "java-javac"
+KOTLIN_PROFILE_ID = "kotlin-jvm-kotlinc"
+GO_PROFILE_ID = "go-toolchain"
+RUST_PROFILE_ID = "rust-rustc"
+C_PROFILE_ID = "c-gcc"
+CPP_PROFILE_ID = "cpp-gxx"
 PROFILE_VERSION = "1"
 IMMUTABLE_IMAGE_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 
@@ -25,6 +31,10 @@ class RuntimeProfileConfigurationError(ValueError):
 
 class ExecutionPlanError(ValueError):
     """Raised when verified files cannot form a safe deterministic plan."""
+
+    def __init__(self, message: str, *, reason_code: str = "invalid_configuration") -> None:
+        super().__init__(message)
+        self.reason_code = reason_code
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,8 @@ class RuntimeProfile:
     tests_supported: bool
     dependency_policy: Literal["preinstalled_only"]
     limits: RunnerLimits
+    environment: tuple[tuple[str, str], ...] = ()
+    scratch_execution: bool = False
 
 
 @dataclass(frozen=True)
@@ -86,7 +98,8 @@ class LanguageDetection:
 
 def _profile(*, profile_id: str, language: Language, image_digest: str | None,
              toolchain: str, suffixes: tuple[str, ...], phases: tuple[Phase, ...],
-             tests_supported: bool, max_commands: int) -> RuntimeProfile:
+             tests_supported: bool, max_commands: int,
+             environment: tuple[tuple[str, str], ...] = (), scratch_execution: bool = False) -> RuntimeProfile:
     normalized = (image_digest or "").strip().lower()
     if not IMMUTABLE_IMAGE_PATTERN.fullmatch(normalized):
         raise RuntimeProfileConfigurationError(
@@ -98,6 +111,7 @@ def _profile(*, profile_id: str, language: Language, image_digest: str | None,
         image_digest=normalized, toolchain=toolchain, supported_suffixes=suffixes,
         phases=phases, working_directory="/workspace", tests_supported=tests_supported,
         dependency_policy="preinstalled_only", limits=RunnerLimits(max_commands=max_commands),
+        environment=environment, scratch_execution=scratch_execution,
     )
 
 
@@ -119,6 +133,51 @@ def typescript_runtime_profile(image_digest: str | None) -> RuntimeProfile:
                     phases=("typecheck",), tests_supported=False, max_commands=1)
 
 
+def java_runtime_profile(image_digest: str | None) -> RuntimeProfile:
+    return _profile(profile_id=JAVA_PROFILE_ID, language="java", image_digest=image_digest,
+                    toolchain="OpenJDK javac 21.0.6", suffixes=(".java",),
+                    phases=("compilation",), tests_supported=False, max_commands=1,
+                    environment=(("HOME", "/tmp"),))
+
+
+def kotlin_runtime_profile(image_digest: str | None) -> RuntimeProfile:
+    return _profile(profile_id=KOTLIN_PROFILE_ID, language="kotlin", image_digest=image_digest,
+                    toolchain="Kotlin/JVM kotlinc 2.1.10 / JDK 21.0.6", suffixes=(".kt",),
+                    phases=("compilation",), tests_supported=False, max_commands=1,
+                    environment=(("HOME", "/tmp"),))
+
+
+def go_runtime_profile(image_digest: str | None) -> RuntimeProfile:
+    return _profile(profile_id=GO_PROFILE_ID, language="go", image_digest=image_digest,
+                    toolchain="Go 1.24.1", suffixes=(".go",),
+                    phases=("compilation", "go_test"), tests_supported=True, max_commands=2,
+                    environment=(("GOCACHE", "/scratch/go-cache"), ("GOMODCACHE", "/scratch/go-mod-cache"),
+                                 ("GOENV", "off"), ("GOWORK", "off"), ("GOTOOLCHAIN", "local"),
+                                 ("GOPROXY", "off"), ("GOSUMDB", "off"), ("CGO_ENABLED", "0"),
+                                 ("HOME", "/tmp"), ("TMPDIR", "/scratch")), scratch_execution=True)
+
+
+def rust_runtime_profile(image_digest: str | None) -> RuntimeProfile:
+    return _profile(profile_id=RUST_PROFILE_ID, language="rust", image_digest=image_digest,
+                    toolchain="rustc 1.85.0", suffixes=(".rs",), phases=("compilation",),
+                    tests_supported=False, max_commands=1,
+                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")))
+
+
+def c_runtime_profile(image_digest: str | None) -> RuntimeProfile:
+    return _profile(profile_id=C_PROFILE_ID, language="c", image_digest=image_digest,
+                    toolchain="GCC 14.2.0 / C17", suffixes=(".c",), phases=("compilation",),
+                    tests_supported=False, max_commands=4,
+                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")))
+
+
+def cpp_runtime_profile(image_digest: str | None) -> RuntimeProfile:
+    return _profile(profile_id=CPP_PROFILE_ID, language="cpp", image_digest=image_digest,
+                    toolchain="G++ 14.2.0 / C++20", suffixes=(".cc", ".cpp", ".cxx"),
+                    phases=("compilation",), tests_supported=False, max_commands=4,
+                    environment=(("HOME", "/tmp"), ("TMPDIR", "/scratch")))
+
+
 def workspace_digest(source_revision: str, artifacts: Mapping[str, str]) -> str:
     payload = json.dumps({"source_revision": source_revision.lower(), "files": dict(artifacts)},
                          sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -132,11 +191,28 @@ def detect_languages(artifacts: Mapping[str, str], changed_files: list[str]) -> 
         ("python", (".py",), PYTHON_PROFILE_ID, ("compilation", "pytest")),
         ("javascript", (".js", ".mjs", ".cjs"), JAVASCRIPT_PROFILE_ID, ("syntax", "node_test")),
         ("typescript", (".ts", ".tsx"), TYPESCRIPT_PROFILE_ID, ("typecheck",)),
+        ("java", (".java",), JAVA_PROFILE_ID, ("compilation",)),
+        ("kotlin", (".kt",), KOTLIN_PROFILE_ID, ("compilation",)),
+        ("go", (".go",), GO_PROFILE_ID, ("compilation", "go_test")),
+        ("rust", (".rs",), RUST_PROFILE_ID, ("compilation",)),
+        ("c", (".c",), C_PROFILE_ID, ("compilation",)),
+        ("cpp", (".cc", ".cpp", ".cxx"), CPP_PROFILE_ID, ("compilation",)),
     )
     for language, suffixes, profile_id, phases in definitions:
         files = tuple(path for path in changed if path.endswith(suffixes))
         if files:
-            configs = ("tsconfig.json",) if language == "typescript" and "tsconfig.json" in artifacts else ()
+            if language == "c":
+                files += tuple(path for path in changed if path.endswith(".h"))
+            elif language == "cpp":
+                files += tuple(path for path in changed if path.endswith((".h", ".hh", ".hpp", ".hxx")))
+            files = tuple(dict.fromkeys(files))
+            config_names = {
+                "typescript": {"tsconfig.json"}, "go": {"go.mod", "go.work"},
+                "rust": {"Cargo.toml", "Cargo.lock"},
+                "java": {"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
+                "kotlin": {"AndroidManifest.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
+            }.get(language, set())
+            configs = tuple(sorted(path for path in artifacts if PurePosixPath(path).name in config_names))
             reason = f"Detected from {len(files)} verified staged {language} file(s)."
             if language == "javascript":
                 reason += " Module mode is resolved from .mjs/.cjs or the nearest staged package.json for .js."
@@ -145,17 +221,20 @@ def detect_languages(artifacts: Mapping[str, str], changed_files: list[str]) -> 
                 reason=reason,
                 supported=True, eligible_phases=phases,
             ))
-    suffixes = {".kt": "kotlin", ".kts": "kotlin", ".java": "java", ".go": "go",
-                ".rs": "rust", ".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".hpp": "cpp"}
     unsupported: dict[str, list[str]] = {}
-    for path in changed:
-        language = suffixes.get(PurePosixPath(path).suffix.lower())
-        if language:
-            unsupported.setdefault(language, []).append(path)
-    for language in sorted(unsupported):
+    scripts = [path for path in changed if path.endswith(".kts")]
+    if scripts:
+        unsupported["kotlin-script"] = scripts
+    native_sources = any(path.endswith((".c", ".cc", ".cpp", ".cxx")) for path in changed)
+    headers = [path for path in changed if path.endswith((".h", ".hh", ".hpp", ".hxx"))]
+    if headers and not native_sources:
+        unsupported["c/c++ header"] = headers
+    for language, files in unsupported.items():
         detections.append(LanguageDetection(
-            language=language, files=tuple(unsupported[language]), config_files=(), profile_id=None,
-            reason="No approved server-owned runtime profile is configured for this language.",
+            language=language, files=tuple(files), config_files=(), profile_id=None,
+            reason=("Kotlin scripts are not executed by the Kotlin/JVM compiler profile."
+                    if language == "kotlin-script" else
+                    "Header-only changes are ambiguous without a verified C or C++ translation unit."),
             supported=False, eligible_phases=(),
         ))
     return tuple(detections)
@@ -178,7 +257,9 @@ def build_python_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str,
     if paths:
         steps.append(ExecutionStep("compilation", ("python", "-m", "compileall", "-q", ".")))
         tests = tuple(path for path in paths if PurePosixPath(path).name.startswith("test_")
-                      or PurePosixPath(path).name.endswith("_test.py"))[:12]
+                      or PurePosixPath(path).name.endswith("_test.py"))
+        if len(tests) > 12:
+            raise ExecutionPlanError("Python test selection exceeds the 12-file bound.", reason_code="budget_exceeded")
         if tests:
             steps.append(ExecutionStep("pytest", ("python", "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests), tests))
     return _plan(profile, source_revision, workspace, steps)
@@ -188,7 +269,9 @@ def build_javascript_execution_plan(profile: RuntimeProfile, artifacts: Mapping[
                                     source_revision: str = "", workspace: str = "") -> ExecutionPlan:
     if profile.profile_id != JAVASCRIPT_PROFILE_ID or profile.language != "javascript":
         raise RuntimeProfileConfigurationError("The JavaScript planner requires the approved JavaScript profile.")
-    paths = sorted(path for path in artifacts if path.endswith(profile.supported_suffixes))[:12]
+    paths = sorted(path for path in artifacts if path.endswith(profile.supported_suffixes))
+    if len(paths) > 12:
+        raise ExecutionPlanError("JavaScript source selection exceeds the 12-file bound.", reason_code="budget_exceeded")
     for path in paths:
         if path.endswith(".js"):
             parent = PurePosixPath(path).parent
@@ -275,8 +358,223 @@ def build_typescript_execution_plan(profile: RuntimeProfile, artifacts: Mapping[
     )])
 
 
+def _bounded_paths(artifacts: Mapping[str, str], suffixes: tuple[str, ...], *, language: str,
+                   maximum: int = 12) -> tuple[str, ...]:
+    paths = tuple(sorted(path for path in artifacts if path.endswith(suffixes)))
+    if len(paths) > maximum:
+        raise ExecutionPlanError(
+            f"{language} source selection exceeds the {maximum}-file bound.", reason_code="budget_exceeded"
+        )
+    return paths
+
+
+def _reject_build_files(artifacts: Mapping[str, str], names: set[str], message: str) -> None:
+    matched = sorted(path for path in artifacts if PurePosixPath(path).name in names)
+    if matched:
+        raise ExecutionPlanError(f"{message} Found: {', '.join(matched[:3])}.", reason_code="unsupported_project")
+
+
+def build_java_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
+                              source_revision: str = "", workspace: str = "") -> ExecutionPlan:
+    if profile.profile_id != JAVA_PROFILE_ID or profile.language != "java":
+        raise RuntimeProfileConfigurationError("The Java planner requires the approved Java profile.")
+    _reject_build_files(artifacts, {"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
+                        "Maven and Gradle projects are outside the compiler-only Java profile.")
+    if any(path.endswith(".kt") for path in artifacts):
+        raise ExecutionPlanError("Mixed Java/Kotlin compilation requires an unsupported joint classpath.",
+                                 reason_code="unsupported_project")
+    paths = _bounded_paths(artifacts, (".java",), language="Java")
+    steps = [] if not paths else [ExecutionStep(
+        "compilation", ("javac", "-proc:none", "-implicit:none", "-classpath", "", "-sourcepath", "",
+                        "-d", "/scratch", *paths), paths,
+    )]
+    return _plan(profile, source_revision, workspace, steps)
+
+
+def _is_android_workspace(artifacts: Mapping[str, str]) -> bool:
+    if any(PurePosixPath(path).name == "AndroidManifest.xml" for path in artifacts):
+        return True
+    markers = ("com.android.application", "com.android.library", "android {")
+    return any(PurePosixPath(path).name in {"build.gradle", "build.gradle.kts"}
+               and any(marker in content for marker in markers) for path, content in artifacts.items())
+
+
+def build_kotlin_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
+                                source_revision: str = "", workspace: str = "") -> ExecutionPlan:
+    if profile.profile_id != KOTLIN_PROFILE_ID or profile.language != "kotlin":
+        raise RuntimeProfileConfigurationError("The Kotlin planner requires the approved Kotlin/JVM profile.")
+    if _is_android_workspace(artifacts):
+        raise ExecutionPlanError("Android projects require a separately approved Android SDK/Gradle runner.",
+                                 reason_code="unsupported_project")
+    _reject_build_files(artifacts, {"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
+                        "Gradle and Maven projects are outside the plain Kotlin/JVM profile.")
+    if any(path.endswith(".java") for path in artifacts):
+        raise ExecutionPlanError("Mixed Java/Kotlin compilation requires an unsupported joint classpath.",
+                                 reason_code="unsupported_project")
+    paths = _bounded_paths(artifacts, (".kt",), language="Kotlin/JVM")
+    steps = [] if not paths else [ExecutionStep(
+        "compilation", ("kotlinc", *paths, "-d", "/scratch/devpilot-kotlin.jar"), paths,
+    )]
+    return _plan(profile, source_revision, workspace, steps)
+
+
+def _validate_go_mod(artifacts: Mapping[str, str]) -> tuple[str, ...]:
+    manifests = tuple(sorted(path for path in artifacts if PurePosixPath(path).name in {"go.mod", "go.work"}))
+    if any(PurePosixPath(path).name == "go.work" for path in manifests) or len(
+        [path for path in manifests if PurePosixPath(path).name == "go.mod"]
+    ) > 1:
+        raise ExecutionPlanError("Go workspaces and multi-module proposals are unsupported.",
+                                 reason_code="unsupported_project")
+    for path in manifests:
+        directives = []
+        in_require_block = False
+        for raw_line in artifacts[path].splitlines():
+            line = raw_line.split("//", 1)[0].strip()
+            if not line:
+                continue
+            if in_require_block:
+                if line == ")":
+                    in_require_block = False
+                    continue
+                directives.append("require")
+                continue
+            name = line.split(maxsplit=1)[0]
+            if name == "require" and line.endswith("("):
+                in_require_block = True
+            directives.append(name)
+        unsupported = sorted(set(directives) - {"module", "go"})
+        if unsupported or in_require_block:
+            raise ExecutionPlanError(
+                "Go module dependencies and advanced directives are unavailable in the offline profile.",
+                reason_code="dependency_unavailable",
+            )
+    return manifests
+
+
+def build_go_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
+                            source_revision: str = "", workspace: str = "") -> ExecutionPlan:
+    if profile.profile_id != GO_PROFILE_ID or profile.language != "go":
+        raise RuntimeProfileConfigurationError("The Go planner requires the approved Go profile.")
+    paths = _bounded_paths(artifacts, (".go",), language="Go")
+    if not paths:
+        return _plan(profile, source_revision, workspace, [])
+    parents = {str(PurePosixPath(path).parent) for path in paths}
+    if len(parents) != 1:
+        raise ExecutionPlanError("The initial Go profile supports one bounded package directory only.",
+                                 reason_code="unsupported_project")
+    _validate_go_mod(artifacts)
+    steps = [ExecutionStep(
+        "compilation", ("go", "test", "-c", "-o", "/scratch/devpilot-go.test", *paths), paths,
+    )]
+    tests = tuple(path for path in paths if path.endswith("_test.go"))
+    if tests:
+        steps.append(ExecutionStep(
+            "go_test", ("go", "test", "-json", "-count=1", "-timeout=20s", *paths), tests,
+        ))
+    return _plan(profile, source_revision, workspace, steps)
+
+
+_RUST_EXTERNAL_PATTERN = re.compile(r"(?m)^\s*(?:extern\s+crate\b|mod\s+[A-Za-z_][A-Za-z0-9_]*\s*;)|(?:include|include_str|include_bytes)!\s*\(|#\s*\[\s*path\s*=")
+
+
+def build_rust_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
+                              source_revision: str = "", workspace: str = "") -> ExecutionPlan:
+    if profile.profile_id != RUST_PROFILE_ID or profile.language != "rust":
+        raise RuntimeProfileConfigurationError("The Rust planner requires the approved Rust profile.")
+    _reject_build_files(artifacts, {"Cargo.toml", "Cargo.lock"},
+                        "Cargo manifests/build hooks are outside the compiler-only Rust profile.")
+    paths = _bounded_paths(artifacts, (".rs",), language="Rust", maximum=1)
+    if paths and _RUST_EXTERNAL_PATTERN.search(artifacts[paths[0]]):
+        raise ExecutionPlanError("Rust external modules, crates and include macros are unsupported.",
+                                 reason_code="unsupported_project")
+    steps = [] if not paths else [ExecutionStep(
+        "compilation", ("rustc", "--edition=2021", "--crate-type=lib", "--emit=metadata",
+                        "-o", "/scratch/devpilot-rust.rmeta", paths[0]), paths,
+    )]
+    return _plan(profile, source_revision, workspace, steps)
+
+
+_C_STANDARD_HEADERS = {
+    "assert.h", "complex.h", "ctype.h", "errno.h", "fenv.h", "float.h", "inttypes.h", "limits.h",
+    "locale.h", "math.h", "setjmp.h", "signal.h", "stdalign.h", "stdarg.h", "stdatomic.h", "stdbool.h",
+    "stddef.h", "stdint.h", "stdio.h", "stdlib.h", "string.h", "threads.h", "time.h", "uchar.h", "wchar.h",
+    "wctype.h",
+}
+_CPP_STANDARD_HEADERS = _C_STANDARD_HEADERS | {
+    "algorithm", "array", "atomic", "bit", "cassert", "cctype", "cerrno", "chrono", "cmath", "concepts",
+    "cstddef", "cstdint", "cstdio", "cstdlib", "cstring", "exception", "filesystem", "functional", "future",
+    "initializer_list", "iostream", "iterator", "limits", "map", "memory", "mutex", "new", "numeric",
+    "optional", "queue", "random", "ranges", "set", "span", "sstream", "stdexcept", "string", "string_view",
+    "thread", "tuple", "type_traits", "unordered_map", "unordered_set", "utility", "variant", "vector",
+}
+_INCLUDE_PATTERN = re.compile(r"(?m)^\s*#\s*include\s*([<\"])([^>\"]+)[>\"]")
+
+
+def _validate_native_includes(artifacts: Mapping[str, str], paths: tuple[str, ...], *, cpp: bool) -> None:
+    standard = _CPP_STANDARD_HEADERS if cpp else _C_STANDARD_HEADERS
+    for source_path in paths:
+        source = artifacts[source_path]
+        directives = re.findall(r"(?m)^\s*#\s*include\b[^\r\n]*", source)
+        includes = _INCLUDE_PATTERN.findall(source)
+        if len(directives) != len(includes):
+            raise ExecutionPlanError(f"Macro or malformed includes are unsupported in {source_path}.",
+                                     reason_code="unsupported_project")
+        for delimiter, value in includes:
+            include = PurePosixPath(value.replace("\\", "/"))
+            if include.is_absolute() or ".." in include.parts:
+                raise ExecutionPlanError(f"Unsafe native include '{value}' in {source_path}.",
+                                         reason_code="unsupported_project")
+            if delimiter == "<":
+                if value not in standard:
+                    raise ExecutionPlanError(f"External system header '{value}' is not approved.",
+                                             reason_code="dependency_unavailable")
+                continue
+            relative = str(PurePosixPath(source_path).parent / include)
+            if relative.startswith("./"):
+                relative = relative[2:]
+            if relative not in artifacts and str(include) not in artifacts:
+                raise ExecutionPlanError(f"Approved local header '{value}' is missing from the bounded workspace.",
+                                         reason_code="dependency_unavailable")
+
+
+def _build_native_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *, compiler: str,
+                       standard: str, cpp: bool, source_revision: str, workspace: str) -> ExecutionPlan:
+    sources = _bounded_paths(artifacts, profile.supported_suffixes, language="C++" if cpp else "C", maximum=4)
+    header_suffixes = (".h", ".hh", ".hpp", ".hxx") if cpp else (".h",)
+    headers = _bounded_paths(artifacts, header_suffixes, language="C++ headers" if cpp else "C headers", maximum=12)
+    _validate_native_includes(artifacts, sources + headers, cpp=cpp)
+    steps = [ExecutionStep(
+        "compilation", (compiler, f"-std={standard}", "-Wall", "-Wextra", "-Wpedantic", "-c", source,
+                        "-o", f"/scratch/devpilot-{profile.language}-{index}.o"), (source, *headers),
+    ) for index, source in enumerate(sources)]
+    return _plan(profile, source_revision, workspace, steps)
+
+
+def build_c_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
+                           source_revision: str = "", workspace: str = "") -> ExecutionPlan:
+    if profile.profile_id != C_PROFILE_ID or profile.language != "c":
+        raise RuntimeProfileConfigurationError("The C planner requires the approved C profile.")
+    _reject_build_files(artifacts, {"Makefile", "makefile", "CMakeLists.txt"},
+                        "Make and CMake projects are outside the compiler-only C profile.")
+    return _build_native_plan(profile, artifacts, compiler="gcc", standard="c17", cpp=False,
+                              source_revision=source_revision, workspace=workspace)
+
+
+def build_cpp_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
+                             source_revision: str = "", workspace: str = "") -> ExecutionPlan:
+    if profile.profile_id != CPP_PROFILE_ID or profile.language != "cpp":
+        raise RuntimeProfileConfigurationError("The C++ planner requires the approved C++ profile.")
+    _reject_build_files(artifacts, {"Makefile", "makefile", "CMakeLists.txt"},
+                        "Make and CMake projects are outside the compiler-only C++ profile.")
+    return _build_native_plan(profile, artifacts, compiler="g++", standard="c++20", cpp=True,
+                              source_revision=source_revision, workspace=workspace)
+
+
 def build_execution_plan(profile: RuntimeProfile, artifacts: Mapping[str, str], *,
                          source_revision: str = "", workspace: str = "") -> ExecutionPlan:
     return {"python": build_python_execution_plan, "javascript": build_javascript_execution_plan,
-            "typescript": build_typescript_execution_plan}[profile.language](
+            "typescript": build_typescript_execution_plan, "java": build_java_execution_plan,
+            "kotlin": build_kotlin_execution_plan, "go": build_go_execution_plan,
+            "rust": build_rust_execution_plan, "c": build_c_execution_plan,
+            "cpp": build_cpp_execution_plan}[profile.language](
         profile, artifacts, source_revision=source_revision, workspace=workspace)

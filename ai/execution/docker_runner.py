@@ -58,7 +58,10 @@ class DockerTestRunner:
         path = PurePosixPath(value.replace("\\", "/"))
         if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
             raise DockerExecutionError("Test artifact path is unsafe.")
-        if path.parts[0].casefold() in {".git", ".ssh", ".aws", ".github"} or path.name.casefold().startswith(".env"):
+        folded_parts = {part.casefold() for part in path.parts}
+        if folded_parts.intersection({".git", ".ssh", ".aws", ".github"}) or any(
+            part.casefold().startswith(".env") for part in path.parts
+        ):
             raise DockerExecutionError("Protected files cannot enter the test runner.")
         return path
 
@@ -197,10 +200,13 @@ class DockerTestRunner:
             "--pids-limit", str(self.limits.pids), "--memory", self.limits.memory,
             "--cpus", self.limits.cpus,
             "--tmpfs", f"/tmp:rw,noexec,nosuid,size={self.limits.tmpfs_size}",
+            "--tmpfs", f"/scratch:rw,{'exec' if self.profile.scratch_execution else 'noexec'},nosuid,nodev,size={self.limits.tmpfs_size}",
             "--mount", f"type=bind,source={mount_source},target=/workspace,readonly",
             "--workdir", self.profile.working_directory, "--env", "PYTHONPYCACHEPREFIX=/tmp/pycache",
-            self.profile.image_digest, *step.argv,
         ]
+        for key, value in self.profile.environment:
+            docker_command.extend(("--env", f"{key}={value}"))
+        docker_command.extend((self.profile.image_digest, *step.argv))
         started = time.monotonic()
         process: subprocess.Popen[bytes] | None = None
         output = bytearray()
@@ -271,11 +277,13 @@ class DockerTestRunner:
             suffix = "\n[output truncated by DevPilot]"
             maximum = min(self.limits.max_output_bytes, 20_000)
             text = text[: max(0, maximum - len(suffix))] + suffix
-        counted_test_phase = step.phase in {"pytest", "node_test"}
+        counted_test_phase = step.phase in {"pytest", "node_test", "go_test"}
         if step.phase == "node_test":
             passed_count = _node_summary_count(text, "pass")
             failed_count = _node_summary_count(text, "fail")
             skipped_count = _node_summary_count(text, "skipped")
+        elif step.phase == "go_test":
+            passed_count, failed_count, skipped_count = _go_test_counts(text)
         else:
             passed_count = _summary_count(text, "passed") if counted_test_phase else None
             failed_count = _summary_count(text, "failed") if counted_test_phase else None
@@ -310,3 +318,21 @@ def _summary_count(output: str, label: str) -> int | None:
 def _node_summary_count(output: str, label: str) -> int | None:
     matches = re.findall(rf"(?m)^#\s+{label}\s+(\d+)\s*$", output, flags=re.IGNORECASE)
     return int(matches[-1]) if matches else None
+
+
+def _go_test_counts(output: str) -> tuple[int | None, int | None, int | None]:
+    import json
+
+    counts = {"pass": 0, "fail": 0, "skip": 0}
+    measured = False
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        action = event.get("Action") if isinstance(event, dict) else None
+        if event.get("Test") and action in counts:
+            counts[action] += 1
+            measured = True
+    return ((counts["pass"], counts["fail"], counts["skip"])
+            if measured else (None, None, None))

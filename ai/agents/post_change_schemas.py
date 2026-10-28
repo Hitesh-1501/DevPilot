@@ -56,8 +56,8 @@ class TestCommandResult(BaseModel):
     exit_code: int | None = None
     duration_ms: int = Field(ge=0)
     output: str = Field(default="", max_length=20_000)
-    phase: Literal["compilation", "pytest", "syntax", "node_test", "typecheck"] | None = None
-    language: Literal["python", "javascript", "typescript"] | None = None
+    phase: Literal["compilation", "pytest", "syntax", "node_test", "typecheck", "go_test"] | None = None
+    language: Literal["python", "javascript", "typescript", "java", "kotlin", "go", "rust", "c", "cpp"] | None = None
     argv: list[str] = Field(default_factory=list, max_length=30)
     selected_files: list[str] = Field(default_factory=list, max_length=20)
     output_truncated: bool = False
@@ -79,6 +79,7 @@ class LanguageTestingResult(BaseModel):
         "completed", "compile_error", "test_failure", "runtime_error", "runner_unavailable",
         "unsupported_language", "dependency_unavailable", "timed_out", "cancelled", "no_tests",
         "invalid_configuration",
+        "unsupported_project", "budget_exceeded",
     ]
     summary: str = Field(min_length=1, max_length=2000)
     detected_files: list[str] = Field(default_factory=list, max_length=20)
@@ -86,6 +87,7 @@ class LanguageTestingResult(BaseModel):
     runtime_profile_id: str | None = Field(default=None, max_length=100)
     runtime_profile_version: str | None = Field(default=None, max_length=40)
     verified_image_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
+    toolchain: str | None = Field(default=None, max_length=200)
     runner_available: bool = False
     compile_status: Literal["not_run", "passed", "failed", "timed_out", "cancelled"] = "not_run"
     test_status: Literal["not_run", "passed", "failed", "timed_out", "cancelled"] = "not_run"
