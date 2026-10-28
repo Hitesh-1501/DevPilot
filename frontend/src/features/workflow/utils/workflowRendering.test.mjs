@@ -107,7 +107,7 @@ test("not-run testing remains distinct from passed and uses persisted evidence",
   saved.post_change.testing.commands = [{command: "python -m pytest -q test_app.py", phase: "pytest", selected_files: ["test_app.py"], status: "passed", exit_code: 0, duration_ms: 42, output: "2 passed", output_truncated: false, output_bytes: 8, cleanup_attempted: true, cleanup_succeeded: true, passed_count: 2, failed_count: 0, skipped_count: 0}];
   saved.post_change.testing.compile_phase = {command: "python -m compileall -q .", phase: "compilation", status: "passed", exit_code: 0, duration_ms: 4, output: ""};
   saved.post_change.testing.test_phase = saved.post_change.testing.commands[0];
-  saved.post_change.testing.language_results = [{language: "python", status: "passed", reason_code: "completed", summary: "All selected Python tests passed.", detected_files: ["test_app.py"], config_files: [], runtime_profile_id: "python-pytest", runtime_profile_version: "1", verified_image_digest: `sha256:${"a".repeat(64)}`, runner_available: true, compile_status: "passed", test_status: "passed", phases: saved.post_change.testing.commands, limitations: []}, {language: "typescript", status: "not_run", reason_code: "runner_unavailable", summary: "The TypeScript image is unavailable.", detected_files: ["types.ts"], config_files: ["tsconfig.json"], runtime_profile_id: null, runtime_profile_version: null, verified_image_digest: null, runner_available: false, compile_status: "not_run", test_status: "not_run", phases: [], limitations: []}];
+  saved.post_change.testing.language_results = [{language: "python", status: "passed", reason_code: "completed", summary: "All selected Python tests passed.", detected_files: ["test_app.py"], config_files: [], runtime_profile_id: "python-pytest", runtime_profile_version: "1", verified_image_digest: `sha256:${"a".repeat(64)}`, toolchain: "CPython 3.13 / pytest 8.3.4", runner_available: true, compile_status: "passed", test_status: "passed", phases: saved.post_change.testing.commands, limitations: []}, {language: "typescript", status: "not_run", reason_code: "runner_unavailable", summary: "The TypeScript image is unavailable.", detected_files: ["types.ts"], config_files: ["tsconfig.json"], runtime_profile_id: null, runtime_profile_version: null, verified_image_digest: null, runner_available: false, compile_status: "not_run", test_status: "not_run", phases: [], limitations: []}, {language: "java", status: "not_run", reason_code: "no_tests", summary: "Java compilation passed, but tests were not run.", detected_files: ["A.java"], config_files: [], runtime_profile_id: "java-javac", runtime_profile_version: "1", verified_image_digest: `sha256:${"d".repeat(64)}`, toolchain: "OpenJDK javac 21.0.6", runner_available: true, compile_status: "passed", test_status: "not_run", phases: [], limitations: ["Compilation is not automated test execution."]}];
   const executed = renderPostChange(saved.post_change, "testing");
   assert.match(executed, /python-pytest v1/);
   assert.match(executed, /python -m pytest -q test_app.py/);
@@ -118,6 +118,8 @@ test("not-run testing remains distinct from passed and uses persisted evidence",
   assert.match(executed, /Language verification/);
   assert.match(executed, /typescript/);
   assert.match(executed, /runner unavailable/);
+  assert.match(executed, /java-javac v1 · OpenJDK javac 21.0.6/);
+  assert.match(executed, /Compilation is not automated test execution/);
 });
 
 test("execution rail renders every supported downstream and publication stage without inventing reporting", () => {

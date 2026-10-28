@@ -149,8 +149,8 @@ export interface TestCommandEvidence {
   exit_code: number | null;
   duration_ms: number;
   output: string;
-  phase?: "compilation" | "pytest" | "syntax" | "node_test" | "typecheck" | null;
-  language?: "python" | "javascript" | "typescript" | null;
+  phase?: "compilation" | "pytest" | "syntax" | "node_test" | "typecheck" | "go_test" | null;
+  language?: "python" | "javascript" | "typescript" | "java" | "kotlin" | "go" | "rust" | "c" | "cpp" | null;
   argv?: string[];
   selected_files?: string[];
   output_truncated?: boolean;
@@ -224,13 +224,14 @@ export interface PostChangeResult {
     language_results?: Array<{
       language: string;
       status: "not_run" | "passed" | "failed";
-      reason_code: "completed" | "compile_error" | "test_failure" | "runtime_error" | "runner_unavailable" | "unsupported_language" | "dependency_unavailable" | "timed_out" | "cancelled" | "no_tests" | "invalid_configuration";
+      reason_code: "completed" | "compile_error" | "test_failure" | "runtime_error" | "runner_unavailable" | "unsupported_language" | "dependency_unavailable" | "timed_out" | "cancelled" | "no_tests" | "invalid_configuration" | "unsupported_project" | "budget_exceeded";
       summary: string;
       detected_files: string[];
       config_files: string[];
       runtime_profile_id: string | null;
       runtime_profile_version: string | null;
       verified_image_digest: string | null;
+      toolchain?: string | null;
       runner_available: boolean;
       compile_status: "not_run" | "passed" | "failed" | "timed_out" | "cancelled";
       test_status: "not_run" | "passed" | "failed" | "timed_out" | "cancelled";

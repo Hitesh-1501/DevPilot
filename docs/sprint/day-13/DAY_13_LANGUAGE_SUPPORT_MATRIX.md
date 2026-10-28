@@ -7,7 +7,7 @@
 - **Recognition only:** the agent can describe the language but cannot execute it.
 - **Not implemented:** no approved detection/profile/command path exists.
 
-Batch C deterministically verifies the Python, JavaScript, TypeScript, and mixed-language contracts, but no language is marked fully Docker-verified because Docker Desktop Linux engine access is still denied. Historical reports remain supporting evidence only.
+Batch D deterministically verifies all nine profile contracts, but no language is marked fully Docker-verified because Docker Desktop Linux engine access is still denied. Historical reports remain supporting evidence only.
 
 ## Matrix
 
@@ -16,12 +16,12 @@ Batch C deterministically verifies the Python, JavaScript, TypeScript, and mixed
 | Python | Changed `.py`; test names `test_*.py` / `*_test.py` | Server-generated `compileall` over bounded workspace | Server-generated pytest on at most 12 staged test files | No install; approved image tools/imports only | Bounded multi-file proposal workspace; not a full repository suite | Implemented and deterministically verified; real Docker BLOCKED | Provision and verify immutable local image ID; run the real Docker checklist |
 | JavaScript | Verified changed `.js`, `.mjs`, `.cjs`; module mode follows extension or nearest staged `package.json` | Exact `node --check <file>` for at most 12 staged files | Node built-in test runner with TAP reporter on at most 8 explicitly named staged test/spec files | No npm/npx/scripts/install; built-ins and approved image tools only | Bounded proposal workspace, not framework suites | Implemented and deterministically verified; real Docker BLOCKED | Provision verified Node 22.14.0 image ID and run gated Docker fixtures |
 | TypeScript | Verified changed `.ts`/`.tsx` plus strict staged root `tsconfig.json` with explicit complete `files` list | Exact `tsc --noEmit --pretty false --incremental false --project tsconfig.json` | Not supported; successful type-check remains tests `not_run` | No downloads; unsafe config references/options rejected; approved image tools only | At most 12 explicitly enumerated staged TS/TSX sources | Implemented and deterministically verified; real Docker BLOCKED | Provision verified TypeScript 5.6.3 image ID and run gated Docker fixtures |
-| Java | None | None | None | Undefined | None | Not implemented | Detect bounded Maven/Gradle/plain-javac evidence; start with no-download `javac` profile and deterministic fixtures; add tests only under an approved offline dependency policy |
-| Kotlin/JVM | `.kt`, `.kts`, `.xml` recognized only for recommendations | None | None | Undefined | None | Recognition only | Separate Kotlin/JVM profile; distinguish plain JVM from Android; no Gradle/network downloads; Android execution remains unsupported until a dedicated image/toolchain is approved |
-| Go | None | None | None | Undefined | None | Not implemented | Detect `go.mod`/`.go`; pinned Go profile; force offline/no-network behavior; bound packages; compile and `go test` only when dependencies are already available and verified |
-| Rust | None | None | None | Undefined | None | Not implemented | Detect `Cargo.toml`/`.rs`; pinned Rust profile; offline/frozen Cargo policy; bound workspace members and output |
-| C | None | None | None | Undefined | None | Not implemented | Detect C sources plus explicit supported manifest/build plan; pinned compiler profile; never run arbitrary Makefiles initially; compile selected translation units and approved test binaries under strict limits |
-| C++ | None | None | None | Undefined | None | Not implemented | Separate detection and result contract from C; pinned compiler/standard; no arbitrary CMake/Make execution initially; deterministic fixtures |
+| Java | Verified staged `.java`; Maven/Gradle and mixed Kotlin evidence is reported unsupported | Exact `javac -proc:none -implicit:none` into isolated scratch | Not supported | JDK classes only; empty class/source paths; no Maven/Gradle/downloads | At most 12 plain Java files | Implemented and deterministically verified; real Docker BLOCKED | Provision verified OpenJDK 21.0.6 image ID and execute gated fixtures |
+| Kotlin/JVM | Verified staged `.kt`; `.kts`, Android, Gradle/Maven and mixed Java are rejected | Exact `kotlinc ... -d /scratch/devpilot-kotlin.jar` | Not supported | Preinstalled Kotlin/JDK standard libraries only | At most 12 plain Kotlin/JVM files; Android explicitly unsupported | Implemented and deterministically verified; real Docker BLOCKED | Provision verified Kotlin 2.1.10/JDK 21.0.6 image ID and execute gated fixtures |
+| Go | Verified staged `.go`; optional bounded `go.mod`; one package directory | Exact offline `go test -c` into executable scratch | Exact `go test -json` for explicit staged files when `_test.go` exists | `GOPROXY=off`, `GOSUMDB=off`, no module dependencies, workspaces or CGO | At most 12 files in one package | Implemented and deterministically verified; real Docker BLOCKED | Provision verified Go 1.24.1 image ID and execute gated fixtures |
+| Rust | One verified staged `.rs`; Cargo and external modules/includes rejected | Exact `rustc --edition=2021 --crate-type=lib --emit=metadata` | Not supported | Compiler/standard library only; no Cargo/crates/build scripts/macros | One standalone compiler-only source | Implemented and deterministically verified; real Docker BLOCKED | Provision verified rustc 1.85.0 image ID and execute gated fixtures |
+| C | Verified staged `.c` plus bounded `.h` evidence | Exact GCC C17 object compilation into non-executable scratch | Not supported | Fixed standard-header allowlist and verified local headers only | At most 4 translation units and 12 headers; no Make/CMake | Implemented and deterministically verified; real Docker BLOCKED | Provision verified GCC 14.2.0 image ID and execute gated fixtures |
+| C++ | Verified staged `.cc`/`.cpp`/`.cxx` plus bounded native headers | Exact G++ C++20 object compilation into non-executable scratch | Not supported | Fixed standard-header allowlist and verified local headers only | At most 4 translation units and 12 headers; no Make/CMake/frameworks | Implemented and deterministically verified; real Docker BLOCKED | Provision verified G++ 14.2.0 image ID and execute gated fixtures |
 
 ## Capability boundaries
 
@@ -30,7 +30,7 @@ Batch C deterministically verifies the Python, JavaScript, TypeScript, and mixed
 - Python compilation can cover the bounded staged tree; selected pytest files can run.
 - JavaScript syntax is checked per file and eligible built-in `node:test` files can execute without package scripts.
 - TypeScript uses one bounded type-check phase; it does not execute tests.
-- All other languages have no execution path.
+- Java, Kotlin/JVM, Rust, C and C++ are compiler-only. Go additionally selects bounded built-in tests.
 
 ### Multi-file projects
 
@@ -42,11 +42,11 @@ General full-repository test execution is not supported. DevPilot intentionally 
 
 ### Mixed-language proposals
 
-Batch C detects Python, JavaScript, and TypeScript only from verified staged paths and plans them in that order. Each uses an independent server-owned profile/image and command budget, while the workflow has a 16-command and 90-second aggregate budget. Unsupported languages remain visible. A failure, unavailable profile, unsupported language, or compile-only/type-check-only outcome prevents an aggregate all-tests-passed result.
+Batch D detects all nine languages only from verified staged paths and plans them in deterministic order. Each uses an independent server-owned profile/image and command budget, while the workflow retains the 16-command and 90-second aggregate budget. The planner now rejects the complete planned set before execution when that total is exceeded, so an early profile cannot consume the budget and silently omit a later one. Unsupported project complexity remains visible. A failure, unavailable profile, unsupported project/language, or compile-only/type-check-only outcome prevents an aggregate all-tests-passed result.
 
 ## Result semantics
 
-Batch C schema-version-3 evidence keeps legacy top-level values while adding independent language results and reason codes:
+Batch D schema-version-4 evidence additively adds toolchain identity and compiled-language phases while schema versions 1–3 remain readable:
 
 - successful pytest execution may produce `passed`;
 - successful Python compilation without eligible pytest files remains `not_run` at the test-summary level;
@@ -62,12 +62,12 @@ Per-language reason codes distinguish completed, compile/type-check error, test 
 1. **Python hardening** — implemented in Batch B; real Docker acceptance remains blocked.
 2. **JavaScript** — implemented in Batch C; real Docker acceptance pending.
 3. **TypeScript** — implemented as type-check-only in Batch C; real Docker acceptance pending.
-4. **Java** — introduce a no-download compiler-first profile.
-5. **Kotlin/JVM** — keep Android explicitly separate and unsupported until its much larger toolchain is approved.
-6. **Go** — pinned offline module-aware profile.
-7. **Rust** — pinned frozen/offline Cargo profile.
-8. **C** — compiler-first profile with no arbitrary build scripts.
-9. **C++** — separate standards/toolchain profile, potentially sharing the C/C++ image only after independent detection and result contracts exist.
+4. **Java** — compiler-first profile implemented; Docker verification pending.
+5. **Kotlin/JVM** — plain JVM compiler profile implemented; Android remains explicitly unsupported.
+6. **Go** — one-package offline compile/test profile implemented; Docker verification pending.
+7. **Rust** — standalone rustc-only profile implemented; Cargo intentionally unsupported.
+8. **C** — compiler-first C17 profile implemented with no arbitrary build scripts.
+9. **C++** — separate C++20 profile implemented; no CMake/Make/framework execution.
 
 This ordering prioritizes strengthening existing behavior before increasing attack surface.
 
