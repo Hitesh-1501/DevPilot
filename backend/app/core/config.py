@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     TEST_RUNNER_IMAGE_DIGEST: str | None = None
     TEST_RUNNER_JAVASCRIPT_IMAGE_DIGEST: str | None = None
     TEST_RUNNER_TYPESCRIPT_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_JAVA_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_KOTLIN_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_GO_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_RUST_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_C_IMAGE_DIGEST: str | None = None
+    TEST_RUNNER_CPP_IMAGE_DIGEST: str | None = None
 
     GITHUB_TOKEN: str | None = None
 
