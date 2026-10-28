@@ -149,7 +149,8 @@ export interface TestCommandEvidence {
   exit_code: number | null;
   duration_ms: number;
   output: string;
-  phase?: "compilation" | "pytest" | "syntax" | "node_test" | "typecheck" | "go_test" | null;
+  phase?: "compilation" | "pytest" | "syntax" | "node_test" | "typecheck" | "typescript_test" |
+    "java_test" | "kotlin_test" | "go_test" | "rust_test" | "c_test" | "cpp_test" | null;
   language?: "python" | "javascript" | "typescript" | "java" | "kotlin" | "go" | "rust" | "c" | "cpp" | null;
   argv?: string[];
   selected_files?: string[];

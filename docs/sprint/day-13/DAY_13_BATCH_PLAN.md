@@ -118,6 +118,8 @@ Stop after each language increment for review; do not bundle all languages into 
 
 ## Batch E — End-to-end acceptance, resilience, and operational readiness
 
+Batch D completion status (2026-10-28): all nine language profiles now have bounded automated-test execution contracts in source and deterministic regressions. The smallest one-test-per-language plan is 19 phases, so the aggregate ceiling is now 24 with the existing 90-second deadline and fail-before-run behavior. Real digest-pinned Docker execution for every language, persisted API/database acceptance, and authenticated browser evidence remain blocked and are prerequisites for Batch E acceptance. See `DAY_13_BATCH_D_AUTOMATED_TEST_COMPLETION_AUDIT.md`, `DAY_13_AUTOMATED_TEST_EXECUTION_MATRIX.md`, and `DAY_13_NINE_LANGUAGE_LOCAL_DOCKER_ACCEPTANCE.md`.
+
 ### Scope
 
 - Exercise newly approved workflows with deterministic validated proposals across supported profiles.
