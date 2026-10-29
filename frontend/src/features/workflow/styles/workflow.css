@@ -220,6 +220,7 @@
 .testing-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-weight: 650; text-transform: capitalize; background: var(--surface-elevated); color: var(--text-secondary); }
 .testing-status--passed { background: var(--success-bg); color: var(--success); }
 .testing-status--failed { background: var(--error-bg); color: #fca5a5; }
+.testing-status--timed_out, .testing-status--cancelled { background: var(--warning-bg); color: #fcd34d; }
 .testing-status--running { background: var(--info-bg); color: #93c5fd; }
 .publication { border-left: 3px solid var(--secondary); }
 .publication__confirmation { padding: 20px; border: 1px solid var(--warning-border); border-radius: var(--radius-md); background: var(--warning-bg); }

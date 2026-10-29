@@ -144,7 +144,9 @@ class PublicationService:
         except PublicationLifecycleError as error:
             blockers.append(str(error))
         post_change = (run.context or {}).get("post_change") or {}
-        testing_status = ((post_change.get("testing") or {}).get("status") if isinstance(post_change, dict) else None)
+        testing_evidence = post_change.get("testing") if isinstance(post_change, dict) else None
+        testing_status = ((testing_evidence or {}).get("status") if isinstance(testing_evidence, dict) else None)
+        testing_evidence_digest = self._digest(testing_evidence) if isinstance(testing_evidence, dict) else None
         if post_change.get("status") != "completed":
             blockers.append("Post-change validation must complete successfully.")
         if testing_status == "failed":
@@ -163,6 +165,7 @@ class PublicationService:
             "blockers": blockers,
             "changed_files": changed_files,
             "testing_status": testing_status,
+            "testing_evidence_digest": testing_evidence_digest,
             "review": review,
             "documentation": draft,
             "publication": publication,
@@ -250,6 +253,7 @@ class PublicationService:
         head_branch: str,
         commit_message: str,
         testing_status: str | None,
+        testing_evidence_digest: str | None,
     ) -> dict[str, Any]:
         base_branch, base_sha = self._source_identity(run)
         return {
@@ -259,6 +263,7 @@ class PublicationService:
             "base_sha": base_sha,
             "head_branch": head_branch, "commit_message": commit_message,
             "testing_status": testing_status,
+            "testing_evidence_digest": testing_evidence_digest,
             "review": {
                 "id": str(review.id), "decision": review.decision,
                 "rationale": review.rationale, "updated_at": review.updated_at.isoformat(),
@@ -299,6 +304,7 @@ class PublicationService:
             run, proposal_digest=digest, draft=draft, review=review,
             head_branch=head_branch, commit_message=commit_message.strip(),
             testing_status=state["testing_status"],
+            testing_evidence_digest=state["testing_evidence_digest"],
         )
         approval_digest = self._digest(binding)
         row = await self.repository.get_publication(run.id, for_update=True)
@@ -341,6 +347,7 @@ class PublicationService:
             run, proposal_digest=state["proposal_digest"], draft=state["documentation"],
             review=state["review"], head_branch=row.head_branch,
             commit_message=row.commit_message, testing_status=state["testing_status"],
+            testing_evidence_digest=state["testing_evidence_digest"],
         ))
         if expected_digest != row.approval_digest:
             raise PublicationLifecycleError("The human review or testing evidence changed; prepare another approval.", code="PUBLICATION_STALE", status_code=409)
@@ -386,6 +393,7 @@ class PublicationService:
             run, proposal_digest=state["proposal_digest"], draft=state["documentation"],
             review=state["review"], head_branch=row.head_branch,
             commit_message=row.commit_message, testing_status=state["testing_status"],
+            testing_evidence_digest=state["testing_evidence_digest"],
         ))
         if expected_digest != row.approval_digest:
             raise PublicationLifecycleError(
@@ -501,6 +509,7 @@ class PublicationService:
             run, proposal_digest=state["proposal_digest"], draft=state["documentation"],
             review=state["review"], head_branch=row.head_branch,
             commit_message=row.commit_message, testing_status=state["testing_status"],
+            testing_evidence_digest=state["testing_evidence_digest"],
         ))
         if expected_digest != row.approval_digest:
             raise PublicationLifecycleError(
