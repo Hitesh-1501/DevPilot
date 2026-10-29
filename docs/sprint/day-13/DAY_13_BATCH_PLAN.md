@@ -1,5 +1,7 @@
 # Day 13 — Testing Agent Batch Plan
 
+> **Current state (2026-10-29): DEVELOPMENT COMPLETE — FINAL ACCEPTANCE DEFERRED.** Batches A–E are reconciled in `DAY_13_MASTER_REQUIREMENT_ACCEPTANCE_MATRIX.md`. Seven languages have real Docker evidence. Java/Kotlin Docker, authenticated browser/responsive acceptance, and every other verification-pending matrix item are deferred because the development laptop has 8 GB RAM. Do not provision more images or begin resource-heavy acceptance until the developer explicitly resumes it.
+
 ## Planning principles
 
 Day 13 should extend the existing proposal verification and Docker isolation instead of creating a competing execution path. Each batch must be reviewable, keep publication separately approved, and stop before expanding to the next batch.
@@ -118,7 +120,7 @@ Stop after each language increment for review; do not bundle all languages into 
 
 ## Batch E — End-to-end acceptance, resilience, and operational readiness
 
-Batch D completion status (2026-10-28): all nine language profiles now have bounded automated-test execution contracts in source and deterministic regressions. The smallest one-test-per-language plan is 19 phases, so the aggregate ceiling is now 24 with the existing 90-second deadline and fail-before-run behavior. Real digest-pinned Docker execution for every language, persisted API/database acceptance, and authenticated browser evidence remain blocked and are prerequisites for Batch E acceptance. See `DAY_13_BATCH_D_AUTOMATED_TEST_COMPLETION_AUDIT.md`, `DAY_13_AUTOMATED_TEST_EXECUTION_MATRIX.md`, and `DAY_13_NINE_LANGUAGE_LOCAL_DOCKER_ACCEPTANCE.md`.
+**Batch E status (2026-10-28): PARTIAL ACCEPTANCE.** Real immutable-image Docker acceptance passed for Python, JavaScript, TypeScript, Go, Rust, C and C++. Persisted workflow/publication API acceptance passed 66 tests against disposable PostgreSQL/Redis services; frontend tests/build/lint pass. Java/Kotlin real Docker and authenticated browser verification remain pending. See `DAY_13_BATCH_E_FINAL_TESTING_AGENT_ACCEPTANCE.md`, `DAY_13_FINAL_LANGUAGE_SUPPORT_MATRIX.md`, and `DAY_13_FINAL_PENDING_VERIFICATION.md`.
 
 ### Scope
 
