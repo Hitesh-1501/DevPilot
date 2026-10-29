@@ -89,6 +89,7 @@ async def _seed(approval="approved", plan_status="completed", tasks=None):
 
         analysis = IssueAnalysis(
             issue_id=issue.id, status="completed", model_used="mock",
+            source_branch="main", source_revision="a" * 40,
             problem_summary="Summary", possible_cause="Cause", severity="high",
             affected_areas=["upload"], recommendations=[],
         )
@@ -98,6 +99,7 @@ async def _seed(approval="approved", plan_status="completed", tasks=None):
         plan = EngineeringPlan(
             issue_id=issue.id, analysis_id=analysis.id, status=plan_status,
             approval_status=approval, model_used="mock", summary="S",
+            source_branch="main", source_revision="a" * 40,
             approach="A", tasks=tasks or TASKS, testing_strategy=["Check it."],
             review_details=REVIEW_DETAILS,
         )
@@ -1487,6 +1489,8 @@ async def test_regenerated_approved_plan_starts_new_bound_run_and_preserves_v1(c
         v2_plan = EngineeringPlan(
             issue_id=v1_plan.issue_id,
             analysis_id=v1_plan.analysis_id,
+            source_branch=v1_plan.source_branch,
+            source_revision=v1_plan.source_revision,
             status="completed",
             approval_status="awaiting_approval",
             model_used="mock-v2",

@@ -60,6 +60,8 @@ class CompletingProcess(FakeProcess):
         return 0
 
 def _docker_run_result(args, **kwargs):
+    if args[:3] == ["docker", "run", "--detach"]:
+        return subprocess.CompletedProcess(args, 0, stdout=b"keeper", stderr=b"")
     if args[:3] == ["docker", "image", "inspect"]:
         return subprocess.CompletedProcess(args, 0, stdout=(DIGEST + "\n").encode(), stderr=b"")
     if args[:2] == ["docker", "rm"]:
@@ -173,10 +175,29 @@ def test_scratch_volume_is_attempt_scoped_exec_policy_and_removed(monkeypatch):
     result = _run(DockerTestRunner(profile), artifacts, plan, digest)[0]
     create = next(args for args in calls if args[:3] == ["docker", "volume", "create"])
     remove = next(args for args in calls if args[:3] == ["docker", "volume", "rm"])
-    assert "o=size=16m,exec,nosuid,nodev,mode=1770,uid=65532,gid=65532" in create
+    assert (
+        f"o=size={profile.limits.tmpfs_size},exec,nosuid,nodev,mode=1770,uid=65532,gid=65532"
+        in create
+    )
     assert create[-1] == remove[-1]
     assert create[-1].startswith("devpilot-testing-scratch-")
     assert result.cleanup_succeeded is True
+    keeper = next(args for args in calls if args[:3] == ["docker", "run", "--detach"])
+    assert "--rm" in keeper
+    assert keeper[keeper.index("--entrypoint") + 1] == "/bin/sleep"
+    assert keeper[-1] == "180"
+    assert not any("/workspace" in arg for arg in keeper)
+    assert any(arg.endswith("target=/scratch,volume-nocopy,readonly") for arg in keeper)
+    keeper_name = keeper[keeper.index("--name") + 1]
+    assert ["docker", "rm", "-f", keeper_name] in calls
+    assert calls.index(["docker", "rm", "-f", keeper_name]) < calls.index(remove)
+
+
+def test_go_count_parser_ignores_non_object_json_and_malformed_lines():
+    from ai.execution.docker_runner import _go_test_counts
+    assert _go_test_counts('null\n[]\n42\n"text"\nbroken\n') == (None, None, None)
+    assert _go_test_counts('null\n{"Action":"pass","Test":"TestA"}\n[]\n'
+                           '{"Action":"skip","Test":"TestB"}\n') == (1, 0, 1)
 
 
 def test_runner_refuses_local_image_digest_mismatch(monkeypatch):
