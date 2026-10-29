@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -11,7 +13,9 @@ from ai.execution import (
     build_python_execution_plan,
     python_runtime_profile,
     workspace_digest,
+    RunnerCancellation,
 )
+from ai.execution.runtime_profiles import ExecutionStep
 
 
 pytestmark = [
@@ -79,3 +83,28 @@ def test_runner_rejects_protected_artifacts_before_docker_execution():
     with pytest.raises(DockerExecutionError, match="Protected files"):
         runner = _runner()
         _run(runner, {".env": "SECRET=value", "app.py": "value = 1\n"})
+
+
+def test_real_scratch_survives_sequential_phase_containers():
+    """Probe mount lifetime with fixed fixture commands, never repository commands."""
+    runner = _runner()
+    token = RunnerCancellation.create()
+    name = f"devpilot-testing-scratch-{token.attempt_id}"
+    runner._create_scratch_volume(name, token.attempt_id)
+    keeper = f"devpilot-scratch-keeper-{token.attempt_id}"
+    try:
+        runner._start_scratch_keeper(keeper, name, token.attempt_id)
+        with tempfile.TemporaryDirectory(prefix="devpilot-scratch-probe-") as directory:
+            root = Path(directory)
+            for code in (
+                "from pathlib import Path; Path('/scratch/probe').write_text('phase-one')",
+                "from pathlib import Path; assert Path('/scratch/probe').read_text() == 'phase-one'",
+            ):
+                result = runner._run_one(root, name, ExecutionStep(
+                    "compilation", ("python", "-c", code), (),
+                ), token)
+                assert result.status == "passed", result.output
+                assert result.cleanup_succeeded is True
+    finally:
+        assert runner._remove_scratch_keeper(keeper) is None
+        assert runner._remove_scratch_volume(name) is None

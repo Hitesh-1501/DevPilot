@@ -143,6 +143,12 @@ def test_go_plan_is_one_offline_package_with_separate_compile_and_test_phases():
     assert ("GOENV", "off") in profile.environment
     assert ("GOWORK", "off") in profile.environment
     assert ("GOTOOLCHAIN", "local") in profile.environment
+    assert ("GO111MODULE", "off") in profile.environment
+    assert ("GOMAXPROCS", "2") in profile.environment
+    assert ("GOFLAGS", "-p=1") in profile.environment
+    assert profile.limits.timeout_seconds == 60
+    assert profile.limits.tmpfs_size == "128m"
+    assert profile.limits.cpus == "1.0"
     assert profile.scratch_execution is True
 
 

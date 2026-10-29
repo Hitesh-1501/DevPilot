@@ -76,7 +76,9 @@ def _run(language, factory, artifacts):
 @pytest.mark.parametrize("language,factory,valid,invalid", CASES)
 def test_real_compiler_success(language, factory, valid, invalid):
     results = _run(language, factory, valid)
-    assert results and all(item.status == "passed" for item in results)
+    assert results and all(item.status == "passed" for item in results), [
+        (item.phase, item.status, item.output) for item in results
+    ]
     assert all(item.cleanup_succeeded is True for item in results)
 
 
@@ -90,7 +92,7 @@ def test_real_compiler_failure(language, factory, valid, invalid):
 @pytest.mark.parametrize("language,factory,passing,failing,phase", TEST_CASES)
 def test_real_automated_test_success(language, factory, passing, failing, phase):
     results = _run(language, factory, passing)
-    assert results[-1].phase == phase
+    assert results[-1].phase == phase, [(item.phase, item.status, item.output) for item in results]
     assert results[-1].status == "passed"
     assert results[-1].cleanup_succeeded is True
 
@@ -98,7 +100,7 @@ def test_real_automated_test_success(language, factory, passing, failing, phase)
 @pytest.mark.parametrize("language,factory,passing,failing,phase", TEST_CASES)
 def test_real_automated_test_failure(language, factory, passing, failing, phase):
     results = _run(language, factory, failing)
-    assert results[-1].phase == phase
+    assert results[-1].phase == phase, [(item.phase, item.status, item.output) for item in results]
     assert results[-1].status == "failed"
     assert results[-1].exit_code not in {None, 0}
     assert results[-1].cleanup_succeeded is True

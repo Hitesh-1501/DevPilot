@@ -102,7 +102,8 @@ class LanguageDetection:
 def _profile(*, profile_id: str, language: Language, image_digest: str | None,
              toolchain: str, suffixes: tuple[str, ...], phases: tuple[Phase, ...],
              tests_supported: bool, max_commands: int,
-             environment: tuple[tuple[str, str], ...] = (), scratch_execution: bool = False) -> RuntimeProfile:
+             environment: tuple[tuple[str, str], ...] = (), scratch_execution: bool = False,
+             timeout_seconds: int = 30, tmpfs_size: str = "16m", cpus: str = "0.50") -> RuntimeProfile:
     normalized = (image_digest or "").strip().lower()
     if not IMMUTABLE_IMAGE_PATTERN.fullmatch(normalized):
         raise RuntimeProfileConfigurationError(
@@ -113,7 +114,10 @@ def _profile(*, profile_id: str, language: Language, image_digest: str | None,
         profile_id=profile_id, version=PROFILE_VERSION, language=language,
         image_digest=normalized, toolchain=toolchain, supported_suffixes=suffixes,
         phases=phases, working_directory="/workspace", tests_supported=tests_supported,
-        dependency_policy="preinstalled_only", limits=RunnerLimits(max_commands=max_commands),
+        dependency_policy="preinstalled_only", limits=RunnerLimits(
+            max_commands=max_commands, timeout_seconds=timeout_seconds, tmpfs_size=tmpfs_size,
+            cpus=cpus,
+        ),
         environment=environment, scratch_execution=scratch_execution,
     )
 
@@ -157,8 +161,11 @@ def go_runtime_profile(image_digest: str | None) -> RuntimeProfile:
                     phases=("compilation", "go_test"), tests_supported=True, max_commands=2,
                     environment=(("GOCACHE", "/scratch/go-cache"), ("GOMODCACHE", "/scratch/go-mod-cache"),
                                  ("GOENV", "off"), ("GOWORK", "off"), ("GOTOOLCHAIN", "local"),
+                                 ("GO111MODULE", "off"),
+                                 ("GOMAXPROCS", "2"), ("GOFLAGS", "-p=1"),
                                  ("GOPROXY", "off"), ("GOSUMDB", "off"), ("CGO_ENABLED", "0"),
-                                 ("HOME", "/tmp"), ("TMPDIR", "/scratch")), scratch_execution=True)
+                                 ("HOME", "/tmp"), ("TMPDIR", "/scratch")), scratch_execution=True,
+                    timeout_seconds=60, tmpfs_size="128m", cpus="1.0")
 
 
 def rust_runtime_profile(image_digest: str | None) -> RuntimeProfile:

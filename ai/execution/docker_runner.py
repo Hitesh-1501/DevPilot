@@ -149,9 +149,15 @@ class DockerTestRunner:
         results: list[TestCommandResult] = []
         scratch_name = f"devpilot-testing-scratch-{token.attempt_id}"
         scratch_created = False
+        keeper_name = f"devpilot-scratch-keeper-{token.attempt_id}"
+        keeper_attempted = False
         try:
             self._create_scratch_volume(scratch_name, token.attempt_id)
             scratch_created = True
+            # A local-driver tmpfs is destroyed when its last container unmounts.
+            # Retain one bounded, source-free mount across the phase containers.
+            keeper_attempted = True
+            self._start_scratch_keeper(keeper_name, scratch_name, token.attempt_id)
             with tempfile.TemporaryDirectory(prefix="devpilot-test-") as directory:
                 root = Path(directory)
                 self._stage(root, artifacts)
@@ -169,14 +175,51 @@ class DockerTestRunner:
         except OSError as error:
             raise DockerExecutionError("The isolated runner workspace or Docker process was unavailable.") from error
         finally:
+            keeper_error = self._remove_scratch_keeper(keeper_name) if keeper_attempted else None
             if scratch_created:
-                cleanup_error = self._remove_scratch_volume(scratch_name)
+                cleanup_error = self._remove_scratch_volume(scratch_name) or keeper_error
                 if cleanup_error and results:
                     results[-1] = results[-1].model_copy(update={
+                        "cleanup_attempted": True,
                         "cleanup_succeeded": False,
                         "cleanup_error": cleanup_error,
                     })
         return results
+
+    def _start_scratch_keeper(self, name: str, volume: str, attempt_id: str) -> None:
+        command = [
+            "docker", "run", "--detach", "--rm", "--pull", "never", "--name", name,
+            "--label", "devpilot.testing=true", "--label", f"devpilot.attempt={attempt_id}",
+            "--network", "none", "--read-only", "--user", "65532:65532",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--pids-limit", "4", "--memory", "16m", "--cpus", "0.1",
+            "--log-driver", "none",
+            "--mount", f"type=volume,source={volume},target=/scratch,volume-nocopy,readonly",
+            "--entrypoint", "/bin/sleep", self.profile.image_digest, "180",
+        ]
+        try:
+            result = subprocess.run(
+                command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10,
+                env=self._docker_environment(),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise DockerExecutionError("The isolated scratch lifetime container could not start.") from error
+        if result.returncode:
+            raise DockerExecutionError("The isolated scratch lifetime container could not start.")
+
+    def _remove_scratch_keeper(self, name: str) -> str | None:
+        try:
+            result = subprocess.run(
+                ["docker", "rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                timeout=10, env=self._docker_environment(),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return "The isolated scratch lifetime container cleanup failed."
+        if result.returncode and b"No such container" not in result.stderr:
+            return "Docker did not confirm scratch lifetime container removal."
+        return None
 
     def _create_scratch_volume(self, name: str, attempt_id: str) -> None:
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -380,7 +423,9 @@ def _go_test_counts(output: str) -> tuple[int | None, int | None, int | None]:
             event = json.loads(line)
         except (json.JSONDecodeError, TypeError):
             continue
-        action = event.get("Action") if isinstance(event, dict) else None
+        if not isinstance(event, dict):
+            continue
+        action = event.get("Action")
         if event.get("Test") and action in counts:
             counts[action] += 1
             measured = True
