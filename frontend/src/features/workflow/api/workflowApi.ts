@@ -143,6 +143,27 @@ export interface RepositoryUnderstanding {
   content_chars_sent: number;
 }
 
+export interface TestCommandEvidence {
+  command: string;
+  status: "passed" | "failed" | "timed_out" | "cancelled";
+  exit_code: number | null;
+  duration_ms: number;
+  output: string;
+  phase?: "compilation" | "pytest" | "syntax" | "node_test" | "typecheck" | "typescript_test" |
+    "java_test" | "kotlin_test" | "go_test" | "rust_test" | "c_test" | "cpp_test" | null;
+  language?: "python" | "javascript" | "typescript" | "java" | "kotlin" | "go" | "rust" | "c" | "cpp" | null;
+  argv?: string[];
+  selected_files?: string[];
+  output_truncated?: boolean;
+  output_bytes?: number | null;
+  cleanup_attempted?: boolean;
+  cleanup_succeeded?: boolean | null;
+  cleanup_error?: string | null;
+  passed_count?: number | null;
+  failed_count?: number | null;
+  skipped_count?: number | null;
+}
+
 export interface PostChangeResult {
   status: "completed" | "failed";
   error: string | null;
@@ -182,16 +203,7 @@ export interface PostChangeResult {
     status: "not_run" | "passed" | "failed";
     summary: string;
     recommended_tests: string[];
-    commands: Array<{
-      command: string;
-      status: "passed" | "failed" | "timed_out";
-      exit_code: number | null;
-      duration_ms: number;
-      output: string;
-      passed_count?: number | null;
-      failed_count?: number | null;
-      skipped_count?: number | null;
-    }>;
+    commands: TestCommandEvidence[];
     coverage_percent: number | null;
     coverage_tool: string | null;
     regression_status: "not_run" | "passed" | "failed";
@@ -202,6 +214,31 @@ export interface PostChangeResult {
     workspace_digest?: string | null;
     verified_files?: string[];
     limitations?: string[];
+    evidence_schema_version?: number;
+    runtime_profile_id?: string | null;
+    runtime_profile_version?: string | null;
+    verified_image_digest?: string | null;
+    compile_phase?: TestCommandEvidence | null;
+    test_phase?: TestCommandEvidence | null;
+    runner_unavailable_reason?: string | null;
+    cancellation_reason?: string | null;
+    language_results?: Array<{
+      language: string;
+      status: "not_run" | "passed" | "failed";
+      reason_code: "completed" | "compile_error" | "test_failure" | "runtime_error" | "runner_unavailable" | "unsupported_language" | "dependency_unavailable" | "timed_out" | "cancelled" | "no_tests" | "invalid_configuration" | "unsupported_project" | "budget_exceeded";
+      summary: string;
+      detected_files: string[];
+      config_files: string[];
+      runtime_profile_id: string | null;
+      runtime_profile_version: string | null;
+      verified_image_digest: string | null;
+      toolchain?: string | null;
+      runner_available: boolean;
+      compile_status: "not_run" | "passed" | "failed" | "timed_out" | "cancelled";
+      test_status: "not_run" | "passed" | "failed" | "timed_out" | "cancelled";
+      phases: TestCommandEvidence[];
+      limitations: string[];
+    }>;
   };
   review: null | {
     summary: string;

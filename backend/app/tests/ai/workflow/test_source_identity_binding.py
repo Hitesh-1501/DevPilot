@@ -1,4 +1,6 @@
+from datetime import datetime, timezone
 from types import SimpleNamespace
+import uuid
 import pytest
 
 from app.services.publication_service import PublicationLifecycleError, PublicationService
@@ -107,6 +109,45 @@ def test_publication_uses_saved_run_identity_not_current_repository_default():
         repository=SimpleNamespace(default_branch="main"),
     )
     assert PublicationService._source_identity(run) == ("develop", "d" * 40)
+
+
+def test_publication_approval_binding_includes_complete_testing_evidence_digest():
+    service = PublicationService.__new__(PublicationService)
+    run = SimpleNamespace(
+        id=uuid.uuid4(),
+        context={"source_branch": "develop", "source_revision": "d" * 40},
+        repository=SimpleNamespace(full_name="acme/app"),
+    )
+    draft = SimpleNamespace(version=2)
+    review = SimpleNamespace(
+        id=uuid.uuid4(),
+        decision="approved",
+        rationale="Evidence reviewed.",
+        updated_at=datetime(2026, 10, 27, tzinfo=timezone.utc),
+    )
+
+    common = {
+        "proposal_digest": "p" * 64,
+        "draft": draft,
+        "review": review,
+        "head_branch": "devpilot/issue-7-publication",
+        "commit_message": "Apply approved proposal",
+        "testing_status": "passed",
+    }
+    first = service._approval_binding(
+        run,
+        **common,
+        testing_evidence_digest=service._digest({"status": "passed", "image": "sha256:" + "a" * 64}),
+    )
+    changed = service._approval_binding(
+        run,
+        **common,
+        testing_evidence_digest=service._digest({"status": "passed", "image": "sha256:" + "b" * 64}),
+    )
+
+    assert first["base_branch"] == "develop"
+    assert first["base_sha"] == "d" * 40
+    assert service._digest(first) != service._digest(changed)
 
 
 def test_publication_readiness_verifies_the_saved_non_default_base_branch():

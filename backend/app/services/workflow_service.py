@@ -28,7 +28,19 @@ from ai.context.issue_context import RepositoryContext
 from ai.documentation.main import DocumentationAgent
 from ai.llm.base import LLMClient, LLMGenerationError
 from ai.llm.mock_client import MockLLMClient
-from ai.execution import DockerTestRunner
+from ai.execution import (
+    c_runtime_profile,
+    cpp_runtime_profile,
+    DockerTestRunner,
+    go_runtime_profile,
+    java_runtime_profile,
+    kotlin_runtime_profile,
+    RuntimeProfileConfigurationError,
+    javascript_runtime_profile,
+    python_runtime_profile,
+    rust_runtime_profile,
+    typescript_runtime_profile,
+)
 from ai.graph.devpilot_graph import (
     GraphDependencies,
     build_devpilot_graph,
@@ -806,10 +818,28 @@ class WorkflowService:
                     workspace = await self._prepare_testing_workspace(
                         run, ordered_tasks, changes, github_account
                     )
+                    runners: dict[str, DockerTestRunner] = {}
+                    configured_profiles = (
+                        ("python", python_runtime_profile, settings.TEST_RUNNER_IMAGE_DIGEST),
+                        ("javascript", javascript_runtime_profile, settings.TEST_RUNNER_JAVASCRIPT_IMAGE_DIGEST),
+                        ("typescript", typescript_runtime_profile, settings.TEST_RUNNER_TYPESCRIPT_IMAGE_DIGEST),
+                        ("java", java_runtime_profile, settings.TEST_RUNNER_JAVA_IMAGE_DIGEST),
+                        ("kotlin", kotlin_runtime_profile, settings.TEST_RUNNER_KOTLIN_IMAGE_DIGEST),
+                        ("go", go_runtime_profile, settings.TEST_RUNNER_GO_IMAGE_DIGEST),
+                        ("rust", rust_runtime_profile, settings.TEST_RUNNER_RUST_IMAGE_DIGEST),
+                        ("c", c_runtime_profile, settings.TEST_RUNNER_C_IMAGE_DIGEST),
+                        ("cpp", cpp_runtime_profile, settings.TEST_RUNNER_CPP_IMAGE_DIGEST),
+                    )
+                    for language, factory, digest in configured_profiles:
+                        try:
+                            runners[language] = DockerTestRunner(factory(digest))
+                        except RuntimeProfileConfigurationError:
+                            # The Testing Agent records unavailability only for detected languages.
+                            continue
                     testing = await asyncio.to_thread(
                         testing_agent.execute,
                         changes,
-                        DockerTestRunner(settings.TEST_RUNNER_IMAGE),
+                        runners,
                         workspace,
                     )
                 except TestingWorkspaceError as error:

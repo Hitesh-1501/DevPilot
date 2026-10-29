@@ -8,6 +8,7 @@ from ai.agents.post_change_schemas import (
 )
 from ai.agents.review_agent import ReviewAgent
 from ai.agents.testing_agent import TestingAgent, TestingWorkspace
+from ai.execution import DockerExecutionError, build_python_execution_plan, python_runtime_profile
 from ai.documentation.main import DocumentationAgent
 from ai.llm.base import LLMClient
 
@@ -97,15 +98,22 @@ def test_testing_agent_never_fabricates_execution_or_coverage():
 
 
 class FakeRunner:
-    def run(self, artifacts, commands):
+    profile = python_runtime_profile("sha256:" + "a" * 64)
+
+    def run(self, artifacts, plan, **kwargs):
         assert artifacts["test_auth.py"].startswith("def test_login")
-        assert commands[-1][-1] == "test_auth.py"
+        assert plan == build_python_execution_plan(
+            self.profile, artifacts, source_revision=kwargs["source_revision"],
+            workspace=kwargs["workspace_digest"],
+        )
+        assert plan.steps[-1].selected_files[-1] == "test_auth.py"
         return [
             CommandResult(
-                command=" ".join(command), status="passed", exit_code=0,
+                command=" ".join(step.argv), argv=list(step.argv), phase=step.phase,
+                selected_files=list(step.selected_files), status="passed", exit_code=0,
                 duration_ms=5, output="ok",
             )
-            for command in commands
+            for step in plan.steps
         ]
 
 
@@ -132,6 +140,82 @@ def test_testing_agent_records_measured_isolated_execution():
     assert result.coverage_percent is None
     assert result.proposal_verification == "verified"
     assert result.workspace_digest == "b" * 64
+    assert result.evidence_schema_version == 4
+    assert result.runtime_profile_id == "python-pytest"
+    assert result.compile_phase is not None
+    assert result.test_phase is not None
+
+
+class CompileOnlyRunner(FakeRunner):
+    def run(self, artifacts, plan, **kwargs):
+        step = plan.steps[0]
+        return [CommandResult(
+            command=" ".join(step.argv), argv=list(step.argv), phase=step.phase,
+            status="passed", exit_code=0, duration_ms=4, output="",
+            cleanup_attempted=True, cleanup_succeeded=True,
+        )]
+
+
+def test_python_compile_without_eligible_pytest_remains_not_run():
+    workspace = TestingWorkspace(
+        files={"src/app.py": "value = 1\n"}, changed_files=["src/app.py"],
+        source_revision="a" * 40, digest="b" * 64,
+    )
+    result = TestingAgent().execute(
+        [{"files": [{"path": "src/app.py", "action": "modify", "new_content": "value = 1\n"}]}],
+        CompileOnlyRunner(), workspace,
+    )
+
+    assert result.status == "not_run"
+    assert result.regression_status == "not_run"
+    assert result.compile_phase.status == "passed"
+    assert result.test_phase is None
+
+
+class CompileFailureRunner(FakeRunner):
+    def run(self, artifacts, plan, **kwargs):
+        step = plan.steps[0]
+        return [CommandResult(
+            command=" ".join(step.argv), argv=list(step.argv), phase=step.phase,
+            status="failed", exit_code=1, duration_ms=4, output="SyntaxError",
+            cleanup_attempted=True, cleanup_succeeded=True,
+        )]
+
+
+def test_compilation_failure_does_not_claim_pytest_ran():
+    workspace = TestingWorkspace(
+        files={"test_app.py": "invalid syntax"}, changed_files=["test_app.py"],
+        source_revision="a" * 40, digest="b" * 64,
+    )
+    result = TestingAgent().execute(
+        [{"files": [{"path": "test_app.py", "action": "modify", "new_content": "invalid syntax"}]}],
+        CompileFailureRunner(), workspace,
+    )
+
+    assert result.status == "failed"
+    assert result.regression_status == "not_run"
+    assert result.compile_phase.status == "failed"
+    assert result.test_phase is None
+
+
+class UnavailableRunner(FakeRunner):
+    def run(self, artifacts, plan, **kwargs):
+        raise DockerExecutionError("Docker engine unavailable")
+
+
+def test_runner_unavailable_is_truthful_not_run_evidence():
+    workspace = TestingWorkspace(
+        files={"test_app.py": "def test_ok(): assert True\n"}, changed_files=["test_app.py"],
+        source_revision="a" * 40, digest="b" * 64,
+    )
+    result = TestingAgent().execute(
+        [{"files": [{"path": "test_app.py", "action": "modify", "new_content": "def test_ok(): assert True\n"}]}],
+        UnavailableRunner(), workspace,
+    )
+
+    assert result.status == "not_run"
+    assert result.commands == []
+    assert result.runner_unavailable_reason == "Docker engine unavailable"
 
 
 @pytest.mark.asyncio

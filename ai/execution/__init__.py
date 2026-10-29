@@ -1,3 +1,43 @@
-from ai.execution.docker_runner import DockerExecutionError, DockerTestRunner, RunnerLimits
+from ai.execution.docker_runner import DockerExecutionError, DockerTestRunner, RunnerCancellation
+from ai.execution.runtime_profiles import (
+    ExecutionPlan,
+    ExecutionPlanError,
+    ExecutionStep,
+    LanguageDetection,
+    RunnerLimits,
+    RuntimeProfile,
+    RuntimeProfileConfigurationError,
+    build_execution_plan,
+    build_c_execution_plan,
+    build_cpp_execution_plan,
+    build_go_execution_plan,
+    build_java_execution_plan,
+    build_javascript_execution_plan,
+    build_kotlin_execution_plan,
+    build_python_execution_plan,
+    build_rust_execution_plan,
+    build_typescript_execution_plan,
+    c_runtime_profile,
+    cpp_runtime_profile,
+    detect_languages,
+    go_runtime_profile,
+    java_runtime_profile,
+    javascript_runtime_profile,
+    kotlin_runtime_profile,
+    python_runtime_profile,
+    rust_runtime_profile,
+    typescript_runtime_profile,
+    workspace_digest,
+)
 
-__all__ = ["DockerExecutionError", "DockerTestRunner", "RunnerLimits"]
+__all__ = [
+    "DockerExecutionError", "DockerTestRunner", "RunnerCancellation", "RunnerLimits",
+    "ExecutionPlan", "ExecutionPlanError", "ExecutionStep", "LanguageDetection",
+    "RuntimeProfile", "RuntimeProfileConfigurationError", "build_execution_plan",
+    "build_c_execution_plan", "build_cpp_execution_plan", "build_go_execution_plan",
+    "build_java_execution_plan", "build_javascript_execution_plan", "build_kotlin_execution_plan",
+    "build_python_execution_plan", "build_rust_execution_plan", "build_typescript_execution_plan",
+    "c_runtime_profile", "cpp_runtime_profile", "detect_languages", "go_runtime_profile",
+    "java_runtime_profile", "javascript_runtime_profile", "kotlin_runtime_profile",
+    "python_runtime_profile", "rust_runtime_profile", "typescript_runtime_profile", "workspace_digest",
+]
