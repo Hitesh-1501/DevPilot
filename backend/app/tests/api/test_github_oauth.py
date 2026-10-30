@@ -2,8 +2,15 @@ import pytest
 from httpx import AsyncClient
 from app.schemas.auth import AuthTokenResponse
 from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from uuid import uuid4
 
+from app.core.security import create_access_token
+from app.database.session import AsyncSessionLocal
+from app.models.github_account import GitHubAccount
 from app.models.user import User
+from app.schemas.github import GitHubUser
+from app.services.github_oauth_service import GitHubOAuthToken
 
 
 @pytest.mark.asyncio
@@ -51,7 +58,9 @@ async def test_github_callback_missing_code(
     )
 
     assert response.status_code == 302
-    assert response.headers["location"].endswith("?error=oauth_state_invalid")
+    assert response.headers["location"].endswith(
+        "?error=oauth_state_invalid&purpose=identity"
+    )
 
 
 @pytest.mark.asyncio
@@ -66,7 +75,9 @@ async def test_github_callback_missing_state(
     )
 
     assert response.status_code == 302
-    assert response.headers["location"].endswith("?error=oauth_state_invalid")
+    assert response.headers["location"].endswith(
+        "?error=oauth_state_invalid&purpose=identity"
+    )
 
 
 @pytest.mark.asyncio
@@ -74,8 +85,8 @@ async def test_github_callback_invalid_state(
     client: AsyncClient,
 ):
     with patch("app.api.v1.auth.OAuthStateService") as mock_state:
-        mock_state.return_value.validate_and_consume_state = AsyncMock(
-            return_value=False
+        mock_state.return_value.consume_state = AsyncMock(
+            return_value=None
         )
         client.cookies.set(
             "devpilot_oauth_browser",
@@ -91,7 +102,9 @@ async def test_github_callback_invalid_state(
         )
 
     assert response.status_code == 302
-    assert response.headers["location"].endswith("?error=oauth_state_invalid")
+    assert response.headers["location"].endswith(
+        "?error=oauth_state_invalid&purpose=identity"
+    )
 
 
 @pytest.mark.asyncio
@@ -99,8 +112,8 @@ async def test_github_authorization_denied(
     client: AsyncClient,
 ):
     with patch("app.api.v1.auth.OAuthStateService") as mock_state:
-        mock_state.return_value.validate_and_consume_state = AsyncMock(
-            return_value=True
+        mock_state.return_value.consume_state = AsyncMock(
+            return_value={"purpose": "identity"}
         )
         client.cookies.set(
             "devpilot_oauth_browser",
@@ -116,7 +129,9 @@ async def test_github_authorization_denied(
         )
 
     assert response.status_code == 302
-    assert response.headers["location"].endswith("?error=oauth_denied")
+    assert response.headers["location"].endswith(
+        "?error=oauth_denied&purpose=identity"
+    )
 
 
 
@@ -156,16 +171,28 @@ async def test_github_callback_success(
             "app.api.v1.auth.OAuthHandoffService"
         ) as mock_handoff,
     ):
-        mock_state.return_value.validate_and_consume_state = (
-            AsyncMock(return_value=True)
+        mock_state.return_value.consume_state = (
+            AsyncMock(return_value={"purpose": "identity"})
         )
 
         mock_github.return_value.exchange_code_for_token = (
-            AsyncMock(return_value="github-token")
+            AsyncMock(
+                return_value=GitHubOAuthToken(
+                    access_token="github-token",
+                    granted_scopes=["read:user", "user:email"],
+                )
+            )
         )
 
         mock_github.return_value.get_github_user = (
-            AsyncMock()
+            AsyncMock(
+                return_value=GitHubUser(
+                    id=12345,
+                    login="testuser",
+                    avatar_url=None,
+                    html_url="https://github.com/testuser",
+                )
+            )
         )
 
         mock_github.return_value.get_primary_github_email = (
@@ -204,3 +231,119 @@ async def test_github_callback_success(
         "http://localhost:5173/auth/github/callback"
         "?code=test-handoff-code"
     )
+
+
+@pytest.mark.asyncio
+async def test_private_authorization_requires_explicit_authenticated_action(
+    client: AsyncClient,
+):
+    async with AsyncSessionLocal() as db:
+        user = User(
+            email=f"private-oauth-{uuid4()}@example.test",
+            username=f"private_oauth_{uuid4().hex[:8]}",
+        )
+        db.add(user)
+        await db.flush()
+        account = GitHubAccount(
+            user_id=user.id,
+            github_id=987654,
+            github_username="private-fixture",
+            access_token=None,
+            access_token_ciphertext="synthetic-encrypted-fixture",
+            access_token_nonce="synthetic-nonce",
+            access_token_key_id="test-v1",
+        )
+        db.add(account)
+        await db.commit()
+        token = create_access_token(str(user.id))
+
+    with (
+        patch("app.api.v1.auth.GitHubTokenCipher.from_settings"),
+        patch("app.api.v1.auth.generate_oauth_state", return_value="private-state"),
+        patch(
+            "app.api.v1.auth.build_github_authorization_url",
+            return_value="https://github.test/authorize-private",
+        ) as build_url,
+        patch("app.api.v1.auth.OAuthStateService") as state_service,
+    ):
+        state_service.STATE_TTL_SECONDS = 600
+        state_service.return_value.store_state = AsyncMock()
+        response = await client.post(
+            "/api/v1/auth/github/private",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["authorization_url"] == (
+        "https://github.test/authorize-private"
+    )
+    state_service.return_value.store_state.assert_awaited_once()
+    _, stored_binding = state_service.return_value.store_state.await_args.args
+    assert stored_binding
+    assert state_service.return_value.store_state.await_args.kwargs == {
+        "purpose": "private_repository",
+        "user_id": str(user.id),
+        "github_id": account.github_id,
+    }
+    assert "repo" in build_url.call_args.kwargs["scopes"].split(",")
+
+
+@pytest.mark.asyncio
+async def test_private_callback_rejects_missing_granted_repo_scope(
+    client: AsyncClient,
+):
+    bound_user_id = uuid4()
+    account = SimpleNamespace(
+        user_id=bound_user_id,
+        github_id=424242,
+    )
+    with (
+        patch("app.api.v1.auth.OAuthStateService") as state_service,
+        patch("app.api.v1.auth.GitHubOAuthService") as github_service,
+        patch("app.api.v1.auth.GitHubAccountRepository") as account_repository,
+        patch("app.api.v1.auth.GitHubTokenCipher.from_settings") as cipher_factory,
+    ):
+        state_service.return_value.consume_state = AsyncMock(
+            return_value={
+                "purpose": "private_repository",
+                "user_id": str(bound_user_id),
+                "github_id": account.github_id,
+            }
+        )
+        github_service.return_value.exchange_code_for_token = AsyncMock(
+            return_value=GitHubOAuthToken(
+                access_token="synthetic-token",
+                granted_scopes=["read:user", "user:email"],
+            )
+        )
+        github_service.return_value.get_github_user = AsyncMock(
+            return_value=GitHubUser(
+                id=account.github_id,
+                login="private-fixture",
+                avatar_url=None,
+                html_url="https://github.test/private-fixture",
+            )
+        )
+        github_service.return_value.get_primary_github_email = AsyncMock(
+            return_value="private@example.test"
+        )
+        account_repository.return_value.get_by_user_id = AsyncMock(
+            return_value=account
+        )
+        client.cookies.set(
+            "devpilot_oauth_browser",
+            "browser-binding",
+            path="/api/v1/auth",
+        )
+
+        response = await client.get(
+            "/api/v1/auth/github/callback",
+            params={"code": "private-code", "state": "private-state"},
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 302
+    assert response.headers["location"].endswith(
+        "?error=private_scope_missing&purpose=private_repository"
+    )
+    cipher_factory.assert_not_called()

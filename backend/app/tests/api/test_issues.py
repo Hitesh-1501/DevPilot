@@ -324,7 +324,7 @@ async def test_sync_issues_upserts_from_github(
 ):
     async with AsyncSessionLocal() as db:
         try:
-            _, _, repository, token = (
+            _, github_account, repository, token = (
                 await _create_authenticated_repository(db)
             )
 
@@ -371,6 +371,13 @@ async def test_sync_issues_upserts_from_github(
                     "/issues/sync",
                     headers={"Authorization": f"Bearer {token}"},
                 )
+
+                mock_client_service.create_client.assert_called_once()
+                called_account = (
+                    mock_client_service.create_client.call_args.args[0]
+                )
+                assert called_account.id == github_account.id
+                assert called_account.user_id == github_account.user_id
 
             assert response.status_code == 200
 

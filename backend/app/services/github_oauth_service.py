@@ -1,4 +1,5 @@
 import httpx
+from dataclasses import dataclass
 
 from app.core.config import settings
 from app.core.exceptions import AppException
@@ -10,13 +11,19 @@ GITHUB_USER_URL = "https://api.github.com/user"
 GITHUB_EMAILS_URL = "https://api.github.com/user/emails"
 
 
+@dataclass(frozen=True)
+class GitHubOAuthToken:
+    access_token: str
+    granted_scopes: list[str]
+
+
 class GitHubOAuthService:
     """Handle communication with GitHub OAuth APIs."""
 
     async def exchange_code_for_token(
         self,
         code: str,
-    ) -> str:
+    ) -> GitHubOAuthToken:
         """Exchange a GitHub authorization code for an access token."""
 
         if not code:
@@ -72,7 +79,9 @@ class GitHubOAuthService:
                 code="GITHUB_ACCESS_TOKEN_MISSING",
             )
 
-        return access_token
+        raw_scope = data.get("scope")
+        scopes = [item.strip() for item in str(raw_scope or "").replace(",", " ").split() if item.strip()]
+        return GitHubOAuthToken(access_token=access_token, granted_scopes=sorted(set(scopes)))
     
 
     async def get_github_user(

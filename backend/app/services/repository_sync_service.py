@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from datetime import timezone
 from typing import Any
 import uuid
 
@@ -33,6 +34,7 @@ class RepositorySyncService:
 
         existing_repository = (
             await self.repository_repository.get_by_github_id(
+                github_account_id,
                 github_id
             )
         )
@@ -59,6 +61,9 @@ class RepositorySyncService:
                 github_updated_at=self._parse_datetime(
                     github_repository.get("updated_at")
                 ),
+                availability_status="available",
+                last_access_verified_at=datetime.now(timezone.utc),
+                unavailable_at=None,
             )
 
         return await self.repository_repository.create(
@@ -75,4 +80,13 @@ class RepositorySyncService:
             github_updated_at=self._parse_datetime(
                 github_repository.get("updated_at")
             ),
+            availability_status="available",
+            last_access_verified_at=datetime.now(timezone.utc),
+        )
+
+    async def reconcile_complete_sync(
+        self, github_account_id: uuid.UUID, seen_github_ids: set[int]
+    ) -> int:
+        return await self.repository_repository.mark_unseen_unavailable(
+            github_account_id, seen_github_ids, unavailable_at=datetime.now(timezone.utc)
         )
