@@ -8,6 +8,31 @@ export interface GitHubRepositoryPermissions {
   pull?: boolean;
 }
 
+export interface GitHubConnectionStatus {
+  connected: boolean;
+  github_username?: string | null;
+  private_access_status: string;
+  granted_scopes: string[];
+  last_access_verified_at?: string | null;
+  last_sync_completed_at?: string | null;
+  last_sync_status?: string | null;
+  last_sync_error_category?: string | null;
+}
+
+export const startPrivateRepositoryAuthorization = async (): Promise<void> => {
+  const { data } = await authenticatedClient.post<{ authorization_url: string }>(
+    "/auth/github/private",
+  );
+  window.location.assign(data.authorization_url);
+};
+
+export const getGitHubConnectionStatus = async (): Promise<GitHubConnectionStatus> => {
+  const { data } = await authenticatedClient.get<GitHubConnectionStatus>(
+    "/auth/github/connection",
+  );
+  return data;
+};
+
 export interface GitHubRepository {
   id: string;
   github_id: number;
@@ -20,6 +45,9 @@ export interface GitHubRepository {
   html_url?: string;
   language?: string | null;
   github_updated_at?: string | null;
+  availability_status?: "available" | "unavailable" | string;
+  last_access_verified_at?: string | null;
+  unavailable_at?: string | null;
   permissions?: GitHubRepositoryPermissions;
 }
 
@@ -94,11 +122,18 @@ export interface GitHubConfigurationResponse {
 export interface RepositorySyncSummary {
   synced_count: number;
   pages_fetched: number;
+  status: "complete" | "partial" | string;
+  complete: boolean;
+  next_page?: number | null;
+  unavailable_count: number;
+  completed_at: string;
 }
 
-export const syncRepositories = async (): Promise<RepositorySyncSummary> => {
+export const syncRepositories = async (startPage = 1): Promise<RepositorySyncSummary> => {
   const { data } = await authenticatedClient.post<RepositorySyncSummary>(
     "/github/repositories/sync",
+    undefined,
+    { params: { start_page: startPage } },
   );
   return data;
 };
