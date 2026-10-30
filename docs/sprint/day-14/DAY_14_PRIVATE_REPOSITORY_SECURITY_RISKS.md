@@ -25,6 +25,20 @@ This register is based on the active Day 14 baseline. No exploit, real private d
 | D14-R19 | P2 | Cached account data could outlive access changes until sync/read. Existing account cache clearing handles identity changes but not GitHub authorization changes. | React Query/local DB behavior | Invalidate repository/issue/workflow action queries on reconnect/scope change; do not delete historical evidence; late response account guards | B/C |
 | D14-R20 | P2 | Async GitHub publication/fetcher tests did not complete in this managed Windows executor; live and persisted private paths have no Batch A execution proof. | verification log | Run deterministic suites in the approved local environment; isolated PostgreSQL/Redis; then separately approved private fixture/browser acceptance | E |
 
+## Batch C implementation update — 2026-10-30
+
+- **D14-R07: IMPLEMENTED — PERSISTED VERIFICATION PENDING.** Explicit private
+  provider disclosure and account/repository/provider-bound provenance now gate
+  analysis, planning and workflow start. Migration/API acceptance is blocked.
+- **D14-R08: PARTIAL.** GitHub errors are bounded and private comments/source
+  payloads are not copied into logs or errors. Executed captured-log sentinel
+  coverage remains pending because pytest is unavailable.
+- **D14-R09: IMPLEMENTED — INTEGRATION VERIFICATION PENDING.** New remote issue,
+  source and execution paths require current availability/private scope, while
+  owner history remains readable. Persisted mid-run revocation tests are pending.
+- **D14-R10 remains DEFERRED** pending a reviewed retention/deletion decision.
+- Batch D risks R11–R13 were not changed.
+
 ## Release-blocking controls
 
 Private support must not be advertised as complete until D14-R01, R02, R04, R05, R06, R07, R08, R09, R11, and R13 have passing deterministic/persisted evidence. Live acceptance must use a designated private test repository and must be explicitly authorized; it is not replaced by mocks or source inspection.
