@@ -16,6 +16,7 @@ PyJWT==2.10.1
 passlib[bcrypt]==1.7.4
 python-multipart==0.0.20
 bcrypt==4.2.1
+cryptography==46.0.3
 
 # API Client
 httpx==0.28.1

@@ -112,6 +112,15 @@ async def _get_owned_repository(
     return repository, github_account
 
 
+def _require_repository_available(repository: Repository) -> None:
+    if repository.availability_status != "available":
+        raise AppException(
+            message="This repository is preserved as historical evidence, but current GitHub access is unavailable. Reauthorize and synchronize before starting new work.",
+            status_code=409,
+            code="GITHUB_REPOSITORY_UNAVAILABLE",
+        )
+
+
 @router.get(
     "/issues",
     response_model=IssueListResponse,
@@ -177,9 +186,10 @@ async def sync_repository_issues(
     this local copy rather than calling GitHub on every request.
     """
 
-    repository, _ = await _get_owned_repository(
+    repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
+    _require_repository_available(repository)
 
     github_client = GitHubAccountClientService.create_client(
         github_account
@@ -336,6 +346,7 @@ async def list_issue_comments(
     repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
+    _require_repository_available(repository)
 
     github_client = GitHubAccountClientService.create_client(
         github_account
@@ -437,6 +448,7 @@ async def analyze_repository_issue(
     repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
+    _require_repository_available(repository)
 
     issue = await _get_synced_issue(db, repository_id, issue_number)
 
@@ -651,6 +663,7 @@ async def generate_engineering_plan(
     repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
+    _require_repository_available(repository)
 
     issue = await _get_synced_issue(db, repository_id, issue_number)
 
