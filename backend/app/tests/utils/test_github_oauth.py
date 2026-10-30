@@ -25,3 +25,9 @@ def test_build_github_authorization_url() -> None:
     assert "redirect_uri=" in url
     assert "scope=" in url
     assert "state=test-state" in url
+
+
+def test_private_authorization_scopes_are_explicit() -> None:
+    url = build_github_authorization_url(state="private-state", scopes="read:user,user:email,repo")
+    assert "repo" in url
+    assert "state=private-state" in url
