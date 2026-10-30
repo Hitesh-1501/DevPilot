@@ -1,5 +1,7 @@
 from github.utils.client import GitHubClient
 from app.models.github_account import GitHubAccount
+from app.core.config import settings
+from app.security.github_token_cipher import GitHubTokenCipher, GitHubTokenEncryptionError
 
 
 class GitHubAccountClientService:
@@ -11,6 +13,21 @@ class GitHubAccountClientService:
     ) -> GitHubClient:
         """Create an authenticated GitHubClient from a stored account."""
 
-        return GitHubClient(
-            github_account.access_token,
+        if (
+            github_account.access_token_ciphertext
+            and github_account.access_token_nonce
+            and github_account.access_token_key_id
+        ):
+            token = GitHubTokenCipher.from_settings().decrypt(
+                ciphertext=github_account.access_token_ciphertext,
+                nonce=github_account.access_token_nonce,
+                key_id=github_account.access_token_key_id,
+            )
+            return GitHubClient(token)
+
+        if settings.GITHUB_ALLOW_LEGACY_PLAINTEXT_TOKENS and github_account.access_token:
+            return GitHubClient(github_account.access_token)
+
+        raise GitHubTokenEncryptionError(
+            "This GitHub connection must be securely migrated or reconnected before repository access."
         )
