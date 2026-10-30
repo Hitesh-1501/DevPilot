@@ -79,6 +79,17 @@ Owned repository checks, current-account clients, issue sync/comments, pinned so
 - When the source branch/SHA becomes unavailable or changes, fail closed and require a new analysis/plan approval; never rebind a saved plan silently.
 - Provide accurate retry/reconnect/replan actions with immediate cache updates.
 
+### Execution status — 2026-10-30
+
+**IMPLEMENTED — PERSISTED AND BROWSER VERIFICATION PENDING.** The shared
+account/repository boundary, private scope/current-access gates, explicit AI data
+authorization/provenance, source-analysis binding, bounded errors and disclosure
+UI are implemented. Frontend build/lint, Python compilation and diff checks pass.
+The checked-in Python environment cannot run pytest; the older test environment
+reproduced the known Windows async initialization hang. No approved isolated
+PostgreSQL `_test` database or authenticated browser fixture was available, so
+Batch C is not fully accepted. Batch D/E have not started.
+
 ### Expected files
 
 - Backend issue/source identity/repository reader/analysis/plan/workflow services and routes, audit/provenance schemas/models only if required, error mapping.

@@ -64,3 +64,13 @@ If fine-grained repository selection and least-privilege read/write separation a
 Current matrix verdict for Batch B: **PARTIAL ACCEPTANCE**. Database ownership
 and encryption gates pass; live private access and authenticated browser recovery
 states remain not run/blocked.
+
+## Batch C implementation update — 2026-10-30
+
+Private issue/source mutations now share an account-first ownership boundary and
+require saved private scope/current availability before GitHub client use. AI
+analysis additionally requires explicit provider/data-category authorization;
+planning and workflow start verify that binding through the source analysis.
+Historical owned evidence stays readable after revocation. Source compilation,
+frontend build/lint and diff checks pass; disposable database/API, captured-log
+sentinel and authenticated browser/live-private acceptance remain pending.
