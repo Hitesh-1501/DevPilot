@@ -37,6 +37,7 @@ from app.schemas.publication import (
 )
 from app.services.engineering_plan_service import EngineeringPlanApprovalError, EngineeringPlanService
 from app.services.issue_analysis_service import IssueAnalysisService
+from app.services.private_ai_authorization_service import PrivateAIDataAuthorizationService
 from app.services.notification_service import NotificationService
 from app.services.workflow_service import (
     WorkflowCancelError,
@@ -199,7 +200,7 @@ async def start_workflow(
     repository, github_account = await _get_owned_repository(
         db, current_user, request.repository_id
     )
-    _require_repository_available(repository)
+    _require_repository_available(repository, github_account)
     issue = await _get_synced_issue(db, request.repository_id, request.issue_number)
 
     plan_service = EngineeringPlanService(db)
@@ -219,6 +220,19 @@ async def start_workflow(
         )
 
     analysis = await IssueAnalysisService(db).get_by_id(plan.analysis_id)
+
+    if analysis is None:
+        raise AppException(
+            message="The approved plan has no saved source analysis.",
+            status_code=409,
+            code="WORKFLOW_ANALYSIS_MISSING",
+        )
+    await PrivateAIDataAuthorizationService(db).require(
+        analysis.private_ai_authorization_id,
+        current_user,
+        github_account,
+        repository,
+    )
 
     try:
         run = await WorkflowService(db).start_run(
@@ -353,7 +367,7 @@ async def execute_workflow_task(
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
     repository, github_account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    _require_repository_available(repository, github_account)
     try:
         updated = await service.execute_task(run.id, task_id, github_account)
     except WorkflowTaskError as error:
@@ -392,8 +406,8 @@ async def execute_workflow_task(
 @router.post("/{run_id}/tasks/{task_id}/review-findings", response_model=WorkflowRunResponse)
 async def review_inspection_findings(run_id: uuid.UUID, task_id: str, current_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
-    repository, account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    repository, _ = await _get_owned_repository(db, current_user, run.repository_id)
+    _require_repository_available(repository, account)
     try:
         updated = await service.execute_task(run.id, task_id, account, review_findings=True)
     except WorkflowTaskError as error:
@@ -414,8 +428,8 @@ async def run_post_change_agents(
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
-    repository, account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    repository, _ = await _get_owned_repository(db, current_user, run.repository_id)
+    _require_repository_available(repository, account)
     try:
         updated = await service.run_post_change_agents(
             run.id,
@@ -462,7 +476,7 @@ async def save_publication_review(
     db: AsyncSession = Depends(get_db),
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
-    repository, _ = await _get_owned_repository(db, current_user, run.repository_id)
+    repository, account = await _get_owned_repository(db, current_user, run.repository_id)
     _require_repository_available(repository)
     service = PublicationService(db)
     try:
@@ -519,7 +533,7 @@ async def approve_publication(
     db: AsyncSession = Depends(get_db),
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
-    repository, _ = await _get_owned_repository(db, current_user, run.repository_id)
+    repository, account = await _get_owned_repository(db, current_user, run.repository_id)
     _require_repository_available(repository)
     service = PublicationService(db)
     try:

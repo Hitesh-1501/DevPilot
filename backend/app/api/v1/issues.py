@@ -6,7 +6,7 @@ import math
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.context.issue_context import IssueComment
@@ -19,7 +19,6 @@ from app.models.user import User
 from app.repositories.github_account_repository import (
     GitHubAccountRepository,
 )
-from app.repositories.repository_repository import RepositoryRepository
 from app.services.engineering_plan_service import (
     EngineeringPlanApprovalError,
     EngineeringPlanService,
@@ -46,11 +45,29 @@ from app.schemas.issue import (
     IssueSyncSummaryResponse,
 )
 from app.schemas.issue_analysis import (
+    IssueAnalysisRequest,
     IssueAnalysisListResponse,
     IssueAnalysisResponse,
+    PrivateAIDataAuthorizationRequest,
+    PrivateAIDataAuthorizationResponse,
 )
+from app.services.private_ai_authorization_service import (
+    PRIVATE_AI_DATA_CATEGORIES,
+    PrivateAIDataAuthorizationService,
+    configured_ai_provider_identifier,
+    configured_ai_provider_is_external,
+)
+from app.services.private_repository_access_service import PrivateRepositoryAccessService
 from github.issues.fetcher import IssueFetcher
 from github.repositories.tree import RepositoryTreeFetcher
+from github.utils.exceptions import (
+    GitHubAuthenticationError,
+    GitHubConnectionError,
+    GitHubError,
+    GitHubNotFoundError,
+    GitHubPermissionError,
+    GitHubRateLimitError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +84,19 @@ SYNC_PAGE_SIZE = 100
 PriorityFilter = Literal["critical", "high", "medium", "low"]
 
 
+def _safe_github_read_error(error: GitHubError) -> AppException:
+    """Map provider failures to bounded messages without persisting payloads."""
+    if isinstance(error, GitHubAuthenticationError):
+        return AppException("GitHub authorization is no longer valid. Reconnect and retry.", 401, "GITHUB_REAUTHORIZATION_REQUIRED")
+    if isinstance(error, GitHubRateLimitError):
+        return AppException("GitHub rate limiting prevented this read. Retry after the provider window resets.", 429, "GITHUB_RATE_LIMITED")
+    if isinstance(error, GitHubConnectionError):
+        return AppException("GitHub could not be reached. Retry when the connection is available.", 503, "GITHUB_CONNECTION_UNAVAILABLE")
+    if isinstance(error, (GitHubPermissionError, GitHubNotFoundError)):
+        return AppException("GitHub did not authorize this repository operation. Reauthorize access and verify repository capabilities.", 403, "GITHUB_REPOSITORY_READ_DENIED")
+    return AppException("GitHub could not complete the repository read.", 502, "GITHUB_READ_FAILED")
+
+
 async def _get_owned_repository(
     db: AsyncSession,
     current_user: User,
@@ -80,45 +110,28 @@ async def _get_owned_repository(
     every endpoint that needs one ends up needing the other too.
     """
 
-    repository_repository = RepositoryRepository(db)
-    repository = await repository_repository.get_by_id(repository_id)
-
-    if repository is None:
-        raise AppException(
-            message="Repository not found.",
-            status_code=404,
-            code="REPOSITORY_NOT_FOUND",
-        )
-
-    github_account_repository = GitHubAccountRepository(db)
-    github_account = await github_account_repository.get_by_user_id(
-        current_user.id
+    return await PrivateRepositoryAccessService(db).require_owned_repository(
+        current_user, repository_id
     )
 
-    if github_account is None:
-        raise AppException(
-            message="GitHub account is not connected.",
-            status_code=404,
-            code="GITHUB_ACCOUNT_NOT_CONNECTED",
-        )
 
-    if repository.github_account_id != github_account.id:
-        raise AppException(
-            message="You do not have access to this repository.",
-            status_code=403,
-            code="REPOSITORY_ACCESS_DENIED",
-        )
-
-    return repository, github_account
-
-
-def _require_repository_available(repository: Repository) -> None:
+def _require_repository_available(
+    repository: Repository, github_account: GitHubAccount | None = None
+) -> None:
     if repository.availability_status != "available":
         raise AppException(
             message="This repository is preserved as historical evidence, but current GitHub access is unavailable. Reauthorize and synchronize before starting new work.",
             status_code=409,
             code="GITHUB_REPOSITORY_UNAVAILABLE",
         )
+    if repository.visibility.lower() == "private" and github_account is not None:
+        scopes = {scope.lower() for scope in (github_account.granted_scopes or [])}
+        if "repo" not in scopes or github_account.connection_status != "private_authorized":
+            raise AppException(
+                message="Private repository access requires GitHub reauthorization.",
+                status_code=403,
+                code="PRIVATE_REPOSITORY_SCOPE_REQUIRED",
+            )
 
 
 @router.get(
@@ -189,7 +202,7 @@ async def sync_repository_issues(
     repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
-    _require_repository_available(repository)
+    _require_repository_available(repository, github_account)
 
     github_client = GitHubAccountClientService.create_client(
         github_account
@@ -233,6 +246,8 @@ async def sync_repository_issues(
             synced_count=synced_count,
             pages_fetched=pages_fetched,
         )
+    except GitHubError as error:
+        raise _safe_github_read_error(error) from error
     finally:
         await github_client.close()
 
@@ -346,7 +361,7 @@ async def list_issue_comments(
     repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
-    _require_repository_available(repository)
+    _require_repository_available(repository, github_account)
 
     github_client = GitHubAccountClientService.create_client(
         github_account
@@ -386,6 +401,8 @@ async def list_issue_comments(
                 last=result.pagination.last,
             ),
         )
+    except GitHubError as error:
+        raise _safe_github_read_error(error) from error
     finally:
         await github_client.close()
 
@@ -423,6 +440,59 @@ async def _get_synced_issue(
 
 
 @router.post(
+    "/repositories/{repository_id}/ai-disclosure",
+    response_model=PrivateAIDataAuthorizationResponse,
+    summary="Accept the private repository AI data disclosure",
+)
+async def authorize_private_ai_submission(
+    repository_id: uuid.UUID,
+    request: PrivateAIDataAuthorizationRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PrivateAIDataAuthorizationResponse:
+    repository, account = await _get_owned_repository(db, current_user, repository_id)
+    _require_repository_available(repository, account)
+    record = await PrivateAIDataAuthorizationService(db).authorize(
+        current_user, account, repository, accepted=request.accepted
+    )
+    await db.commit()
+    return PrivateAIDataAuthorizationResponse(
+        authorization_id=record.id,
+        required=True,
+        accepted=True,
+        provider_identifier=record.provider_identifier,
+        external_provider=True,
+        data_categories=record.data_categories,
+        repository_visibility=record.repository_visibility,
+        accepted_at=record.created_at,
+    )
+
+
+@router.get(
+    "/repositories/{repository_id}/ai-disclosure",
+    response_model=PrivateAIDataAuthorizationResponse,
+    summary="Read private repository AI disclosure status",
+)
+async def get_private_ai_disclosure(
+    repository_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> PrivateAIDataAuthorizationResponse:
+    repository, account = await _get_owned_repository(db, current_user, repository_id)
+    record = await PrivateAIDataAuthorizationService(db).latest(current_user, account, repository)
+    return PrivateAIDataAuthorizationResponse(
+        authorization_id=record.id if record else None,
+        required=repository.visibility.lower() == "private" and configured_ai_provider_is_external(),
+        accepted=record is not None or repository.visibility.lower() != "private" or not configured_ai_provider_is_external(),
+        provider_identifier=configured_ai_provider_identifier(),
+        external_provider=configured_ai_provider_is_external(),
+        data_categories=record.data_categories if record else PRIVATE_AI_DATA_CATEGORIES,
+        repository_visibility=repository.visibility,
+        accepted_at=record.created_at if record else None,
+    )
+
+
+@router.post(
     "/repositories/{repository_id}/issues/{issue_number}/analyze",
     response_model=IssueAnalysisResponse,
     summary="Run a new AI analysis of an issue",
@@ -431,6 +501,7 @@ async def analyze_repository_issue(
     repository_id: uuid.UUID,
     issue_number: int,
     current_user: CurrentUser,
+    request: IssueAnalysisRequest | None = Body(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> IssueAnalysisResponse:
     """Run the Issue Analyzer agent against a synced issue.
@@ -448,7 +519,14 @@ async def analyze_repository_issue(
     repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
-    _require_repository_available(repository)
+    _require_repository_available(repository, github_account)
+
+    authorization = await PrivateAIDataAuthorizationService(db).require(
+        request.private_ai_authorization_id if request else None,
+        current_user,
+        github_account,
+        repository,
+    )
 
     issue = await _get_synced_issue(db, repository_id, issue_number)
 
@@ -463,9 +541,16 @@ async def analyze_repository_issue(
         raise AppException(
             message=str(error), status_code=409, code="SOURCE_BRANCH_UNAVAILABLE"
         ) from error
-    except Exception:
+    except GitHubError as error:
         await github_client.close()
-        raise
+        raise _safe_github_read_error(error) from error
+    except Exception as error:
+        await github_client.close()
+        raise AppException(
+            message="The pinned repository source could not be verified.",
+            status_code=502,
+            code="SOURCE_IDENTITY_VERIFICATION_FAILED",
+        ) from error
 
     comments: list[IssueComment] = []
     try:
@@ -485,13 +570,20 @@ async def analyze_repository_issue(
             )
             for comment in comment_page.comments
         ]
+    except (GitHubAuthenticationError, GitHubPermissionError, GitHubNotFoundError) as error:
+        # A private analysis may use optional comments only after current
+        # repository access has been established. Revocation is not a
+        # best-effort condition and must stop the submission.
+        if repository.visibility.lower() == "private":
+            raise _safe_github_read_error(error) from error
+        logger.warning(
+            "Could not fetch optional issue comments for repository_id=%s; analyzing without them.",
+            repository.id,
+        )
     except Exception:
         logger.warning(
-            "Could not fetch comments for issue #%s on %s/%s; "
-            "analyzing without them.",
-            issue_number,
-            repository.owner,
-            repository.name,
+            "Could not fetch optional issue comments for repository_id=%s; analyzing without them.",
+            repository.id,
         )
     finally:
         await github_client.close()
@@ -504,6 +596,7 @@ async def analyze_repository_issue(
         comments=comments,
         source_branch=source_identity.branch,
         source_revision=source_identity.revision,
+        private_ai_authorization_id=authorization.id if authorization else None,
     )
 
     await db.commit()
@@ -663,12 +756,19 @@ async def generate_engineering_plan(
     repository, github_account = await _get_owned_repository(
         db, current_user, repository_id
     )
-    _require_repository_available(repository)
+    _require_repository_available(repository, github_account)
 
     issue = await _get_synced_issue(db, repository_id, issue_number)
 
     analysis = await _get_completed_analysis_for_plan(
         db, issue.id, analysis_id
+    )
+
+    await PrivateAIDataAuthorizationService(db).require(
+        analysis.private_ai_authorization_id,
+        current_user,
+        github_account,
+        repository,
     )
 
     plan_service = EngineeringPlanService(db)
