@@ -59,6 +59,7 @@ class IssueAnalysisRepository:
         model_used: str,
         source_branch: str | None = None,
         source_revision: str | None = None,
+        private_ai_authorization_id: uuid.UUID | None = None,
     ) -> IssueAnalysis:
         """Create a new (pending) analysis run.
 
@@ -74,6 +75,7 @@ class IssueAnalysisRepository:
             model_used=model_used,
             source_branch=source_branch,
             source_revision=source_revision,
+            private_ai_authorization_id=private_ai_authorization_id,
             affected_areas=[],
             recommendations=[],
         )
