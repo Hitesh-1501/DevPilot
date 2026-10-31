@@ -119,3 +119,19 @@ Deferred Batch C/D risks and retention/architecture decisions are unchanged.
   environment executed the migration and focused async API suites successfully.
 - **D14-R10 remains DEFERRED.** Retention/deletion needs a separate product
   decision. Batch D risks D14-R11–R13 were not changed.
+
+## Batch D verification update — 2026-10-31
+
+- **D14-R11: RESOLVED for deterministic/persisted scope.** Publication now
+  stores stable sanitized auth, scope, permission, protection, rate-limit,
+  connection, source-drift and branch-mismatch codes. Synthetic provider/private
+  sentinels are absent from saved/user-facing messages.
+- **D14-R12: RESOLVED.** Every PR-only resume rechecks current write permission,
+  pinned base SHA, exact head branch/protection and the saved commit SHA. Known
+  commit evidence is preserved and the commit mutation is not repeated.
+- **D14-R13: RESOLVED.** Two isolated users can own rows for the same private
+  GitHub repository ID; a foreign publication request is denied before GitHub
+  client construction.
+- Existing public publication, approval expiry/binding, idempotency and uncertain
+  remote-outcome regressions pass. Live organization/private-write behavior and
+  authenticated browser recovery remain Batch E verification debt.

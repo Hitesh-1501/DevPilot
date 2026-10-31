@@ -32,7 +32,29 @@ Still pending (not C.1 blockers):
 
 ## Future work (not started)
 
-- Batch D private publication error/recheck enhancements and persisted negative
-  cross-account publication test.
 - Batch E final acceptance and retention/deletion policy decision.
+
+## Batch D acceptance update — 2026-10-31
+
+Completed with deterministic/mock GitHub and isolated PostgreSQL/Redis evidence:
+
+- private publication scope/account/ownership gating;
+- same private GitHub repository ID across two isolated user accounts;
+- foreign-run denial before GitHub client construction;
+- current write/base/head/commit verification for PR-only resume;
+- revocation after approval and after a known commit;
+- safe committed-evidence preservation, idempotency and reconciliation;
+- sanitized error classification and minimal frontend recovery guidance;
+- public publication and prior Day 14 security regressions.
+
+Still pending for Batch E or a separately authorized acceptance pass:
+
+1. Authenticated browser verification of private publication recovery, run/account
+   switching, responsive behavior and keyboard flow.
+2. Live private OAuth/org-policy verification using a designated disposable
+   account/repository.
+3. A real private branch/commit/PR only with a second explicit remote-write
+   authorization; it was prohibited and not run in Batch D.
+4. The reviewed retention/deletion decision for persisted private artifacts
+   after GitHub access loss.
 

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, FileCheck2, GitPullRequest, RefreshCw, Save, Send, ShieldCheck } from "lucide-react";
 
-import { getApiErrorMessage } from "../../../api/errorMessage";
 import type { PostChangeResult, PublicationLifecycle } from "../api/workflowApi";
 import { usePublicationActions } from "../hooks/useWorkflows";
+import { getPublicationErrorMessage, getSavedPublicationRecovery } from "../utils/publicationError";
 import { ConfirmDialog } from "../../onboarding/components/ConfirmDialog";
 import { AIWorkingState } from "../../../components/AIWorkingState";
 
@@ -28,7 +28,7 @@ const mutationError = (actions: ReturnType<typeof usePublicationActions>) => {
   const failed = [actions.review, actions.documentation, actions.prepare, actions.approve, actions.publish, actions.reconcile]
     .find((action) => action.isError);
   return failed
-    ? getApiErrorMessage(failed.error, "The request failed. Refresh the workflow and review the prerequisites before retrying.")
+    ? getPublicationErrorMessage(failed.error, "The request failed. Refresh the workflow and review the prerequisites before retrying.")
     : null;
 };
 
@@ -92,6 +92,7 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
   const approvalCompleted = Boolean(publication?.approved_at) || published || publication?.status === "changes_committed";
   const approvalBlocked = publication?.status === "approval_expired" || needsRenewedApproval;
   const publicationFailed = Boolean(publication?.error_message) && !statusAllowsReconciliation && !approvalBlocked;
+  const savedRecovery = getSavedPublicationRecovery(publication?.error_code);
   const progressSteps: PublicationProgressStep[] = [
     {
       label: "Review",
@@ -242,7 +243,7 @@ export function PublicationPanel({ runId, generated, lifecycle, mode = "publicat
               <RefreshCw size={15} /> {actions.reconcile.isPending ? "Checking remote state…" : "Reconcile remote state"}
             </button>
           )}
-          {publication.error_message && <div className="workflow-note"><AlertTriangle size={16} />{publication.error_message}</div>}
+          {publication.error_message && <div className="workflow-note" role="alert"><AlertTriangle size={16} /><span>{publication.error_message}{savedRecovery && savedRecovery !== publication.error_message ? <small>{savedRecovery}</small> : null}</span></div>}
           {publication.pr_url && <a className="issue-detail-action" href={publication.pr_url} target="_blank" rel="noreferrer">Pull request #{publication.pr_number}<ExternalLink size={14} /></a>}
           {published && onComplete && <button type="button" className="workflow-button workflow-button--primary" onClick={onComplete}>View workflow completion <ArrowRight size={15} /></button>}
         </div>
