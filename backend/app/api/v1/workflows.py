@@ -406,7 +406,7 @@ async def execute_workflow_task(
 @router.post("/{run_id}/tasks/{task_id}/review-findings", response_model=WorkflowRunResponse)
 async def review_inspection_findings(run_id: uuid.UUID, task_id: str, current_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
-    repository, _ = await _get_owned_repository(db, current_user, run.repository_id)
+    repository, account = await _get_owned_repository(db, current_user, run.repository_id)
     _require_repository_available(repository, account)
     try:
         updated = await service.execute_task(run.id, task_id, account, review_findings=True)
@@ -428,7 +428,7 @@ async def run_post_change_agents(
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
-    repository, _ = await _get_owned_repository(db, current_user, run.repository_id)
+    repository, account = await _get_owned_repository(db, current_user, run.repository_id)
     _require_repository_available(repository, account)
     try:
         updated = await service.run_post_change_agents(

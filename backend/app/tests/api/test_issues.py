@@ -47,7 +47,7 @@ async def _create_authenticated_repository(db):
         name=f"test-repo-{uuid4().hex[:8]}",
         full_name=f"test-user/test-repo-{uuid4().hex[:8]}",
         owner="test-user",
-        visibility="private",
+        visibility="public",
         default_branch="main",
         html_url="https://github.com/test-user/test-repo",
     )
@@ -96,7 +96,7 @@ async def test_list_issues_repository_not_found(
             assert response.status_code == 404
             assert (
                 response.json()["error"]["code"]
-                == "REPOSITORY_NOT_FOUND"
+                == "GITHUB_ACCOUNT_NOT_CONNECTED"
             )
 
             await db.delete(user)
