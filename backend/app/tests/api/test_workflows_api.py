@@ -72,7 +72,7 @@ async def _seed(approval="approved", plan_status="completed", tasks=None):
             github_account_id=account.id,
             github_id=uuid4().int % 2_000_000_000,
             name="shop", full_name="acme/shop", owner="acme",
-            visibility="private", default_branch="main",
+            visibility="public", default_branch="main",
             html_url="https://github.com/acme/shop",
         )
         db.add(repository)

@@ -74,3 +74,21 @@ planning and workflow start verify that binding through the source analysis.
 Historical owned evidence stays readable after revocation. Source compilation,
 frontend build/lint and diff checks pass; disposable database/API, captured-log
 sentinel and authenticated browser/live-private acceptance remain pending.
+
+## Batch C.1 verification update — 2026-10-30
+
+- Private disclosure/provenance, persisted authorization ownership, duplicate
+  acceptance and foreign-ID rejection pass against disposable PostgreSQL.
+- Private issue/source/workflow gates pass deterministic service/API regressions;
+  missing scope and unavailable current access fail closed while owned historical
+  evidence remains readable.
+- Pinned source identity, approved-plan binding, coding/testing workspace and
+  post-change regressions pass with deterministic providers.
+- Synthetic private sentinels do not appear in captured logs, API payloads,
+  foreign-account responses or saved workflow diagnostics.
+- Live GitHub organization/private-repository acceptance and authenticated
+  browser/account-switch checks remain not run. Mock evidence must not be treated
+  as live permission proof.
+
+Current Batch C.1 verdict: **PASS for deterministic and persisted security
+acceptance; LIVE/Browser verification pending.**

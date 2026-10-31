@@ -5,8 +5,15 @@ from uuid import uuid4
 import pytest
 
 from app.core.exceptions import AppException
+from app.api.v1.issues import _safe_github_read_error
 from app.services.private_ai_authorization_service import PrivateAIDataAuthorizationService
 from app.services.private_repository_access_service import PrivateRepositoryAccessService
+from github.utils.exceptions import (
+    GitHubAuthenticationError,
+    GitHubConnectionError,
+    GitHubPermissionError,
+    GitHubRateLimitError,
+)
 
 
 def _identity(*, private: bool = True):
@@ -88,3 +95,24 @@ async def test_public_repository_does_not_require_private_disclosure() -> None:
     user, account, repository = _identity(private=False)
     service = PrivateAIDataAuthorizationService(AsyncMock())
     assert await service.require(None, user, account, repository) is None
+
+
+@pytest.mark.parametrize(
+    ("error_type", "expected_code"),
+    [
+        (GitHubAuthenticationError, "GITHUB_REAUTHORIZATION_REQUIRED"),
+        (GitHubPermissionError, "GITHUB_REPOSITORY_READ_DENIED"),
+        (GitHubRateLimitError, "GITHUB_RATE_LIMITED"),
+        (GitHubConnectionError, "GITHUB_CONNECTION_UNAVAILABLE"),
+    ],
+)
+def test_private_provider_errors_do_not_echo_sensitive_payloads(
+    error_type, expected_code
+) -> None:
+    sentinel = "PRIVATE_ISSUE_SOURCE_TOKEN_SENTINEL"
+    public_error = _safe_github_read_error(
+        error_type(sentinel, response_data={"private": sentinel})
+    )
+    assert public_error.code == expected_code
+    assert sentinel not in str(public_error)
+    assert sentinel not in public_error.message
