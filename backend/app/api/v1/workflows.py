@@ -477,7 +477,7 @@ async def save_publication_review(
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
     repository, account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    _require_repository_available(repository, account)
     service = PublicationService(db)
     try:
         await service.decide_review(run, current_user, request.decision, request.rationale)
@@ -495,8 +495,8 @@ async def save_publication_documentation(
     db: AsyncSession = Depends(get_db),
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
-    repository, _ = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    repository, account = await _get_owned_repository(db, current_user, run.repository_id)
+    _require_repository_available(repository, account)
     service = PublicationService(db)
     try:
         await service.save_draft(run, request)
@@ -515,7 +515,7 @@ async def prepare_publication(
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
     repository, account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    _require_repository_available(repository, account)
     service = PublicationService(db)
     try:
         await service.prepare(run, current_user, account, request.commit_message)
@@ -534,7 +534,7 @@ async def approve_publication(
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
     repository, account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    _require_repository_available(repository, account)
     service = PublicationService(db)
     try:
         await service.approve(
@@ -555,7 +555,7 @@ async def execute_publication(
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
     repository, account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    _require_repository_available(repository, account)
     service = PublicationService(db)
     try:
         publication = await service.publish(run, account, request.approval_digest)
@@ -584,7 +584,7 @@ async def reconcile_publication(
 ) -> PublicationLifecycleResponse:
     _, run = await _get_owned_run(db, current_user, run_id)
     repository, account = await _get_owned_repository(db, current_user, run.repository_id)
-    _require_repository_available(repository)
+    _require_repository_available(repository, account)
     service = PublicationService(db)
     try:
         publication = await service.reconcile(run, account, request.approval_digest)

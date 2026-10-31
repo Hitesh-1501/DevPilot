@@ -246,8 +246,8 @@ async def test_private_authorization_requires_explicit_authenticated_action(
         await db.flush()
         account = GitHubAccount(
             user_id=user.id,
-            github_id=987654,
-            github_username="private-fixture",
+            github_id=uuid4().int % 2_000_000_000,
+            github_username=f"private-fixture-{uuid4().hex[:8]}",
             access_token=None,
             access_token_ciphertext="synthetic-encrypted-fixture",
             access_token_nonce="synthetic-nonce",

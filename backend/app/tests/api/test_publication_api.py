@@ -300,7 +300,8 @@ async def test_publication_permission_denial_is_safe_and_session_expiry_makes_no
             headers=_auth(seed),
         )
     assert denied.status_code == 403
-    assert "permission was denied" in denied.text.lower()
+    assert denied.json()["error"]["code"] == "GITHUB_REPOSITORY_WRITE_DENIED"
+    assert "organization policy" in denied.text.lower()
     assert denied_github.mutations == []
 
     with patch(
