@@ -222,6 +222,19 @@ Requires a dedicated test DB/Redis and separately approved private test account/
 
 No later batch may compensate for a failed earlier authorization or cross-account gate.
 
+## Batch E execution status — 2026-10-31
+
+**PARTIAL ACCEPTANCE.** The full isolated backend suite passed 711 tests with 43
+explicit skips; the frontend suite passed 177 tests; production build, ESLint,
+Python compilation, migration rollback/re-upgrade, one Alembic head and diff
+checks passed. Fixture-backed in-chat browser acceptance confirmed private
+repository/issue rendering and the provider disclosure boundary.
+
+Full acceptance is withheld: the user did not identify and authorize an exact
+disposable live private GitHub repository/account, and the browser surface did
+not support the complete 1440/1024/768/390 matrix. No live AI or GitHub write was
+performed. Day 14 stops here; do not begin Day 15 automatically.
+
 ## Batch B.1 gate update — 2026-10-30
 
 The security-critical Batch B database gate is now satisfied: the isolated
