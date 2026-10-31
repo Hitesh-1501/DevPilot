@@ -23,6 +23,7 @@ export default function AIAnalysisPage() {
   const requestContext = useRef(0);
   const inFlight = useRef(false);
   const planInFlight = useRef(false);
+  const authorizationInFlight = useRef<number | null>(null);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [history, setHistory] = useState<IssueAnalysis[]>([]);
   const [planHistory, setPlanHistory] = useState<EngineeringPlan[]>([]);
@@ -43,6 +44,8 @@ export default function AIAnalysisPage() {
     setError(null);
     setAnalyzeError(null);
     setPlanError(null);
+    setPrivateAuthorization(null);
+    setAuthorizingPrivateData(false);
     Promise.all([
       getIssue(repositoryId, Number(issueNumber)),
       listAnalyses(repositoryId, Number(issueNumber)),
@@ -90,15 +93,21 @@ export default function AIAnalysisPage() {
   };
 
   const acceptPrivateDisclosure = async () => {
-    if (authorizingPrivateData || analyzing || planning) return;
+    const context = requestContext.current;
+    if (authorizationInFlight.current === context || analyzing || planning) return;
+    authorizationInFlight.current = context;
     setAuthorizingPrivateData(true);
     setAnalyzeError(null);
     try {
-      setPrivateAuthorization(await acceptPrivateAIDataAuthorization(repositoryId));
+      const authorization = await acceptPrivateAIDataAuthorization(repositoryId);
+      if (context !== requestContext.current) return;
+      setPrivateAuthorization(authorization);
     } catch (err: unknown) {
+      if (context !== requestContext.current) return;
       setAnalyzeError(aiError(err, "Unable to save private AI authorization."));
     } finally {
-      setAuthorizingPrivateData(false);
+      if (authorizationInFlight.current === context) authorizationInFlight.current = null;
+      if (context === requestContext.current) setAuthorizingPrivateData(false);
     }
   };
 

@@ -102,3 +102,20 @@ Private support must not be advertised as complete until D14-R01, R02, R04, R05,
   incomplete and requires reviewed reconstruction.
 
 Deferred Batch C/D risks and retention/architecture decisions are unchanged.
+
+## Batch C.1 verification update — 2026-10-30
+
+- **D14-R07: RESOLVED for deterministic/persisted scope.** Explicit disclosure
+  is stored once, bound to user/account/repository/provider and required before
+  external-provider analysis. Foreign IDs and missing disclosure fail before
+  provider work. Live provider/private GitHub acceptance remains not run.
+- **D14-R08: RESOLVED for deterministic scope.** Synthetic private comment,
+  source/provider and token sentinels are absent from captured logs, API errors,
+  foreign-account responses and persisted workflow diagnostics.
+- **D14-R09: RESOLVED for C.1 deterministic scope.** Current private access is
+  required for new issue/workflow work, missing scope fails closed, and owned
+  unavailable history remains readable. Live mid-run revocation remains pending.
+- **D14-R20: RESOLVED for C.1 execution.** The dedicated PostgreSQL/Redis test
+  environment executed the migration and focused async API suites successfully.
+- **D14-R10 remains DEFERRED.** Retention/deletion needs a separate product
+  decision. Batch D risks D14-R11–R13 were not changed.

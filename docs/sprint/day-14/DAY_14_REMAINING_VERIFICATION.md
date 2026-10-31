@@ -10,20 +10,24 @@
   designated test account/repository. Do not use personal private repositories.
 - Complete authenticated browser recovery/account-switch verification.
 
-## Batch C pending acceptance
+## Batch C.1 acceptance update — 2026-10-30
 
-1. On a dedicated PostgreSQL database whose name ends in `_test`, verify identity,
-   then upgrade `e2f3a4b5c6d7 -> f3a4b5c6d7e8`, inspect columns/FKs/indexes,
-   downgrade, and re-upgrade. Use isolated Redis.
-2. Run focused and relevant API suites for two accounts, private scope missing,
-   revoked credentials, disclosure persistence, source identity, workflow start,
-   coding originals, testing workspace and historical isolation.
-3. Add/execute captured-log sentinel tests proving synthetic issue/comment/source/
-   token values are absent from error payloads, logs, events and foreign responses.
-4. Fixture-browser acceptance at 1440, 1024, 768 and 390 px: disclosure required,
+The C.1 deterministic/persisted gates now pass:
+
+- `f3a4b5c6d7e8` upgrade/downgrade/re-upgrade passed in the dedicated
+  `devpilot_day14_c1_test` database with isolated Redis.
+- Persisted disclosure, account/repository/provider binding, duplicate
+  acceptance, foreign authorization rejection and two-account isolation pass.
+- Focused issue, source-identity, plan, workflow, coding/testing and leakage
+  regressions pass with mocked providers.
+- Captured-log/API/saved-diagnostic sentinel checks pass.
+
+Still pending (not C.1 blockers):
+
+1. Authenticated fixture-browser acceptance at 1440, 1024, 768 and 390 px: disclosure required,
    accepted, duplicate click prevention, reconnect, historical read-only state,
    keyboard focus and account switching.
-5. Separately authorized live checks for issues-disabled, organization approval,
+2. Separately authorized live checks for issues-disabled, organization approval,
    rate-limit and reconnect behavior. Never infer these from a generic 404.
 
 ## Future work (not started)
