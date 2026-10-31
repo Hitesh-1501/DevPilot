@@ -92,3 +92,18 @@ sentinel and authenticated browser/live-private acceptance remain pending.
 
 Current Batch C.1 verdict: **PASS for deterministic and persisted security
 acceptance; LIVE/Browser verification pending.**
+
+## Batch D private publication update — 2026-10-31
+
+| Publication operation/state | Implemented control | Evidence | Status |
+|---|---|---|---|
+| Prepare private publication | Owned run/repository/account plus current `repo` scope and availability; live write readiness/base SHA check | Isolated API tests with mocked GitHub | PASS (deterministic) |
+| Commit approved private proposal | Exact approval/proposal/source/destination binding and fresh account/scope/write verification | Existing approval/idempotency suite plus private revocation test | PASS (deterministic) |
+| Resume PR after known commit | Recheck current write permission, base SHA, head branch protection and exact commit SHA; do not repeat commit | Private `changes_committed` retry tests | PASS (deterministic) |
+| Foreign run for shared private GitHub ID | Ownership denial before client construction | Two-account persisted API test | DENIED SAFELY |
+| Revoked access after approval/commit | Block new mutation; preserve historical/partial evidence | Persisted API tests | PASS (deterministic) |
+| Live organization/private write | Requires designated fixture and separate remote-write authorization | Not run in Batch D | PENDING |
+
+Private publication is therefore supported for deterministic and isolated
+persisted acceptance. It is not advertised as live-verified until Batch E runs
+the separately authorized private fixture and browser checks.

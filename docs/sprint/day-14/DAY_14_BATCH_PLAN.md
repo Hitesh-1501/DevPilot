@@ -163,6 +163,17 @@ Remote duplicate writes, wrong-account publication, stale permissions between co
 
 Depends on B and C. Excludes auto-merge, deployment, organization administration, and protected-branch bypass. Stop before any live write; Batch E owns separately approved live acceptance.
 
+### Batch D execution status — 2026-10-31
+
+**ACCEPTED for deterministic and isolated persisted scope.** Current private
+scope/account access is required before publication mutations; PR-only resume
+revalidates repository write permission, pinned base, protected/exact head and
+known commit evidence; partial commit evidence survives failure; errors are
+sanitized; and two-account same-repository publication isolation passes. Public
+publication, approval expiry/digest, duplicate request and uncertain-outcome
+regressions remain passing. No live GitHub write or authenticated browser pass
+was performed. Stop after Batch D; Batch E remains not started.
+
 ## Batch E — Security regression, persisted integration, and approved live acceptance
 
 ### Existing baseline
