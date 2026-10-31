@@ -58,3 +58,30 @@ Still pending for Batch E or a separately authorized acceptance pass:
 4. The reviewed retention/deletion decision for persisted private artifacts
    after GitHub access loss.
 
+## Batch E closure update — 2026-10-31
+
+Completed:
+
+- B/C migration upgrade, downgrade, unsafe-rollback refusal and re-upgrade on a
+  dedicated PostgreSQL test database;
+- complete backend regression (711 passed, 43 skipped) and frontend regression
+  (177 passed), build, lint, compilation and single-head checks;
+- authenticated fixture-browser discovery/search, private issue/detail and
+  private-provider disclosure verification.
+
+Still pending:
+
+1. Explicitly authorized live read-only acceptance against a named disposable
+   private account/repository, including OAuth granted scope, organization
+   policy, branch/tree/bounded source, issue/comment, rate-limit and reconnect.
+2. Exact 1440/1024/768/390 authenticated browser acceptance, account switching,
+   revocation recovery and publication-ready keyboard/focus flow.
+3. Any real private branch/commit/PR exercise, only after a second authorization
+   identifying the repository and allowed writes.
+4. Product/privacy approval of the proposed bounded retention and deletion
+   workflow for raw private artifacts after access loss.
+5. Day 13 Java/Kotlin runner and authenticated Testing Agent acceptance, still
+   deferred due the previously recorded resource constraint.
+
+Final Day 14 status is **PARTIAL ACCEPTANCE**, not full acceptance.
+

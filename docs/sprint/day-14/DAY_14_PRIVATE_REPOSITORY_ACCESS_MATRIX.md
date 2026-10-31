@@ -107,3 +107,17 @@ acceptance; LIVE/Browser verification pending.**
 Private publication is therefore supported for deterministic and isolated
 persisted acceptance. It is not advertised as live-verified until Batch E runs
 the separately authorized private fixture and browser checks.
+
+## Batch E final matrix update — 2026-10-31
+
+The complete isolated suite and B/C migration cycle pass. An authenticated
+fixture browser displays the private repository, repository search, private issue
+detail and explicit external-provider disclosure without triggering AI or remote
+mutations. These results validate the persisted application contract, not live
+GitHub authorization.
+
+No exact disposable private account/repository or live-read approval was
+provided, so live OAuth scope, organization policy, branch/tree/source, issue
+comments, revocation and reconnect remain **BLOCKED / NOT RUN**. Real private
+publication remains **NOT RUN** and requires a second operation-specific write
+authorization. Final matrix status: **PARTIAL ACCEPTANCE**.

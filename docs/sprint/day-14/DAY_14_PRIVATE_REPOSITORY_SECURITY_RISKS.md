@@ -135,3 +135,23 @@ Deferred Batch C/D risks and retention/architecture decisions are unchanged.
 - Existing public publication, approval expiry/binding, idempotency and uncertain
   remote-outcome regressions pass. Live organization/private-write behavior and
   authenticated browser recovery remain Batch E verification debt.
+
+## Batch E final acceptance update — 2026-10-31
+
+- Complete isolated regression is green: 711 backend tests passed, 43 explicit
+  environment/live skips, 177 frontend tests passed, and build/lint/compilation,
+  migration and single-head checks passed.
+- D14-R01–R09 and D14-R11–R13 have executed deterministic/persisted evidence;
+  no P0/P1 account-isolation, approval-binding or leakage regression was found.
+- D14-R10 remains a product/privacy decision. A non-destructive proposal now
+  recommends immediate mutation blocking on revocation, minimal audit metadata,
+  and a separately approved bounded deletion workflow for raw private artifacts.
+- Live private OAuth, organization policy, reconnect/rate-limit behavior and
+  live content reads remain BLOCKED because no exact disposable repository,
+  account or live-read authorization was supplied.
+- Fixture-backed browser evidence confirms private discovery, issue navigation
+  and pre-provider disclosure, but exact viewport/account-switch/publication
+  interaction evidence remains pending.
+
+Final Day 14 risk verdict: **PARTIAL ACCEPTANCE**. Deterministic security gates
+pass; live and complete responsive-browser evidence must not be inferred.
