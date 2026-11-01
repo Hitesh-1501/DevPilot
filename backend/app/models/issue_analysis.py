@@ -77,6 +77,12 @@ class IssueAnalysis(Base):
     # an old approval appear to cover evidence it never saw.
     source_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    private_ai_authorization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("private_ai_data_authorizations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     problem_summary: Mapped[str | None] = mapped_column(
         Text,

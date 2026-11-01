@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, Code2, FolderGit2, GitBranch, LockKeyhole, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { ArrowRight, Check, ChevronDown, Code2, FolderGit2, GitBranch, LockKeyhole, RefreshCw, Search } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { getApiErrorMessage } from "../../../api/errorMessage";
+import { classifyApiError, getApiErrorCode, getApiErrorMessage } from "../../../api/errorMessage";
 import { queryClient } from "../../../app/queryClient";
 import { profileQueryKeys } from "../../application/hooks/useProfileData";
 import {
@@ -17,6 +17,127 @@ import { formatTimeAgo } from "../../issues/utils/formatTime";
 import "../styles/repositories.css";
 
 const PAGE_SIZE = 12;
+
+interface FilterOption {
+  value: string;
+  label: string;
+}
+
+interface RepositoryFilterMenuProps {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  options: FilterOption[];
+  onChange: (value: string) => void;
+}
+
+function RepositoryFilterMenu({ icon, label, value, options, onChange }: RepositoryFilterMenuProps) {
+  const menuId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(selectedIndex);
+  const selected = options[selectedIndex] ?? options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveIndex(selectedIndex);
+    const frame = window.requestAnimationFrame(() => optionRefs.current[selectedIndex]?.focus());
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", closeOnOutsidePress);
+    };
+  }, [open, selectedIndex]);
+
+  const focusOption = (index: number) => {
+    const nextIndex = (index + options.length) % options.length;
+    setActiveIndex(nextIndex);
+    optionRefs.current[nextIndex]?.focus();
+  };
+
+  const closeAndRestoreFocus = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const selectOption = (option: FilterOption) => {
+    onChange(option.value);
+    closeAndRestoreFocus();
+  };
+
+  const handleTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = event.key === "End" ? options.length - 1 : event.key === "ArrowUp" ? Math.max(0, selectedIndex - 1) : 0;
+    setActiveIndex(index);
+    setOpen(true);
+  };
+
+  const handleOptionKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeAndRestoreFocus();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusOption(index + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusOption(index - 1);
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      focusOption(event.key === "Home" ? 0 : options.length - 1);
+    } else if (event.key === "Tab") {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className={`repositories-filter${open ? " is-open" : ""}`} ref={rootRef}>
+      <span className="repositories-filter__icon" aria-hidden="true">{icon}</span>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="repositories-filter__trigger"
+        aria-label={`${label}: ${selected.label}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span>{selected.label}</span>
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        <div id={menuId} className="repositories-filter__menu" role="listbox" aria-label={label}>
+          {options.map((option, index) => (
+            <button
+              key={option.value || "all"}
+              ref={(node) => { optionRefs.current[index] = node; }}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              className={index === activeIndex ? "is-active" : undefined}
+              onFocus={() => setActiveIndex(index)}
+              onMouseEnter={() => setActiveIndex(index)}
+              onKeyDown={(event) => handleOptionKeyDown(event, index)}
+              onClick={() => selectOption(option)}
+            >
+              <span>{option.label}</span>
+              {option.value === value && <Check size={15} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function RepositoryListSkeleton() {
   return <div className="repositories-list-skeleton" aria-label="Loading repositories" aria-busy="true">
@@ -38,6 +159,7 @@ export default function RepositoriesPage() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncFailure, setSyncFailure] = useState<{ code: string | null; message: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pagination, setPagination] = useState({ has_next: false, has_previous: false, total_count: 0 });
 
@@ -76,7 +198,7 @@ export default function RepositoriesPage() {
 
   const handleSync = async () => {
     setSyncing(true);
-    setError(null);
+    setSyncFailure(null);
     setNotice(null);
     try {
       const result = await syncRepositories();
@@ -85,12 +207,23 @@ export default function RepositoriesPage() {
       setPage(1);
       if (page === 1) await load();
     } catch (syncError) {
-      setError(getApiErrorMessage(syncError, "Unable to sync repositories from GitHub."));
+      setSyncFailure({
+        code: getApiErrorCode(syncError),
+        message: classifyApiError(syncError, "Unable to sync repositories from GitHub.").message,
+      });
     } finally {
       setSyncing(false);
     }
   };
   const hasActiveFilters = Boolean(search || visibility || language);
+  const reconnectRequired = syncFailure?.code != null && [
+    "GITHUB_CREDENTIAL_MIGRATION_REQUIRED",
+    "GITHUB_REAUTHORIZATION_REQUIRED",
+    "GITHUB_TOKEN_KEY_UNAVAILABLE",
+    "GITHUB_TOKEN_DECRYPTION_FAILED",
+    "GITHUB_AUTHENTICATION_FAILED",
+  ].includes(syncFailure.code);
+  const serverEncryptionSetupRequired = syncFailure?.code === "GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED";
 
   return (
     <div className="repositories-page">
@@ -123,11 +256,24 @@ export default function RepositoriesPage() {
         <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search repositories..." aria-label="Search repositories" />
         <button type="submit">Search</button>
       </form>
-      <label className="repositories-filter"><LockKeyhole size={16} /><span className="sr-only">Filter by visibility</span><select value={visibility} onChange={(event) => { setVisibility(event.target.value); setPage(1); }}><option value="">All visibility</option><option value="public">Public</option><option value="private">Private</option></select><ChevronDown size={15} /></label>
-      <label className="repositories-filter"><Code2 size={16} /><span className="sr-only">Filter by language</span><select value={language} onChange={(event) => { setLanguage(event.target.value); setPage(1); }}><option value="">All languages</option>{languages.map((item) => <option key={item} value={item}>{item}</option>)}</select><ChevronDown size={15} /></label>
+      <RepositoryFilterMenu icon={<LockKeyhole size={16} />} label="Filter by visibility" value={visibility} options={[{ value: "", label: "All visibility" }, { value: "public", label: "Public" }, { value: "private", label: "Private" }]} onChange={(nextValue) => { setVisibility(nextValue); setPage(1); }} />
+      <RepositoryFilterMenu icon={<Code2 size={16} />} label="Filter by language" value={language} options={[{ value: "", label: "All languages" }, ...languages.map((item) => ({ value: item, label: item }))]} onChange={(nextValue) => { setLanguage(nextValue); setPage(1); }} />
       </div>
 
       {notice && <div className="repositories-notice" role="status">{notice}</div>}
+      {syncFailure && (
+        <div className="repositories-sync-recovery" role="alert">
+          <div>
+            <strong>{serverEncryptionSetupRequired ? "Server encryption setup required" : reconnectRequired ? "GitHub reconnection required" : "GitHub sync could not finish"}</strong>
+            <span>{syncFailure.message}</span>
+            {reconnectRequired && <small>Review the connection first. Private access uses GitHub's broad <code>repo</code> scope only if you explicitly authorize it.</small>}
+          </div>
+          <div className="repositories-sync-recovery__actions">
+            <button type="button" onClick={() => void handleSync()} disabled={syncing}>{syncing ? "Retrying…" : "Retry sync"}</button>
+            {reconnectRequired && <button type="button" className="is-primary" onClick={() => navigate("/onboarding/repository-access")}>Review GitHub connection</button>}
+          </div>
+        </div>
+      )}
 
       {loading && repositories.length === 0 ? (
         <RepositoryListSkeleton />

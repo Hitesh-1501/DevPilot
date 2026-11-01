@@ -7,7 +7,7 @@ import { useAuthStore } from "../store/authStore";
 import { useProfileStore } from "../store/profileStore";
 import { clearServerState } from "../../../app/queryClient";
 import { classifyApiError } from "../../../api/errorMessage";
-import { getOAuthCallbackCode, getOAuthCallbackProblem } from "../utils/oauthCallbackState";
+import { getOAuthCallbackCode, getOAuthCallbackProblem, getPrivateOAuthResult } from "../utils/oauthCallbackState";
 import "../styles/github-callback.css";
 
 export default function GitHubCallbackPage() {
@@ -27,6 +27,13 @@ export default function GitHubCallbackPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const privateResult = getPrivateOAuthResult(location.search);
+    if (privateResult === "authorized") {
+      clearServerState();
+      window.history.replaceState(null, "", window.location.pathname);
+      navigate("/onboarding/repository-access?private=authorized", { replace: true });
+      return;
+    }
     const callbackProblem = getOAuthCallbackProblem(location.search);
     const code = getOAuthCallbackCode(location.search);
 
@@ -109,6 +116,7 @@ export default function GitHubCallbackPage() {
   ]);
 
   if (error) {
+    const privateResult = getPrivateOAuthResult(location.search);
     return (
       <main className="devpilot-oauth-callback">
         <section className="devpilot-oauth-callback__card is-error" role="alert">
@@ -117,9 +125,9 @@ export default function GitHubCallbackPage() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={() => navigate("/login", { replace: true })}
+            onClick={() => navigate(privateResult ? "/onboarding/repository-access" : "/login", { replace: true })}
           >
-            Try GitHub sign in again
+            {privateResult ? "Return to repositories" : "Try GitHub sign in again"}
           </button>
         </section>
       </main>

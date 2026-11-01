@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowRight, BrainCircuit, ChevronRight, ClipboardList, Eye, FileSearch, Layers, Lightbulb, ListChecks, Play, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, BrainCircuit, ChevronRight, ClipboardList, Eye, FileSearch, Layers, Lightbulb, ListChecks, LockKeyhole, Play, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { getIssue, type Issue } from "../api/issuesApi";
-import { analyzeIssue, listAnalyses, type IssueAnalysis } from "../api/analysisApi";
+import { acceptPrivateAIDataAuthorization, analyzeIssue, getPrivateAIDataAuthorization, listAnalyses, type IssueAnalysis, type PrivateAIDataAuthorization } from "../api/analysisApi";
 import { generateEngineeringPlan, listEngineeringPlans, type EngineeringPlan } from "../api/engineeringPlanApi";
 import { aiError } from "../utils/aiError";
 import { SeverityBadge, StatusBadge } from "../components/Badge";
@@ -23,6 +23,7 @@ export default function AIAnalysisPage() {
   const requestContext = useRef(0);
   const inFlight = useRef(false);
   const planInFlight = useRef(false);
+  const authorizationInFlight = useRef<number | null>(null);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [history, setHistory] = useState<IssueAnalysis[]>([]);
   const [planHistory, setPlanHistory] = useState<EngineeringPlan[]>([]);
@@ -33,6 +34,8 @@ export default function AIAnalysisPage() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
+  const [privateAuthorization, setPrivateAuthorization] = useState<PrivateAIDataAuthorization | null>(null);
+  const [authorizingPrivateData, setAuthorizingPrivateData] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -41,16 +44,20 @@ export default function AIAnalysisPage() {
     setError(null);
     setAnalyzeError(null);
     setPlanError(null);
+    setPrivateAuthorization(null);
+    setAuthorizingPrivateData(false);
     Promise.all([
       getIssue(repositoryId, Number(issueNumber)),
       listAnalyses(repositoryId, Number(issueNumber)),
       listEngineeringPlans(repositoryId, Number(issueNumber)),
+      getPrivateAIDataAuthorization(repositoryId),
     ])
-      .then(([issueResult, analyses, plans]) => {
+      .then(([issueResult, analyses, plans, authorization]) => {
         if (!mounted || context !== requestContext.current) return;
         setIssue(issueResult);
         setHistory(analyses);
         setPlanHistory(plans);
+        setPrivateAuthorization(authorization);
       })
       .catch((err: unknown) => { if (mounted) setError(aiError(err, "Unable to load this issue.")); })
       .finally(() => { if (mounted) setLoading(false); });
@@ -68,7 +75,11 @@ export default function AIAnalysisPage() {
     setAnalyzing(true);
     setAnalyzeError(null);
     try {
-      const result = await analyzeIssue(repositoryId, Number(issueNumber));
+      if (privateAuthorization?.required && !privateAuthorization.accepted) {
+        setAnalyzeError("Review and accept the private AI data disclosure before running analysis.");
+        return;
+      }
+      const result = await analyzeIssue(repositoryId, Number(issueNumber), privateAuthorization?.authorization_id ?? null);
       if (context !== requestContext.current) return;
       setHistory((previous) => [result, ...previous.filter((item) => item.id !== result.id)]);
       setParams({ analysis: result.id });
@@ -78,6 +89,25 @@ export default function AIAnalysisPage() {
     } finally {
       inFlight.current = false;
       if (context === requestContext.current) setAnalyzing(false);
+    }
+  };
+
+  const acceptPrivateDisclosure = async () => {
+    const context = requestContext.current;
+    if (authorizationInFlight.current === context || analyzing || planning) return;
+    authorizationInFlight.current = context;
+    setAuthorizingPrivateData(true);
+    setAnalyzeError(null);
+    try {
+      const authorization = await acceptPrivateAIDataAuthorization(repositoryId);
+      if (context !== requestContext.current) return;
+      setPrivateAuthorization(authorization);
+    } catch (err: unknown) {
+      if (context !== requestContext.current) return;
+      setAnalyzeError(aiError(err, "Unable to save private AI authorization."));
+    } finally {
+      if (authorizationInFlight.current === context) authorizationInFlight.current = null;
+      if (context === requestContext.current) setAuthorizingPrivateData(false);
     }
   };
 
@@ -140,6 +170,16 @@ export default function AIAnalysisPage() {
     </section>
     {missingSelection && <div className="section05-error" role="alert"><AlertCircle /> This analysis is not available for this issue. <button onClick={() => setParams({})}>View latest</button></div>}
     {planError && <div className="section05-error" role="alert"><AlertCircle /> {planError} <Link to={`${issuePath}/engineering-plan`}>View saved plans</Link></div>}
+    {privateAuthorization?.required && <section className={`section05-private-disclosure ${privateAuthorization.accepted ? "is-accepted" : ""}`} aria-labelledby="private-ai-disclosure-title">
+      <span className="section05-private-disclosure__icon">{privateAuthorization.accepted ? <ShieldCheck /> : <LockKeyhole />}</span>
+      <div>
+        <span className="section05-kicker">Private repository</span>
+        <h2 id="private-ai-disclosure-title">{privateAuthorization.accepted ? "Private AI data authorization recorded" : "Review private AI data use"}</h2>
+        <p>DevPilot may send the following private repository content to the configured external provider <strong>{privateAuthorization.provider_identifier}</strong> to perform analysis and approved workflow actions. DevPilot does not make provider retention or training claims.</p>
+        <ul>{privateAuthorization.data_categories.map((category) => <li key={category}>{category}</li>)}</ul>
+        {privateAuthorization.accepted ? <small>Authorization is bound to this DevPilot user, GitHub account, repository and configured provider{privateAuthorization.accepted_at ? ` · ${new Date(privateAuthorization.accepted_at).toLocaleString()}` : ""}.</small> : <button type="button" className="section05-button section05-button--primary" onClick={acceptPrivateDisclosure} disabled={authorizingPrivateData || analyzing || planning}><ShieldCheck size={17} />{authorizingPrivateData ? "Saving authorization…" : "I understand and authorize"}</button>}
+      </div>
+    </section>}
     {planning && <PlanGenerationState source="analysis" />}
     {!planning && running && <AIWorkingState heading="Analyzing repository issue" description="The AI request is processing the synchronized issue context." detail={fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "No completion percentage is supplied. Refresh can check the persisted result."} />}
     {failed && <div className="section05-error" role="alert"><AlertCircle size={34} /><div><h2>Analysis failed</h2><p>{failureMessage}</p><small>{fixtureMode === "error" ? "Deterministic development fixture; no AI provider was called." : analyzeError ? "Refresh to check for a newly saved run." : `Model: ${analysis?.model_used ?? "Unavailable"} · ${analysis?.created_at ? new Date(analysis.created_at).toLocaleString() : "No saved run time"}`}</small></div></div>}

@@ -18,13 +18,15 @@ def generate_oauth_state() -> str:
 
 def build_github_authorization_url(
     state: str,
+    *,
+    scopes: str | None = None,
 ) -> str:
     """Build the GitHub OAuth authorization URL."""
 
     params = {
         "client_id": settings.GITHUB_CLIENT_ID,
         "redirect_uri": settings.GITHUB_REDIRECT_URI,
-        "scope": settings.GITHUB_OAUTH_SCOPES,
+        "scope": scopes or settings.GITHUB_OAUTH_SCOPES,
         "state": state,
     }
 

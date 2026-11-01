@@ -4,8 +4,8 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -43,10 +43,40 @@ class GitHubAccount(Base):
         nullable=False,
     )
 
-    access_token: Mapped[str] = mapped_column(
+    access_token: Mapped[str | None] = mapped_column(
         Text,
+        nullable=True,
+    )
+
+    access_token_ciphertext: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+    access_token_nonce: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    access_token_key_id: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+    granted_scopes: Mapped[list[str]] = mapped_column(
+        JSONB,
+        default=list,
+        server_default=text("'[]'::jsonb"),
         nullable=False,
     )
+    connection_status: Mapped[str] = mapped_column(
+        String(40),
+        default="identity_only",
+        server_default="identity_only",
+        nullable=False,
+    )
+    last_access_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_sync_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_sync_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    last_sync_error_category: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
     avatar_url: Mapped[str | None] = mapped_column(
         String(2048),

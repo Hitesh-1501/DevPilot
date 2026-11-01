@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,8 +15,16 @@ from app.repositories.github_account_repository import (
 from app.services.github_account_client_service import (
     GitHubAccountClientService,
 )
+from app.security.github_token_cipher import GitHubTokenEncryptionError
 from app.repositories.repository_repository import RepositoryRepository
 from github.repositories.fetcher import RepositoryFetcher
+from github.utils.exceptions import (
+    GitHubAuthenticationError,
+    GitHubConnectionError,
+    GitHubError,
+    GitHubPermissionError,
+    GitHubRateLimitError,
+)
 
 from app.schemas.github_configuration import (
     ConfigurationSaveRequest,
@@ -52,6 +61,41 @@ MAX_SYNC_PAGES = 20
 SYNC_PAGE_SIZE = 100
 
 
+def _require_repository_available(repository) -> None:
+    if repository.availability_status != "available":
+        raise AppException(
+            message=(
+                "This repository is no longer available to the connected "
+                "GitHub account. Reauthorize access and complete a repository "
+                "sync before starting a new action."
+            ),
+            status_code=409,
+            code="REPOSITORY_ACCESS_UNAVAILABLE",
+        )
+
+
+def _sync_error_category(error: GitHubError) -> str:
+    if isinstance(error, GitHubAuthenticationError):
+        return "authentication"
+    if isinstance(error, GitHubPermissionError):
+        return "permission"
+    if isinstance(error, GitHubRateLimitError):
+        return "rate_limit"
+    if isinstance(error, GitHubConnectionError):
+        return "connection"
+    return "provider"
+
+
+def _credential_error_category(error: GitHubTokenEncryptionError) -> str:
+    return {
+        "GITHUB_CREDENTIAL_MIGRATION_REQUIRED": "credential_migration",
+        "GITHUB_REAUTHORIZATION_REQUIRED": "reauthorization",
+        "GITHUB_TOKEN_KEY_UNAVAILABLE": "encryption_key",
+        "GITHUB_TOKEN_DECRYPTION_FAILED": "credential_decryption",
+        "GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED": "encryption_configuration",
+    }.get(error.code, "credential_encryption")
+
+
 @router.post(
     "/repositories/sync",
     response_model=RepositorySyncSummaryResponse,
@@ -60,6 +104,7 @@ SYNC_PAGE_SIZE = 100
 async def sync_github_repositories(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
+    start_page: int = Query(default=1, ge=1),
 ) -> RepositorySyncSummaryResponse:
     """Pull repositories from GitHub and upsert them into DevPilot.
 
@@ -83,17 +128,33 @@ async def sync_github_repositories(
             code="GITHUB_ACCOUNT_NOT_CONNECTED",
         )
 
-    github_client = GitHubAccountClientService.create_client(
-        github_account
-    )
+    try:
+        github_client = GitHubAccountClientService.create_client(
+            github_account
+        )
+    except GitHubTokenEncryptionError as error:
+        github_account.last_sync_completed_at = datetime.now(timezone.utc)
+        github_account.last_sync_status = "failed"
+        github_account.last_sync_error_category = _credential_error_category(error)
+        if error.code in {
+            "GITHUB_CREDENTIAL_MIGRATION_REQUIRED",
+            "GITHUB_REAUTHORIZATION_REQUIRED",
+            "GITHUB_TOKEN_KEY_UNAVAILABLE",
+            "GITHUB_TOKEN_DECRYPTION_FAILED",
+        }:
+            github_account.connection_status = "reconnect_required"
+        await db.commit()
+        raise
 
+    pages_fetched = 0
     try:
         fetcher = RepositoryFetcher(github_client)
         repository_sync_service = RepositorySyncService(db)
 
         synced_count = 0
-        pages_fetched = 0
-        page = 1
+        page = start_page
+        seen_github_ids: set[int] = set()
+        has_next = False
 
         while pages_fetched < MAX_SYNC_PAGES:
             result = await fetcher.list_user_repositories(
@@ -104,23 +165,55 @@ async def sync_github_repositories(
             pages_fetched += 1
 
             for github_repository in result.repositories:
+                seen_github_ids.add(int(github_repository["id"]))
                 await repository_sync_service.sync_repository(
                     github_account_id=github_account.id,
                     github_repository=github_repository,
                 )
                 synced_count += 1
 
-            if not result.pagination.has_next:
+            has_next = result.pagination.has_next
+            if not has_next:
                 break
 
             page += 1
 
+        completed_at = datetime.now(timezone.utc)
+        authoritative_complete = start_page == 1 and not has_next
+        unavailable_count = 0
+        if authoritative_complete:
+            unavailable_count = await repository_sync_service.reconcile_complete_sync(
+                github_account.id, seen_github_ids
+            )
+        github_account.last_sync_completed_at = completed_at
+        github_account.last_sync_status = "complete" if authoritative_complete else "partial"
+        github_account.last_sync_error_category = None
+        github_account.last_access_verified_at = completed_at
         await db.commit()
 
         return RepositorySyncSummaryResponse(
             synced_count=synced_count,
             pages_fetched=pages_fetched,
+            status=github_account.last_sync_status,
+            complete=authoritative_complete,
+            next_page=page + 1 if has_next else None,
+            unavailable_count=unavailable_count,
+            completed_at=completed_at,
         )
+    except GitHubError as error:
+        # GitHub failures do not invalidate already persisted repository rows.
+        # Persist only a bounded category; never store provider bodies or tokens.
+        github_account.last_sync_completed_at = datetime.now(timezone.utc)
+        github_account.last_sync_status = "partial" if pages_fetched else "failed"
+        github_account.last_sync_error_category = _sync_error_category(error)
+        if isinstance(error, GitHubAuthenticationError):
+            github_account.connection_status = "reconnect_required"
+        elif isinstance(error, GitHubPermissionError):
+            # A permission response can reflect scope or organization policy;
+            # do not claim either one without stronger provider evidence.
+            github_account.connection_status = "authorization_attention"
+        await db.commit()
+        raise
     finally:
         await github_client.close()
 
@@ -237,6 +330,8 @@ async def list_repository_branches(
             code="REPOSITORY_ACCESS_DENIED",
         )
 
+    _require_repository_available(repository)
+
     github_client = GitHubAccountClientService.create_client(
         github_account
     )
@@ -352,6 +447,8 @@ async def get_repository_permissions(
             code="REPOSITORY_ACCESS_DENIED",
         )
 
+    _require_repository_available(repository)
+
     github_client = GitHubAccountClientService.create_client(
         github_account
     )
@@ -466,6 +563,14 @@ async def validate_repository_configuration(
             code="REPOSITORY_ID_MISMATCH",
         )
 
+    repository = await RepositoryRepository(db).get_by_id(repository_id)
+    github_account = await GitHubAccountRepository(db).get_by_user_id(current_user.id)
+    if repository is None:
+        raise AppException(message="Repository not found.", status_code=404, code="REPOSITORY_NOT_FOUND")
+    if github_account is None or repository.github_account_id != github_account.id:
+        raise AppException(message="You do not have access to this repository.", status_code=403, code="REPOSITORY_ACCESS_DENIED")
+    _require_repository_available(repository)
+
     validation_service = ProjectConfigurationValidationService(db)
 
     return await validation_service.validate(
@@ -544,6 +649,8 @@ async def save_repository_configuration(
             status_code=403,
             code="REPOSITORY_ACCESS_DENIED",
         )
+
+    _require_repository_available(repository)
 
     configuration_service = ProjectConfigurationService(db)
 

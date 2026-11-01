@@ -116,7 +116,7 @@ async def test_github_callback_requires_code() -> None:
 
     assert response.status_code == 302
     assert response.headers["location"].endswith(
-        "?error=oauth_state_invalid"
+        "?error=oauth_state_invalid&purpose=identity"
     )
 
 
@@ -135,7 +135,7 @@ async def test_github_callback_requires_state() -> None:
 
     assert response.status_code == 302
     assert response.headers["location"].endswith(
-        "?error=oauth_state_invalid"
+        "?error=oauth_state_invalid&purpose=identity"
     )
 
 
@@ -157,5 +157,5 @@ async def test_github_callback_rejects_invalid_state() -> None:
 
     assert response.status_code == 302
     assert response.headers["location"].endswith(
-        "?error=oauth_state_invalid"
+        "?error=oauth_state_invalid&purpose=identity"
     )

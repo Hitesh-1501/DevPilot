@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -13,6 +13,22 @@ from app.models.issue import Issue
 from app.models.issue_analysis import AnalysisStatus, IssueAnalysis
 from app.models.repository import Repository
 from app.models.user import User
+
+
+@pytest.fixture(autouse=True)
+def _provide_pinned_repository_tree():
+    github_client = AsyncMock()
+    with (
+        patch(
+            "app.api.v1.issues.GitHubAccountClientService.create_client",
+            return_value=github_client,
+        ),
+        patch(
+            "app.api.v1.issues.RepositoryTreeFetcher.list_paths",
+            new=AsyncMock(return_value=(["src/upload.py"], False)),
+        ),
+    ):
+        yield
 
 
 class _FakeLLMClient(LLMClient):
@@ -78,7 +94,7 @@ async def _create_issue_with_analysis(db, *, analysis_status=AnalysisStatus.COMP
         name=f"test-repo-{uuid4().hex[:8]}",
         full_name=f"test-user/test-repo-{uuid4().hex[:8]}",
         owner="test-user",
-        visibility="private",
+        visibility="public",
         default_branch="main",
         html_url="https://github.com/test-user/test-repo",
     )
@@ -107,6 +123,8 @@ async def _create_issue_with_analysis(db, *, analysis_status=AnalysisStatus.COMP
         severity="high" if analysis_status == AnalysisStatus.COMPLETED else None,
         affected_areas=[],
         recommendations=[],
+        source_branch="main",
+        source_revision="a" * 40,
     )
     db.add(analysis)
     await db.flush()
@@ -155,7 +173,7 @@ async def test_generate_plan_404s_when_no_analysis_exists(
                 name=f"test-repo-{uuid4().hex[:8]}",
                 full_name=f"test-user/test-repo-{uuid4().hex[:8]}",
                 owner="test-user",
-                visibility="private",
+                visibility="public",
                 default_branch="main",
                 html_url="https://github.com/test-user/test-repo",
             )

@@ -47,7 +47,7 @@ async def _create_authenticated_repository(db):
         name=f"test-repo-{uuid4().hex[:8]}",
         full_name=f"test-user/test-repo-{uuid4().hex[:8]}",
         owner="test-user",
-        visibility="private",
+        visibility="public",
         default_branch="main",
         html_url="https://github.com/test-user/test-repo",
     )
@@ -96,7 +96,7 @@ async def test_list_issues_repository_not_found(
             assert response.status_code == 404
             assert (
                 response.json()["error"]["code"]
-                == "REPOSITORY_NOT_FOUND"
+                == "GITHUB_ACCOUNT_NOT_CONNECTED"
             )
 
             await db.delete(user)
@@ -324,7 +324,7 @@ async def test_sync_issues_upserts_from_github(
 ):
     async with AsyncSessionLocal() as db:
         try:
-            _, _, repository, token = (
+            _, github_account, repository, token = (
                 await _create_authenticated_repository(db)
             )
 
@@ -371,6 +371,13 @@ async def test_sync_issues_upserts_from_github(
                     "/issues/sync",
                     headers={"Authorization": f"Bearer {token}"},
                 )
+
+                mock_client_service.create_client.assert_called_once()
+                called_account = (
+                    mock_client_service.create_client.call_args.args[0]
+                )
+                assert called_account.id == github_account.id
+                assert called_account.user_id == github_account.user_id
 
             assert response.status_code == 200
 

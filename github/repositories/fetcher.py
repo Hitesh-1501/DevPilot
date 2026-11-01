@@ -29,6 +29,8 @@ class RepositoryFetcher:
             params={
                 "page": page,
                 "per_page": per_page,
+                "visibility": "all",
+                "affiliation": "owner,collaborator,organization_member",
             },
         )
 

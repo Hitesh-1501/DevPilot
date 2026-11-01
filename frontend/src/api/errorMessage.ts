@@ -1,7 +1,7 @@
 import axios from "axios";
 
 interface ApiErrorBody {
-  error?: { message?: string };
+  error?: { code?: string; message?: string };
   message?: string;
   detail?: string;
 }
@@ -40,6 +40,12 @@ export function classifyApiError(error: unknown, fallback: string, options: { on
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   return classifyApiError(error, fallback).message;
+}
+
+export function getApiErrorCode(error: unknown): string | null {
+  if (!axios.isAxiosError<ApiErrorBody>(error)) return null;
+  const code = error.response?.data?.error?.code;
+  return typeof code === "string" && code.trim() ? code : null;
 }
 
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {

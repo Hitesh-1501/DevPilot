@@ -47,7 +47,7 @@ async def test_regeneration_invalidates_previously_approved_plan_for_execution()
         service = EngineeringPlanService(db)
         old = await service.generate_plan(repo, issue, analysis)
         await service.approve_plan(old)
-        new = await service.generate_plan(repo, issue, analysis)
+        new = await service.generate_plan(repo, issue, analysis, regenerate=True)
         assert new.approval_status == "awaiting_approval"
         with pytest.raises(WorkflowStartError, match="stale"):
             await WorkflowService(db).start_run(repo, None, issue, old, analysis)
@@ -108,7 +108,9 @@ async def test_factory_and_malformed_output_failures_are_persisted():
         with patch("app.services.engineering_plan_service.get_llm_client", side_effect=RuntimeError("private provider body")):
             failed = await EngineeringPlanService(db).generate_plan(repo, issue, analysis)
         assert failed.status == "failed" and "private" not in failed.error_message
-        malformed = await EngineeringPlanService(db, llm_client=_FakeLLMClient(result={"unexpected": "secret"})).generate_plan(repo, issue, analysis)
+        malformed = await EngineeringPlanService(db, llm_client=_FakeLLMClient(result={"unexpected": "secret"})).generate_plan(
+            repo, issue, analysis, regenerate=True
+        )
         assert malformed.status == "failed" and "invalid structured output" in malformed.error_message
         with patch("app.services.issue_analysis_service.get_llm_client", side_effect=RuntimeError("secret")):
             failed_analysis = await IssueAnalysisService(db).analyze_issue(repo, issue)

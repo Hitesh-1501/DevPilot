@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import axios from "axios";
-import { classifyApiError, shouldRetryQuery } from "./errorMessage.ts";
+import { classifyApiError, getApiErrorCode, shouldRetryQuery } from "./errorMessage.ts";
 
 const responseError = (status, data = {}) => new axios.AxiosError("request failed", undefined, undefined, undefined, { status, data, statusText: "", headers: {}, config: { headers: {} } });
 
@@ -24,4 +24,15 @@ test("automatic query retry is bounded to safe transient reads", () => {
   assert.equal(shouldRetryQuery(1, new axios.AxiosError("timeout", "ECONNABORTED")), false);
   assert.equal(shouldRetryQuery(0, responseError(403)), false);
   assert.equal(shouldRetryQuery(0, responseError(422, { detail: "Invalid state" })), false);
+});
+
+test("preserves stable backend error codes for explicit recovery actions", () => {
+  const error = responseError(409, {
+    error: {
+      code: "GITHUB_CREDENTIAL_MIGRATION_REQUIRED",
+      message: "Reconnect GitHub.",
+    },
+  });
+  assert.equal(getApiErrorCode(error), "GITHUB_CREDENTIAL_MIGRATION_REQUIRED");
+  assert.equal(getApiErrorCode(new Error("not axios")), null);
 });

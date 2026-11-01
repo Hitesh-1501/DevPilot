@@ -52,6 +52,8 @@ async def test_list_user_repositories_returns_repository_page() -> None:
         params={
             "page": 1,
             "per_page": 30,
+            "visibility": "all",
+            "affiliation": "owner,collaborator,organization_member",
         },
     )
 

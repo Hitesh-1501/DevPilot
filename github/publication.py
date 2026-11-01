@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
-from github.branches import BranchManager
+from github.branches import BranchManager, GitHubBranchProtectionError
 from github.utils.client import GitHubClient
 from github.utils.exceptions import (
     GitHubConnectionError,
@@ -19,6 +19,14 @@ class PublicationUncertainError(Exception):
     def __init__(self, stage: str) -> None:
         super().__init__(f"GitHub response was lost during {stage}; remote reconciliation is required.")
         self.stage = stage
+
+
+class PublicationSourceChangedError(GitHubValidationError):
+    """The approved source snapshot no longer matches the remote base."""
+
+
+class PublicationBranchMismatchError(GitHubValidationError):
+    """The saved publication branch no longer points at the verified commit."""
 
 
 @dataclass(frozen=True)
@@ -50,7 +58,43 @@ class GitHubPublisher:
             raise GitHubPermissionError("GitHub contents write permission is required for publication.")
         current = await self.branches.get_ref_sha(owner, repo, base_branch)
         if current != base_sha:
-            raise GitHubValidationError("Repository base revision changed; regenerate and review the workflow.")
+            raise PublicationSourceChangedError(
+                "Repository base revision changed; regenerate and review the workflow."
+            )
+
+    async def verify_pr_readiness(
+        self,
+        owner: str,
+        repo: str,
+        *,
+        base_branch: str,
+        base_sha: str,
+        head_branch: str,
+        commit_sha: str,
+    ) -> None:
+        """Recheck the exact saved commit and current write access before PR creation."""
+
+        await self.verify_readiness(
+            owner,
+            repo,
+            base_branch=base_branch,
+            base_sha=base_sha,
+            head_branch=head_branch,
+        )
+        branch = await self.branches.get_branch(owner, repo, head_branch)
+        if branch is None:
+            raise PublicationBranchMismatchError(
+                "The verified publication branch is no longer available."
+            )
+        if branch.get("protected") is True:
+            raise GitHubBranchProtectionError(
+                "The publication branch is protected."
+            )
+        remote_sha = (branch.get("commit") or {}).get("sha")
+        if remote_sha != commit_sha:
+            raise PublicationBranchMismatchError(
+                "The publication branch no longer matches the verified commit."
+            )
 
     async def publish_commit(
         self,
@@ -119,7 +163,7 @@ class GitHubPublisher:
                 pass
         else:
             if existing.get("protected") is True:
-                raise GitHubValidationError("The publication branch is protected.")
+                raise GitHubBranchProtectionError("The publication branch is protected.")
             current_head = (existing.get("commit") or {}).get("sha")
             if current_head not in {base_sha, commit_sha}:
                 raise GitHubValidationError("Publication branch changed remotely; manual reconciliation is required.")

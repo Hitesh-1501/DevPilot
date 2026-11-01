@@ -9,6 +9,7 @@ from app.repositories.github_account_repository import (
 from app.repositories.user_repository import UserRepository
 from app.schemas.github import GitHubUser
 from app.core.exceptions import AppException
+from app.security.github_token_cipher import GitHubTokenCipher
 
 
 class GitHubAccountService:
@@ -24,8 +25,12 @@ class GitHubAccountService:
     github_user: GitHubUser,
     access_token: str,
     email: str,
+    granted_scopes: list[str] | None = None,
     ) -> User:
         """Find or create the DevPilot user and GitHub account."""
+
+        scopes = sorted(set(granted_scopes or []))
+        connection_status = "private_authorized" if "repo" in scopes else "identity_only"
 
         # 1. Check whether this GitHub account already exists.
         github_account = (
@@ -48,12 +53,30 @@ class GitHubAccountService:
                     code="GITHUB_ACCOUNT_ORPHANED",
                 )
 
-            await self.github_repository.update(
-                github_account,
-                github_username=github_user.login,
-                access_token=access_token,
-                avatar_url=github_user.avatar_url,
-            )
+            # A normal sign-in requests identity scopes only. Do not let that
+            # replace a separately authorized private-repository credential.
+            # Private access is changed only by the explicit authorization flow.
+            if (
+                github_account.connection_status == "private_authorized"
+                and "repo" not in scopes
+            ):
+                await self.github_repository.update(
+                    github_account,
+                    github_username=github_user.login,
+                    avatar_url=github_user.avatar_url,
+                )
+            else:
+                encrypted = GitHubTokenCipher.from_settings().encrypt(access_token)
+                await self.github_repository.update(
+                    github_account,
+                    github_username=github_user.login,
+                    access_token_ciphertext=encrypted.ciphertext,
+                    access_token_nonce=encrypted.nonce,
+                    access_token_key_id=encrypted.key_id,
+                    granted_scopes=scopes,
+                    connection_status=connection_status,
+                    avatar_url=github_user.avatar_url,
+                )
 
             return await UserRepository.update_last_login(
                 self.db,
@@ -94,11 +117,16 @@ class GitHubAccountService:
             )
 
         # 5. Create the GitHub account linked to the user.
+        encrypted = GitHubTokenCipher.from_settings().encrypt(access_token)
         await self.github_repository.create(
             user_id=user.id,
             github_id=github_user.id,
             github_username=github_user.login,
-            access_token=access_token,
+            access_token_ciphertext=encrypted.ciphertext,
+            access_token_nonce=encrypted.nonce,
+            access_token_key_id=encrypted.key_id,
+            granted_scopes=scopes,
+            connection_status=connection_status,
             avatar_url=github_user.avatar_url,
         )
 

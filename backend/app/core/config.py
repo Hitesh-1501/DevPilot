@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     GITHUB_CLIENT_SECRET: str
     GITHUB_REDIRECT_URI: str
     GITHUB_OAUTH_SCOPES: str = "read:user,user:email"
+    GITHUB_PRIVATE_OAUTH_SCOPES: str = "read:user,user:email,repo"
+    # Comma-separated key_id:base64url-encoded-32-byte-key entries. Keys are
+    # supplied by deployment configuration and never stored in the database.
+    GITHUB_TOKEN_ENCRYPTION_KEYS: str = ""
+    GITHUB_TOKEN_ACTIVE_KEY_ID: str = ""
+    # Temporary migration-only escape hatch. Production must keep this false.
+    GITHUB_ALLOW_LEGACY_PLAINTEXT_TOKENS: bool = False
     GITHUB_API_VERSION: str = "2026-03-10"
     GITHUB_API_BASE_URL: str = "https://api.github.com"
     GITHUB_TEST_ACCESS_TOKEN: str

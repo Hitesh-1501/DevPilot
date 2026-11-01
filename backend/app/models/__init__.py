@@ -10,6 +10,7 @@ from app.models.workflow import WorkflowEvent, WorkflowRun
 from app.models.notification import Notification
 from app.models.publication import WorkflowDocumentationDraft, WorkflowPublication, WorkflowReviewDecision
 from app.models.profile_analytics_snapshot import ProfileAnalyticsSnapshot
+from app.models.private_ai_authorization import PrivateAIDataAuthorization
 
 __all__ = [
     "GitHubAccount",
@@ -27,4 +28,5 @@ __all__ = [
     "WorkflowPublication",
     "WorkflowReviewDecision",
     "ProfileAnalyticsSnapshot",
+    "PrivateAIDataAuthorization",
 ]

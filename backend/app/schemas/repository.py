@@ -22,6 +22,9 @@ class RepositoryResponse(BaseModel):
     html_url: str
     language: str | None
     github_updated_at: datetime | None
+    availability_status: str = "available"
+    last_access_verified_at: datetime | None = None
+    unavailable_at: datetime | None = None
 
 
 class RepositoryPaginationMeta(BaseModel):
@@ -47,3 +50,8 @@ class RepositorySyncSummaryResponse(BaseModel):
 
     synced_count: int
     pages_fetched: int
+    status: str
+    complete: bool
+    next_page: int | None = None
+    unavailable_count: int = 0
+    completed_at: datetime
