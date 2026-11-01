@@ -11,8 +11,14 @@ from app.core.exceptions import AppException
 
 
 class GitHubTokenEncryptionError(AppException):
-    def __init__(self, message: str = "GitHub credential encryption is unavailable.") -> None:
-        super().__init__(message=message, status_code=503, code="GITHUB_TOKEN_ENCRYPTION_UNAVAILABLE")
+    def __init__(
+        self,
+        message: str = "GitHub credential encryption is unavailable.",
+        *,
+        code: str = "GITHUB_TOKEN_ENCRYPTION_UNAVAILABLE",
+        status_code: int = 503,
+    ) -> None:
+        super().__init__(message=message, status_code=status_code, code=code)
 
 
 @dataclass(frozen=True)
@@ -29,9 +35,15 @@ class GitHubTokenCipher:
 
     def __init__(self, keys: dict[str, bytes], active_key_id: str) -> None:
         if not active_key_id or active_key_id not in keys:
-            raise GitHubTokenEncryptionError("The active GitHub token encryption key is not configured.")
+            raise GitHubTokenEncryptionError(
+                "GitHub credential encryption is not configured on this DevPilot server.",
+                code="GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED",
+            )
         if any(len(key) != 32 for key in keys.values()):
-            raise GitHubTokenEncryptionError("Every GitHub token encryption key must decode to 32 bytes.")
+            raise GitHubTokenEncryptionError(
+                "GitHub credential encryption is not configured correctly on this DevPilot server.",
+                code="GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED",
+            )
         self._keys = dict(keys)
         self.active_key_id = active_key_id
 
@@ -44,11 +56,17 @@ class GitHubTokenCipher:
                 continue
             key_id, separator, encoded = item.partition(":")
             if not separator or not key_id.strip() or not encoded.strip():
-                raise GitHubTokenEncryptionError("GitHub token encryption keys use key_id:base64url format.")
+                raise GitHubTokenEncryptionError(
+                    "GitHub credential encryption is not configured correctly on this DevPilot server.",
+                    code="GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED",
+                )
             try:
                 keys[key_id.strip()] = base64.urlsafe_b64decode(encoded.strip() + "=" * (-len(encoded.strip()) % 4))
             except (ValueError, TypeError) as error:
-                raise GitHubTokenEncryptionError("A GitHub token encryption key is not valid base64url data.") from error
+                raise GitHubTokenEncryptionError(
+                    "GitHub credential encryption is not configured correctly on this DevPilot server.",
+                    code="GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED",
+                ) from error
         return cls(keys, settings.GITHUB_TOKEN_ACTIVE_KEY_ID.strip())
 
     @staticmethod
@@ -76,14 +94,21 @@ class GitHubTokenCipher:
     def decrypt(self, *, ciphertext: str, nonce: str, key_id: str) -> str:
         key = self._keys.get(key_id)
         if key is None:
-            raise GitHubTokenEncryptionError("The GitHub credential encryption key is unavailable.")
+            raise GitHubTokenEncryptionError(
+                "The key required to read this GitHub connection is unavailable. Restore the configured key or reconnect GitHub.",
+                code="GITHUB_TOKEN_KEY_UNAVAILABLE",
+            )
         try:
             plaintext = AESGCM(key).decrypt(
                 self._decode(nonce), self._decode(ciphertext), self._aad(key_id)
             )
             return plaintext.decode("utf-8")
         except Exception as error:
-            raise GitHubTokenEncryptionError("The encrypted GitHub credential could not be authenticated.") from error
+            raise GitHubTokenEncryptionError(
+                "The saved GitHub connection could not be authenticated. Reconnect GitHub before repository access.",
+                code="GITHUB_TOKEN_DECRYPTION_FAILED",
+                status_code=409,
+            ) from error
 
     def rotate(self, *, ciphertext: str, nonce: str, key_id: str) -> EncryptedGitHubToken:
         return self.encrypt(self.decrypt(ciphertext=ciphertext, nonce=nonce, key_id=key_id))

@@ -28,6 +28,15 @@ class GitHubAccountClientService:
         if settings.GITHUB_ALLOW_LEGACY_PLAINTEXT_TOKENS and github_account.access_token:
             return GitHubClient(github_account.access_token)
 
+        if github_account.access_token:
+            raise GitHubTokenEncryptionError(
+                "This legacy GitHub connection must be securely migrated or reconnected before repository access.",
+                code="GITHUB_CREDENTIAL_MIGRATION_REQUIRED",
+                status_code=409,
+            )
+
         raise GitHubTokenEncryptionError(
-            "This GitHub connection must be securely migrated or reconnected before repository access."
+            "This GitHub connection has no usable credential. Reconnect GitHub before repository access.",
+            code="GITHUB_REAUTHORIZATION_REQUIRED",
+            status_code=409,
         )

@@ -15,6 +15,7 @@ from app.repositories.github_account_repository import (
 from app.services.github_account_client_service import (
     GitHubAccountClientService,
 )
+from app.security.github_token_cipher import GitHubTokenEncryptionError
 from app.repositories.repository_repository import RepositoryRepository
 from github.repositories.fetcher import RepositoryFetcher
 from github.utils.exceptions import (
@@ -85,6 +86,16 @@ def _sync_error_category(error: GitHubError) -> str:
     return "provider"
 
 
+def _credential_error_category(error: GitHubTokenEncryptionError) -> str:
+    return {
+        "GITHUB_CREDENTIAL_MIGRATION_REQUIRED": "credential_migration",
+        "GITHUB_REAUTHORIZATION_REQUIRED": "reauthorization",
+        "GITHUB_TOKEN_KEY_UNAVAILABLE": "encryption_key",
+        "GITHUB_TOKEN_DECRYPTION_FAILED": "credential_decryption",
+        "GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED": "encryption_configuration",
+    }.get(error.code, "credential_encryption")
+
+
 @router.post(
     "/repositories/sync",
     response_model=RepositorySyncSummaryResponse,
@@ -117,9 +128,23 @@ async def sync_github_repositories(
             code="GITHUB_ACCOUNT_NOT_CONNECTED",
         )
 
-    github_client = GitHubAccountClientService.create_client(
-        github_account
-    )
+    try:
+        github_client = GitHubAccountClientService.create_client(
+            github_account
+        )
+    except GitHubTokenEncryptionError as error:
+        github_account.last_sync_completed_at = datetime.now(timezone.utc)
+        github_account.last_sync_status = "failed"
+        github_account.last_sync_error_category = _credential_error_category(error)
+        if error.code in {
+            "GITHUB_CREDENTIAL_MIGRATION_REQUIRED",
+            "GITHUB_REAUTHORIZATION_REQUIRED",
+            "GITHUB_TOKEN_KEY_UNAVAILABLE",
+            "GITHUB_TOKEN_DECRYPTION_FAILED",
+        }:
+            github_account.connection_status = "reconnect_required"
+        await db.commit()
+        raise
 
     pages_fetched = 0
     try:
