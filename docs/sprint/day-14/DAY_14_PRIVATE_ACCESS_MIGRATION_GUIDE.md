@@ -12,6 +12,30 @@ This guide is for a controlled deployment of the Batch B schema and credential c
 
 Provision keys in the deployment secret manager. Do not place them in source control, migration files, frontend variables, logs, screenshots or database rows. Back up the keyring separately under the organization's secret-recovery policy; loss of every key that protects a row makes that credential unrecoverable and requires GitHub reauthorization.
 
+## Repository sync recovery
+
+Repository sync now returns stable, sanitized credential categories before any
+GitHub request is attempted:
+
+- `GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED`: configure the keyring and
+  active key ID in the backend secret environment, then restart the backend.
+- `GITHUB_TOKEN_KEY_UNAVAILABLE`: restore the historical key identified by the
+  stored key ID from the approved secret backup, or reconnect the affected
+  account. Do not replace the missing key with a different key under the same ID.
+- `GITHUB_TOKEN_DECRYPTION_FAILED`: treat the stored credential or key material
+  as inconsistent. Reconnect the account unless a verified backup restores the
+  exact key material.
+- `GITHUB_CREDENTIAL_MIGRATION_REQUIRED`: back up and test the restore path,
+  configure encryption, and follow the dry-run/apply sequence below. If migration
+  is not approved, reconnect through Repository Access instead.
+- `GITHUB_REAUTHORIZATION_REQUIRED` or `GITHUB_AUTHENTICATION_FAILED`: reconnect
+  the GitHub account. Private access is an explicit follow-up action; normal
+  identity login must not silently request the broad classic `repo` scope.
+
+The repository page preserves already stored repository rows after a failed
+sync and offers either a safe retry or a link to review the GitHub connection.
+It does not migrate rows, alter OAuth scopes or retry mutations automatically.
+
 ## Safe rollout sequence
 
 1. Back up the target environment and verify the restore procedure.
