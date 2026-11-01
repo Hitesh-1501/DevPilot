@@ -47,12 +47,14 @@ def test_key_rotation_uses_active_key_and_keeps_historical_decryption() -> None:
 
 
 def test_missing_active_or_historical_key_is_rejected() -> None:
-    with pytest.raises(GitHubTokenEncryptionError):
+    with pytest.raises(GitHubTokenEncryptionError) as configuration_error:
         GitHubTokenCipher({}, "missing")
+    assert configuration_error.value.code == "GITHUB_TOKEN_ENCRYPTION_CONFIGURATION_REQUIRED"
     cipher = GitHubTokenCipher({"v1": key(1)}, "v1")
     value = cipher.encrypt("secret")
-    with pytest.raises(GitHubTokenEncryptionError):
+    with pytest.raises(GitHubTokenEncryptionError) as missing_key_error:
         cipher.decrypt(ciphertext=value.ciphertext, nonce=value.nonce, key_id="retired")
+    assert missing_key_error.value.code == "GITHUB_TOKEN_KEY_UNAVAILABLE"
 
 
 def test_invalid_key_length_and_empty_tokens_are_rejected() -> None:
@@ -76,6 +78,7 @@ def test_cipher_errors_never_include_token_or_ciphertext_material() -> None:
         )
 
     message = str(exc_info.value)
+    assert exc_info.value.code == "GITHUB_TOKEN_DECRYPTION_FAILED"
     assert "synthetic-secret-that-must-not-leak" not in message
     assert value.ciphertext not in message
     assert value.nonce not in message
