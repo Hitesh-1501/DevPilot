@@ -19,9 +19,23 @@ from app.repositories.workflow_repository import WorkflowRepository
 from app.schemas.publication import DocumentationDraftRequest
 from app.services.engineering_plan_service import EngineeringPlanApprovalError, EngineeringPlanService
 from app.services.github_account_client_service import GitHubAccountClientService
-from github.branches import BranchManager
-from github.publication import GitHubPublisher, PublicationUncertainError, PublishFile
-from github.utils.exceptions import GitHubAuthenticationError, GitHubError, GitHubPermissionError
+from github.branches import BranchManager, GitHubBranchProtectionError
+from github.publication import (
+    GitHubPublisher,
+    PublicationBranchMismatchError,
+    PublicationSourceChangedError,
+    PublicationUncertainError,
+    PublishFile,
+)
+from github.utils.exceptions import (
+    GitHubAuthenticationError,
+    GitHubConnectionError,
+    GitHubError,
+    GitHubNotFoundError,
+    GitHubPermissionError,
+    GitHubRateLimitError,
+    GitHubValidationError,
+)
 
 
 APPROVAL_TTL = timedelta(minutes=15)
@@ -39,6 +53,86 @@ class PublicationService:
         self.db = db
         self.workflows = WorkflowRepository(db)
         self.repository = PublicationRepository(db)
+
+    @staticmethod
+    def _require_publication_account(run: WorkflowRun, account: GitHubAccount) -> None:
+        repository = run.repository
+        if repository.github_account_id != account.id:
+            raise PublicationLifecycleError(
+                "The connected GitHub account does not own this workflow repository.",
+                code="PUBLICATION_ACCOUNT_MISMATCH",
+                status_code=403,
+            )
+        if repository.availability_status != "available":
+            raise PublicationLifecycleError(
+                "Current GitHub access is unavailable. Reauthorize and synchronize before publishing.",
+                code="GITHUB_REPOSITORY_UNAVAILABLE",
+                status_code=409,
+            )
+        if repository.visibility.lower() == "private":
+            scopes = {scope.lower() for scope in (account.granted_scopes or [])}
+            if "repo" not in scopes or account.connection_status != "private_authorized":
+                raise PublicationLifecycleError(
+                    "Private repository publication requires GitHub reauthorization.",
+                    code="PRIVATE_REPOSITORY_SCOPE_REQUIRED",
+                    status_code=403,
+                )
+
+    @staticmethod
+    def _safe_github_failure(error: GitHubError) -> tuple[str, str, int]:
+        if isinstance(error, GitHubAuthenticationError):
+            return (
+                "GITHUB_REAUTHORIZATION_REQUIRED",
+                "GitHub authorization is no longer valid. Reconnect the repository before publishing.",
+                403,
+            )
+        if isinstance(error, GitHubRateLimitError):
+            return (
+                "GITHUB_RATE_LIMITED",
+                "GitHub rate limiting prevented publication. Retry after the provider window resets.",
+                429,
+            )
+        if isinstance(error, GitHubConnectionError):
+            return (
+                "GITHUB_PUBLICATION_CONNECTION_UNAVAILABLE",
+                "GitHub could not be reached. Check the saved publication state before retrying.",
+                503,
+            )
+        if isinstance(error, GitHubBranchProtectionError):
+            return (
+                "GITHUB_PROTECTED_BRANCH",
+                "The publication branch is protected and cannot be updated by DevPilot.",
+                409,
+            )
+        if isinstance(error, PublicationSourceChangedError):
+            return (
+                "PUBLICATION_SOURCE_CHANGED",
+                "The pinned source revision changed on GitHub. Regenerate and review a new workflow before publishing.",
+                409,
+            )
+        if isinstance(error, PublicationBranchMismatchError):
+            return (
+                "PUBLICATION_BRANCH_MISMATCH",
+                "The saved publication branch no longer matches the verified commit. Reconcile the remote state before continuing.",
+                409,
+            )
+        if isinstance(error, (GitHubPermissionError, GitHubNotFoundError)):
+            return (
+                "GITHUB_REPOSITORY_WRITE_DENIED",
+                "Current GitHub permissions do not allow this repository publication. Reauthorize access and verify organization policy.",
+                403,
+            )
+        if isinstance(error, GitHubValidationError):
+            return (
+                "GITHUB_PUBLICATION_VALIDATION_FAILED",
+                "GitHub publication evidence no longer matches the approved request. Review the saved state before continuing.",
+                409,
+            )
+        return (
+            "GITHUB_PUBLICATION_FAILED",
+            "GitHub could not complete the publication request.",
+            502,
+        )
 
     @staticmethod
     def _digest(value: Any) -> str:
@@ -271,6 +365,7 @@ class PublicationService:
         }
 
     async def prepare(self, run: WorkflowRun, user: User, account: GitHubAccount, commit_message: str):
+        self._require_publication_account(run, account)
         state = await self.lifecycle(run)
         if not state["ready"]:
             raise PublicationLifecycleError("Publication is not ready: " + " ".join(state["blockers"]))
@@ -287,16 +382,11 @@ class PublicationService:
                 base_branch=base_branch, base_sha=base_sha, head_branch=head_branch,
             )
         except GitHubError as error:
-            status = getattr(error, "status_code", None)
-            denied = status in {401, 403} or isinstance(
-                error, (GitHubAuthenticationError, GitHubPermissionError)
-            )
+            code, message, status_code = self._safe_github_failure(error)
             raise PublicationLifecycleError(
-                "GitHub publication permission was denied. Reconnect the repository with contents write access."
-                if denied else
-                "GitHub publication readiness could not be verified. Refresh the repository connection and try again.",
-                code="GITHUB_PUBLICATION_PERMISSION_DENIED" if denied else "GITHUB_PUBLICATION_NOT_READY",
-                status_code=403 if denied else 502,
+                message,
+                code=code,
+                status_code=status_code,
             ) from error
         finally:
             await client.close()
@@ -365,6 +455,7 @@ class PublicationService:
         return row
 
     async def publish(self, run: WorkflowRun, account: GitHubAccount, approval_digest: str):
+        self._require_publication_account(run, account)
         row = await self.repository.get_publication(run.id, for_update=True)
         if row is None or row.approval_digest != approval_digest:
             raise PublicationLifecycleError("Publication approval does not match this request.", code="PUBLICATION_APPROVAL_MISMATCH", status_code=409)
@@ -436,6 +527,20 @@ class PublicationService:
 
             row = await self.repository.get_publication(run.id, for_update=True)
             assert row
+            if not row.commit_sha:
+                raise PublicationLifecycleError(
+                    "The saved publication has no verified commit for pull request creation.",
+                    code="PUBLICATION_COMMIT_EVIDENCE_MISSING",
+                    status_code=409,
+                )
+            await publisher.verify_pr_readiness(
+                run.repository.owner,
+                run.repository.name,
+                base_branch=row.base_branch,
+                base_sha=row.base_sha,
+                head_branch=row.head_branch,
+                commit_sha=row.commit_sha,
+            )
             draft = await self.repository.get_draft(run.id)
             assert draft
             changed_file_summary = "\n".join(f"- `{item.path}`" for item in files)
@@ -474,14 +579,14 @@ class PublicationService:
             # idempotent PR stage. Do not collapse remote progress into a
             # generic failure that could later be overwritten by preparation.
             row.status = "changes_committed" if row.commit_sha else "failed"
-            row.error_code = "GITHUB_PUBLICATION_FAILED"
-            row.error_message = str(error)
+            row.error_code, row.error_message, _ = self._safe_github_failure(error)
             await self.repository.flush()
             return row
         finally:
             await client.close()
 
     async def reconcile(self, run: WorkflowRun, account: GitHubAccount, approval_digest: str):
+        self._require_publication_account(run, account)
         row = await self.repository.get_publication(run.id, for_update=True)
         if row is None or row.approval_digest != approval_digest:
             raise PublicationLifecycleError(
@@ -526,8 +631,9 @@ class PublicationService:
             )
         except GitHubError as error:
             row.status = "needs_reconciliation"
-            row.error_code = "REMOTE_RECONCILIATION_FAILED"
-            row.error_message = str(error)
+            code, message, _ = self._safe_github_failure(error)
+            row.error_code = code
+            row.error_message = message
             await self.repository.flush()
             return row
         finally:

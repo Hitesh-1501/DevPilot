@@ -194,6 +194,8 @@
 }
 @media (max-width: 900px) {
   :is(.repositories-page,.issues-page,.issue-detail-page) { padding:28px 22px 44px; }
+  .repositories-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .repositories-search { grid-column:1/-1; }
   .repository-list-row { grid-template-columns:56px minmax(0,1fr) auto; }
   .repository-list-row__metadata { grid-column:2; }
   .repository-list-row__actions { grid-column:3; grid-row:1/3; }

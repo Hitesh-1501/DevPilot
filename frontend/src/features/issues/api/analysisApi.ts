@@ -10,6 +10,7 @@ export interface IssueAnalysis {
   model_used: string;
   source_branch: string | null;
   source_revision: string | null;
+  private_ai_authorization_id: string | null;
   problem_summary: string | null;
   possible_cause: string | null;
   severity: IssueSeverity | null;
@@ -24,13 +25,44 @@ export interface IssueAnalysisListResponse {
   analyses: IssueAnalysis[];
 }
 
+export interface PrivateAIDataAuthorization {
+  authorization_id: string | null;
+  required: boolean;
+  accepted: boolean;
+  provider_identifier: string;
+  external_provider: boolean;
+  data_categories: string[];
+  repository_visibility: string;
+  accepted_at: string | null;
+}
+
+export const getPrivateAIDataAuthorization = async (
+  repositoryId: string,
+): Promise<PrivateAIDataAuthorization> => {
+  const { data } = await authenticatedClient.get<PrivateAIDataAuthorization>(
+    `/github/repositories/${repositoryId}/ai-disclosure`,
+  );
+  return data;
+};
+
+export const acceptPrivateAIDataAuthorization = async (
+  repositoryId: string,
+): Promise<PrivateAIDataAuthorization> => {
+  const { data } = await authenticatedClient.post<PrivateAIDataAuthorization>(
+    `/github/repositories/${repositoryId}/ai-disclosure`,
+    { accepted: true },
+  );
+  return data;
+};
+
 export const analyzeIssue = async (
   repositoryId: string,
   issueNumber: number,
+  privateAIAuthorizationId: string | null = null,
 ): Promise<IssueAnalysis> => {
   const { data } = await authenticatedClient.post<IssueAnalysis>(
     `/github/repositories/${repositoryId}/issues/${issueNumber}/analyze`,
-    null,
+    { private_ai_authorization_id: privateAIAuthorizationId },
     { timeout: 70000 },
   );
   return data;

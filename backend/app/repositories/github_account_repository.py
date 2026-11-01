@@ -41,7 +41,12 @@ class GitHubAccountRepository:
         user_id: uuid.UUID,
         github_id: int,
         github_username: str,
-        access_token: str,
+        access_token: str | None = None,
+        access_token_ciphertext: str | None = None,
+        access_token_nonce: str | None = None,
+        access_token_key_id: str | None = None,
+        granted_scopes: list[str] | None = None,
+        connection_status: str = "identity_only",
         avatar_url: str | None = None,
     ) -> GitHubAccount:
         account = GitHubAccount(
@@ -49,6 +54,11 @@ class GitHubAccountRepository:
             github_id=github_id,
             github_username=github_username,
             access_token=access_token,
+            access_token_ciphertext=access_token_ciphertext,
+            access_token_nonce=access_token_nonce,
+            access_token_key_id=access_token_key_id,
+            granted_scopes=granted_scopes or [],
+            connection_status=connection_status,
             avatar_url=avatar_url,
         )
 
@@ -64,6 +74,11 @@ class GitHubAccountRepository:
         *,
         github_username: str | None = None,
         access_token: str | None = None,
+        access_token_ciphertext: str | None = None,
+        access_token_nonce: str | None = None,
+        access_token_key_id: str | None = None,
+        granted_scopes: list[str] | None = None,
+        connection_status: str | None = None,
         avatar_url: str | None = None,
     ) -> GitHubAccount:
         if github_username is not None:
@@ -71,6 +86,18 @@ class GitHubAccountRepository:
 
         if access_token is not None:
             account.access_token = access_token
+
+        if access_token_ciphertext is not None:
+            account.access_token_ciphertext = access_token_ciphertext
+            account.access_token_nonce = access_token_nonce
+            account.access_token_key_id = access_token_key_id
+            account.access_token = None
+
+        if granted_scopes is not None:
+            account.granted_scopes = sorted(set(granted_scopes))
+
+        if connection_status is not None:
+            account.connection_status = connection_status
 
         if avatar_url is not None:
             account.avatar_url = avatar_url

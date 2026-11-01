@@ -3,6 +3,7 @@ import pytest
 
 from app.core.exception_handlers import github_exception_handler
 from github.utils.exceptions import (
+    GitHubAuthenticationError,
     GitHubConnectionError,
     GitHubPermissionError,
     GitHubRateLimitError,
@@ -27,6 +28,7 @@ def _request() -> Request:
 @pytest.mark.parametrize(
     ("error", "status", "code"),
     [
+        (GitHubAuthenticationError("revoked synthetic token"), 502, "GITHUB_AUTHENTICATION_FAILED"),
         (GitHubPermissionError("raw provider message"), 403, "GITHUB_PERMISSION_DENIED"),
         (GitHubRateLimitError("raw provider message"), 429, "GITHUB_RATE_LIMITED"),
         (GitHubConnectionError("raw provider message"), 503, "GITHUB_UNAVAILABLE"),

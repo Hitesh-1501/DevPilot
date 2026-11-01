@@ -10,6 +10,7 @@ from app.database.session import AsyncSessionLocal
 from app.models.github_account import GitHubAccount
 from app.models.issue import Issue
 from app.models.repository import Repository
+from app.services.source_identity_service import SourceIdentity
 from app.models.user import User
 from github.utils.pagination import PaginationInfo
 
@@ -18,6 +19,21 @@ class _FakeCommentPage:
     def __init__(self, comments):
         self.comments = comments
         self.pagination = PaginationInfo()
+
+
+@pytest.fixture(autouse=True)
+def _pin_deterministic_source_identity():
+    with patch(
+        "app.api.v1.issues.SourceIdentityService.resolve",
+        new=AsyncMock(
+            return_value=SourceIdentity(
+                branch="main",
+                revision="a" * 40,
+                configured=False,
+            )
+        ),
+    ):
+        yield
 
 
 async def _create_synced_issue(db):
@@ -44,7 +60,7 @@ async def _create_synced_issue(db):
         name=f"test-repo-{uuid4().hex[:8]}",
         full_name=f"test-user/test-repo-{uuid4().hex[:8]}",
         owner="test-user",
-        visibility="private",
+        visibility="public",
         default_branch="main",
         html_url="https://github.com/test-user/test-repo",
     )
@@ -172,6 +188,7 @@ async def test_analyze_runs_the_mock_agent_and_persists_result(
 @pytest.mark.asyncio
 async def test_analyze_proceeds_when_comments_fetch_fails(
     client: AsyncClient,
+    caplog: pytest.LogCaptureFixture,
 ):
     """Comments are best-effort — a GitHub error shouldn't block analysis."""
 
@@ -198,9 +215,8 @@ async def test_analyze_proceeds_when_comments_fetch_fails(
                 )
 
                 mock_fetcher = AsyncMock()
-                mock_fetcher.list_issue_comments.side_effect = (
-                    RuntimeError("GitHub is down")
-                )
+                sentinel = "PRIVATE_COMMENT_TOKEN_SENTINEL"
+                mock_fetcher.list_issue_comments.side_effect = RuntimeError(sentinel)
                 mock_fetcher_class.return_value = mock_fetcher
 
                 response = await client.post(
@@ -212,6 +228,8 @@ async def test_analyze_proceeds_when_comments_fetch_fails(
             assert response.status_code == 200
             assert response.json()["status"] == "completed"
             assert response.json()["model_used"] == "mock"
+            assert sentinel not in response.text
+            assert sentinel not in caplog.text
         finally:
             await db.rollback()
 

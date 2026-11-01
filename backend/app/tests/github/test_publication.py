@@ -5,8 +5,13 @@ from unittest.mock import AsyncMock
 import pytest
 
 from github.branches import GitHubBranchProtectionError
-from github.publication import GitHubPublisher, PublicationUncertainError, PublishFile
-from github.utils.exceptions import GitHubConnectionError, GitHubValidationError
+from github.publication import (
+    GitHubPublisher,
+    PublicationBranchMismatchError,
+    PublicationUncertainError,
+    PublishFile,
+)
+from github.utils.exceptions import GitHubConnectionError, GitHubPermissionError, GitHubValidationError
 
 
 @pytest.mark.asyncio
@@ -68,6 +73,53 @@ async def test_reconciliation_rejects_remote_commit_with_unapproved_file_scope()
             "acme", "shop", base_branch="main", base_sha="a" * 40,
             head_branch="devpilot/issue-5-publication", message="safe",
             files=[PublishFile("app.py", "pass\n")],
+        )
+    client.post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_pr_resume_rechecks_write_permission_before_remote_mutation():
+    client = AsyncMock()
+    client.get.return_value = {
+        "default_branch": "main",
+        "permissions": {"pull": True, "push": False},
+    }
+    with pytest.raises(GitHubPermissionError, match="contents write permission"):
+        await GitHubPublisher(client).verify_pr_readiness(
+            "acme", "shop", base_branch="main", base_sha="a" * 40,
+            head_branch="devpilot/issue-5-publication", commit_sha="c" * 40,
+        )
+    client.post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_pr_resume_rejects_branch_that_no_longer_matches_saved_commit():
+    client = AsyncMock()
+    client.get.side_effect = [
+        {"default_branch": "main", "permissions": {"push": True}},
+        {"object": {"sha": "a" * 40}},
+        {"protected": False, "commit": {"sha": "d" * 40}},
+    ]
+    with pytest.raises(PublicationBranchMismatchError, match="verified commit"):
+        await GitHubPublisher(client).verify_pr_readiness(
+            "acme", "shop", base_branch="main", base_sha="a" * 40,
+            head_branch="devpilot/issue-5-publication", commit_sha="c" * 40,
+        )
+    client.post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_pr_resume_rejects_protected_publication_branch():
+    client = AsyncMock()
+    client.get.side_effect = [
+        {"default_branch": "main", "permissions": {"push": True}},
+        {"object": {"sha": "a" * 40}},
+        {"protected": True, "commit": {"sha": "c" * 40}},
+    ]
+    with pytest.raises(GitHubBranchProtectionError):
+        await GitHubPublisher(client).verify_pr_readiness(
+            "acme", "shop", base_branch="main", base_sha="a" * 40,
+            head_branch="devpilot/issue-5-publication", commit_sha="c" * 40,
         )
     client.post.assert_not_awaited()
 

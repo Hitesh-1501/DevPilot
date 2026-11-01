@@ -23,8 +23,8 @@ test("repository access is read-only on mount and sync is explicit and duplicate
   const api = await source("../onboarding/api/githubApi.ts");
   assert.match(page, /const syncInFlight = useRef\(false\)/);
   assert.match(page, /if \(syncInFlight\.current\) return/);
-  assert.match(page, /await syncRepositories\(\)/);
-  assert.match(page, /await syncRepositories\(\);\s*const items = await getAllStoredRepositories\(\)/);
+  assert.match(page, /await syncRepositories\(continuationPage \?\? 1\)/);
+  assert.match(page, /await Promise\.all\(\[\s*getAllStoredRepositories\(\),\s*getGitHubConnectionStatus\(\)/);
   assert.match(page, /onClick=\{\(\) => void syncAndReload\(\)\}/);
   assert.match(page, /if \(selectedRepository && !selectedStillExists\) setSelectedRepository\(null\)/);
   assert.match(page, /setSyncError\(classifyApiError/);

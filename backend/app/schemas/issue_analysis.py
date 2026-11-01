@@ -17,6 +17,7 @@ class IssueAnalysisResponse(BaseModel):
     model_used: str
     source_branch: str | None = None
     source_revision: str | None = None
+    private_ai_authorization_id: uuid.UUID | None = None
     problem_summary: str | None
     possible_cause: str | None
     severity: str | None
@@ -31,3 +32,22 @@ class IssueAnalysisListResponse(BaseModel):
     """Full analysis history for an issue, most recent first."""
 
     analyses: list[IssueAnalysisResponse]
+
+
+class PrivateAIDataAuthorizationRequest(BaseModel):
+    accepted: bool
+
+
+class PrivateAIDataAuthorizationResponse(BaseModel):
+    authorization_id: uuid.UUID | None = None
+    required: bool
+    accepted: bool
+    provider_identifier: str
+    external_provider: bool
+    data_categories: list[str]
+    repository_visibility: str
+    accepted_at: datetime | None = None
+
+
+class IssueAnalysisRequest(BaseModel):
+    private_ai_authorization_id: uuid.UUID | None = None

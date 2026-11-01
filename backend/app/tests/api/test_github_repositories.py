@@ -9,6 +9,7 @@ from app.database.session import AsyncSessionLocal
 from app.models.github_account import GitHubAccount
 from app.models.repository import Repository
 from app.models.user import User
+from app.security.github_token_cipher import GitHubTokenEncryptionError
 from github.utils.pagination import PaginationInfo
 
 
@@ -82,6 +83,35 @@ async def test_list_repositories_requires_connected_account(
                 response.json()["error"]["code"]
                 == "GITHUB_ACCOUNT_NOT_CONNECTED"
             )
+        finally:
+            await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_sync_persists_credential_migration_recovery_state(client: AsyncClient):
+    async with AsyncSessionLocal() as db:
+        try:
+            _, github_account, token = await _create_connected_account(db)
+
+            with patch(
+                "app.api.v1.github.GitHubAccountClientService.create_client",
+                side_effect=GitHubTokenEncryptionError(
+                    "This legacy GitHub connection must be securely migrated or reconnected before repository access.",
+                    code="GITHUB_CREDENTIAL_MIGRATION_REQUIRED",
+                    status_code=409,
+                ),
+            ):
+                response = await client.post(
+                    "/api/v1/github/repositories/sync",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+
+            assert response.status_code == 409
+            assert response.json()["error"]["code"] == "GITHUB_CREDENTIAL_MIGRATION_REQUIRED"
+            await db.refresh(github_account)
+            assert github_account.connection_status == "reconnect_required"
+            assert github_account.last_sync_status == "failed"
+            assert github_account.last_sync_error_category == "credential_migration"
         finally:
             await db.rollback()
 

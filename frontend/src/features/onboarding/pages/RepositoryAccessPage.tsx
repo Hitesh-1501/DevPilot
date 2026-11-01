@@ -7,6 +7,7 @@ import {
   Search,
   LockKeyhole,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +19,7 @@ import { useBrowserBackGuard } from "../hooks/useBrowserBackGuard";
 import { ONBOARDING_LEAVE_DIALOG } from "../utils/onboardingExitPolicy";
 import "../styles/repository-access.css";
 
-import { getAllStoredRepositories, syncRepositories, type GitHubRepository } from "../api/githubApi";
+import { getAllStoredRepositories, getGitHubConnectionStatus, startPrivateRepositoryAuthorization, syncRepositories, type GitHubConnectionStatus, type GitHubRepository } from "../api/githubApi";
 import { classifyApiError } from "../../../api/errorMessage";
 import repositoriesEmptyIllustration from "../../../assets/repositories-empty.svg";
 
@@ -48,14 +49,21 @@ export default function RepositoryAccessPage() {
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [connection, setConnection] = useState<GitHubConnectionStatus | null>(null);
+  const [authorizing, setAuthorizing] = useState(false);
+  const [continuationPage, setContinuationPage] = useState<number | null>(null);
   const syncInFlight = useRef(false);
 
   const loadRepositories = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const items = await getAllStoredRepositories();
+      const [items, connectionStatus] = await Promise.all([
+        getAllStoredRepositories(),
+        getGitHubConnectionStatus(),
+      ]);
       setRepositories(items);
+      setConnection(connectionStatus);
     } catch (requestError) {
       setError(classifyApiError(requestError, "Unable to load your GitHub repositories.").message);
     } finally {
@@ -70,19 +78,33 @@ export default function RepositoryAccessPage() {
     setSyncError(null);
     setRefreshNotice(null);
     try {
-      await syncRepositories();
-      const items = await getAllStoredRepositories();
+      const result = await syncRepositories(continuationPage ?? 1);
+      const [items, connectionStatus] = await Promise.all([
+        getAllStoredRepositories(),
+        getGitHubConnectionStatus(),
+      ]);
       setRepositories(items);
-      const selectedStillExists = selectedRepository && items.some((item) => item.id === selectedRepository.id);
+      setConnection(connectionStatus);
+      setContinuationPage(result.complete ? null : (result.next_page ?? null));
+      const selectedStillExists = selectedRepository && items.some(
+        (item) => item.id === selectedRepository.id && item.availability_status !== "unavailable",
+      );
       if (selectedRepository && !selectedStillExists) setSelectedRepository(null);
-      setRefreshNotice("Repositories refreshed from GitHub.");
+      setRefreshNotice(result.complete
+        ? `Repository access refreshed. ${result.unavailable_count} historical repository record${result.unavailable_count === 1 ? " was" : "s were"} marked unavailable.`
+        : `Partial synchronization saved (${result.pages_fetched} pages). Existing repositories were not marked unavailable.`);
     } catch (requestError) {
       setSyncError(classifyApiError(requestError, "Unable to refresh repositories from GitHub.").message);
+      try {
+        setConnection(await getGitHubConnectionStatus());
+      } catch {
+        // Keep the existing connection evidence when the status read also fails.
+      }
     } finally {
       syncInFlight.current = false;
       setSyncing(false);
     }
-  }, [selectedRepository, setSelectedRepository]);
+  }, [continuationPage, selectedRepository, setSelectedRepository]);
 
   useEffect(() => {
     void loadRepositories();
@@ -131,8 +153,21 @@ export default function RepositoryAccessPage() {
     !query.trim() && filteredRepositories.length > INITIAL_REPOSITORY_COUNT;
 
   const handleRepositorySelect = (repo: GitHubRepository) => {
+    if (repo.availability_status === "unavailable") return;
     setSelectedRepository(repo);
     setSelectionWarning(false);
+  };
+
+  const handlePrivateAuthorization = async () => {
+    if (authorizing) return;
+    setAuthorizing(true);
+    setSyncError(null);
+    try {
+      await startPrivateRepositoryAuthorization();
+    } catch (requestError) {
+      setSyncError(classifyApiError(requestError, "Unable to start private repository authorization.").message);
+      setAuthorizing(false);
+    }
   };
 
   const handleContinueClick = () => {
@@ -162,6 +197,11 @@ export default function RepositoryAccessPage() {
     setShowAll((current) => !current);
   };
 
+  const privateAccessAuthorized = connection?.private_access_status === "private_authorized";
+  const privateAccessNeedsAttention = ["reconnect_required", "authorization_attention"].includes(
+    connection?.private_access_status ?? "",
+  );
+
   return (
     <OnboardingFrame currentStep={2} className="repository-access" currentStatus={error ? "failed" : "active"}>
       <header className="onboarding-page-header">
@@ -172,6 +212,11 @@ export default function RepositoryAccessPage() {
 
       <section className="repository-picker" aria-labelledby="repository-picker-title">
         <h2 id="repository-picker-title" className="sr-only">Available repositories</h2>
+        <div className={`private-access-card ${privateAccessAuthorized ? "is-authorized" : ""}`}>
+          <span className="private-access-card__icon"><ShieldCheck size={19} aria-hidden="true" /></span>
+          <div><strong>{privateAccessAuthorized ? "Private repository access granted" : privateAccessNeedsAttention ? "GitHub authorization needs attention" : "Private repository access is optional"}</strong><p>{privateAccessAuthorized ? "DevPilot can discover private repositories currently available to this GitHub account. Repository permissions are still checked for each operation." : privateAccessNeedsAttention ? "Reconnect GitHub access, then run a complete sync. Organization policy may also require approval; DevPilot cannot confirm that from a missing repository alone." : "Classic GitHub OAuth's repo scope is broad and can allow private repository read and write actions permitted to your GitHub account. Public features remain available if you decline."}</p></div>
+          {!privateAccessAuthorized && <button type="button" disabled={authorizing} onClick={() => void handlePrivateAuthorization()}>{authorizing ? "Opening GitHub…" : privateAccessNeedsAttention ? "Reconnect GitHub access" : "Authorize private access"}</button>}
+        </div>
         <p id="repository-picker-instructions" className="sr-only">
           Choose one repository. Use Tab to enter the repository choices and the arrow keys to move between choices.
         </p>
@@ -191,7 +236,7 @@ export default function RepositoryAccessPage() {
           </label>
           {!loading && !error && <><span className="repository-count">
             {filteredRepositories.length} {filteredRepositories.length === 1 ? "repository" : "repositories"}
-          </span><button type="button" className="repository-sync-button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" />{syncing ? "Syncing…" : "Sync GitHub"}</button></>}
+          </span><button type="button" className="repository-sync-button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" />{syncing ? "Syncing…" : continuationPage ? "Continue sync" : "Sync GitHub"}</button></>}
         </div>
 
         {/* Repository list */}
@@ -220,13 +265,14 @@ export default function RepositoryAccessPage() {
             !error &&
             visibleRepositories.map((repo) => {
               const selected = selectedRepository?.id === repo.id;
+              const unavailable = repo.availability_status === "unavailable";
 
               return (
                 <label
                   key={repo.id}
                   className={`repository-option ${
                     selected ? "is-selected" : ""
-                  }`}
+                  } ${unavailable ? "is-unavailable" : ""}`}
                 >
                   <input
                     className="repository-option__input"
@@ -234,6 +280,7 @@ export default function RepositoryAccessPage() {
                     name="selected-repository"
                     value={repo.id}
                     checked={selected}
+                    disabled={unavailable}
                     onChange={() => handleRepositorySelect(repo)}
                   />
                   <span
@@ -260,6 +307,7 @@ export default function RepositoryAccessPage() {
                     </span>
                     <span>{repo.language || "Language unavailable"}</span>
                     {selected && <span className="repository-selected-label">Selected</span>}
+                    {unavailable && <span className="repository-unavailable-label">Historical · access unavailable</span>}
                   </span>
                 </label>
               );

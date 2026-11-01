@@ -24,6 +24,7 @@ async def test_exchange_code_for_token_success(
                 json={
                     "access_token": "test-github-access-token",
                     "token_type": "bearer",
+                    "scope": "read:user,user:email,repo",
                 },
             )
 
@@ -39,7 +40,8 @@ async def test_exchange_code_for_token_success(
         "test-authorization-code"
     )
 
-    assert token == "test-github-access-token"
+    assert token.access_token == "test-github-access-token"
+    assert token.granted_scopes == ["read:user", "repo", "user:email"]
 
 
 @pytest.mark.asyncio

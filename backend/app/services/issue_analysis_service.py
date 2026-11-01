@@ -64,6 +64,7 @@ class IssueAnalysisService:
         comments: list[IssueComment] | None = None,
         source_branch: str | None = None,
         source_revision: str | None = None,
+        private_ai_authorization_id: uuid.UUID | None = None,
     ) -> IssueAnalysis:
         """Run a new analysis for ``issue`` and persist the outcome.
 
@@ -84,6 +85,7 @@ class IssueAnalysisService:
             model_used="unavailable",
             source_branch=source_branch,
             source_revision=source_revision,
+            private_ai_authorization_id=private_ai_authorization_id,
         )
 
         context = build_issue_analysis_context(

@@ -53,7 +53,14 @@ TASKS = [
 ]
 
 
-async def _seed(approval="approved", plan_status="completed", tasks=None):
+async def _seed(
+    approval="approved",
+    plan_status="completed",
+    tasks=None,
+    *,
+    visibility="public",
+    repository_github_id=None,
+):
     async with AsyncSessionLocal() as db:
         user = User(email=f"wf-{uuid4()}@example.com", username=f"wf_{uuid4().hex[:8]}")
         db.add(user)
@@ -64,15 +71,17 @@ async def _seed(approval="approved", plan_status="completed", tasks=None):
             github_id=uuid4().int % 2_000_000_000,
             github_username=f"gh_{uuid4().hex[:8]}",
             access_token=f"test-token-{uuid4()}",
+            granted_scopes=["repo"] if visibility == "private" else [],
+            connection_status="private_authorized" if visibility == "private" else "identity_only",
         )
         db.add(account)
         await db.flush()
 
         repository = Repository(
             github_account_id=account.id,
-            github_id=uuid4().int % 2_000_000_000,
+            github_id=repository_github_id or uuid4().int % 2_000_000_000,
             name="shop", full_name="acme/shop", owner="acme",
-            visibility="private", default_branch="main",
+            visibility=visibility, default_branch="main",
             html_url="https://github.com/acme/shop",
         )
         db.add(repository)
@@ -108,6 +117,8 @@ async def _seed(approval="approved", plan_status="completed", tasks=None):
 
         return {
             "repository": repository.id,
+            "account": account.id,
+            "user": user.id,
             "plan": plan.id,
             "token": create_access_token(str(user.id)),
         }

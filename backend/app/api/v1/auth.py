@@ -1,4 +1,5 @@
 import secrets
+import uuid
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -10,8 +11,10 @@ from app.schemas.auth import (
     GitHubOAuthExchangeRequest,
     MessageResponse,
     RefreshTokenRequest,
+    GitHubPrivateAuthorizationResponse,
+    GitHubConnectionStatusResponse,
 )
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from redis.exceptions import RedisError
 
 from app.utils.github_oauth import (
@@ -20,8 +23,6 @@ from app.utils.github_oauth import (
 )
 from app.core.exceptions import AppException, AuthenticationError
 from app.services.oauth_state_service import OAuthStateService
-from app.services.github_oauth_service import GitHubOAuthService
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_db
@@ -30,8 +31,9 @@ from app.repositories.project_configuration_repository import (
     ProjectConfigurationRepository,
 )
 from app.services.github_account_service import GitHubAccountService
+from app.repositories.github_account_repository import GitHubAccountRepository
+from app.security.github_token_cipher import GitHubTokenCipher
 from app.services.github_oauth_service import GitHubOAuthService
-from app.services.oauth_state_service import OAuthStateService
 from app.services.oauth_handoff_service import OAuthHandoffService
 from app.core.redis import redis_client
 from app.core.config import settings
@@ -47,8 +49,8 @@ router = APIRouter(
 OAUTH_BROWSER_COOKIE = "devpilot_oauth_browser"
 
 
-def _frontend_oauth_redirect(error_code: str) -> RedirectResponse:
-    query = urlencode({"error": error_code})
+def _frontend_oauth_redirect(error_code: str, *, purpose: str = "identity") -> RedirectResponse:
+    query = urlencode({"error": error_code, "purpose": purpose})
     response = RedirectResponse(
         url=f"{settings.FRONTEND_OAUTH_CALLBACK_URL}?{query}",
         status_code=302,
@@ -151,6 +153,73 @@ async def github_login() -> RedirectResponse:
     )
     return response
 
+
+@router.post(
+    "/github/private",
+    response_model=GitHubPrivateAuthorizationResponse,
+    summary="Start explicit private-repository authorization",
+)
+async def github_private_authorization(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> JSONResponse:
+    account = await GitHubAccountRepository(db).get_by_user_id(current_user.id)
+    if account is None:
+        raise AppException(
+            message="Connect your GitHub identity before authorizing private repositories.",
+            status_code=409,
+            code="GITHUB_IDENTITY_REQUIRED",
+        )
+    # Fail before creating OAuth state when secure storage is unavailable.
+    GitHubTokenCipher.from_settings()
+    state = generate_oauth_state()
+    browser_binding = secrets.token_urlsafe(32)
+    await OAuthStateService(redis_client).store_state(
+        state,
+        browser_binding,
+        purpose="private_repository",
+        user_id=str(current_user.id),
+        github_id=account.github_id,
+    )
+    authorization_url = build_github_authorization_url(
+        state, scopes=settings.GITHUB_PRIVATE_OAUTH_SCOPES
+    )
+    response = JSONResponse(content={"authorization_url": authorization_url})
+    response.set_cookie(
+        OAUTH_BROWSER_COOKIE,
+        browser_binding,
+        max_age=OAuthStateService.STATE_TTL_SECONDS,
+        httponly=True,
+        secure=settings.APP_ENV != "development",
+        samesite="lax",
+        path=f"{settings.API_V1_PREFIX}/auth",
+    )
+    return response
+
+
+@router.get(
+    "/github/connection",
+    response_model=GitHubConnectionStatusResponse,
+    summary="Get the connected GitHub authorization status",
+)
+async def github_connection_status(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> GitHubConnectionStatusResponse:
+    account = await GitHubAccountRepository(db).get_by_user_id(current_user.id)
+    if account is None:
+        return GitHubConnectionStatusResponse(connected=False, private_access_status="not_connected")
+    return GitHubConnectionStatusResponse(
+        connected=True,
+        github_username=account.github_username,
+        private_access_status=account.connection_status,
+        granted_scopes=account.granted_scopes or [],
+        last_access_verified_at=account.last_access_verified_at,
+        last_sync_completed_at=account.last_sync_completed_at,
+        last_sync_status=account.last_sync_status,
+        last_sync_error_category=account.last_sync_error_category,
+    )
+
 @router.get(
     "/github/callback",
     summary="Handle GitHub OAuth callback",
@@ -171,39 +240,41 @@ async def github_callback(
 
     state_service = OAuthStateService(redis_client)
     try:
-        is_valid = await state_service.validate_and_consume_state(
+        oauth_context = await state_service.consume_state(
             state,
             browser_binding,
         )
     except RedisError:
         return _frontend_oauth_redirect("oauth_failed")
 
-    if not is_valid:
+    if oauth_context is None:
         return _frontend_oauth_redirect("oauth_state_invalid")
 
+    purpose = str(oauth_context.get("purpose") or "identity")
+
     if error:
-        return _frontend_oauth_redirect("oauth_denied")
+        return _frontend_oauth_redirect("oauth_denied", purpose=purpose)
 
     if not code:
-        return _frontend_oauth_redirect("oauth_code_missing")
+        return _frontend_oauth_redirect("oauth_code_missing", purpose=purpose)
 
     # 2. Exchange authorization code for GitHub access token
     github_service = GitHubOAuthService()
 
     try:
-        github_access_token = (
+        github_token = (
             await github_service.exchange_code_for_token(code)
         )
 
     # 3. Get GitHub user
         github_user = await github_service.get_github_user(
-            github_access_token
+            github_token.access_token
         )
 
     # 4. Get primary verified GitHub email
         github_email = (
             await github_service.get_primary_github_email(
-                github_access_token
+                github_token.access_token
             )
         )
 
@@ -212,13 +283,51 @@ async def github_callback(
                 "A verified GitHub email is required."
             )
 
+        if purpose == "private_repository":
+            stored_user_id = oauth_context.get("user_id")
+            stored_github_id = oauth_context.get("github_id")
+            try:
+                bound_user_id = uuid.UUID(str(stored_user_id))
+            except (TypeError, ValueError, AttributeError) as error:
+                raise AuthenticationError(
+                    "Private authorization state is invalid."
+                ) from error
+            account = await GitHubAccountRepository(db).get_by_user_id(
+                bound_user_id
+            )
+            if (
+                account is None
+                or account.github_id != stored_github_id
+                or github_user.id != stored_github_id
+            ):
+                raise AuthenticationError("GitHub account substitution was rejected.")
+            if "repo" not in github_token.granted_scopes:
+                return _frontend_oauth_redirect("private_scope_missing", purpose=purpose)
+            encrypted = GitHubTokenCipher.from_settings().encrypt(github_token.access_token)
+            await GitHubAccountRepository(db).update(
+                account,
+                access_token_ciphertext=encrypted.ciphertext,
+                access_token_nonce=encrypted.nonce,
+                access_token_key_id=encrypted.key_id,
+                granted_scopes=github_token.granted_scopes,
+                connection_status="private_authorized",
+            )
+            await db.commit()
+            response = RedirectResponse(
+                url=f"{settings.FRONTEND_OAUTH_CALLBACK_URL}?{urlencode({'private': 'authorized'})}",
+                status_code=302,
+            )
+            response.delete_cookie(OAUTH_BROWSER_COOKIE, path=f"{settings.API_V1_PREFIX}/auth")
+            return response
+
     # 5. Synchronize User + GitHubAccount
         github_account_service = GitHubAccountService(db)
 
         user = await github_account_service.synchronize(
             github_user=github_user,
-            access_token=github_access_token,
+            access_token=github_token.access_token,
             email=github_email,
+            granted_scopes=github_token.granted_scopes,
         )
 
     # 6. Create DevPilot JWT + refresh session
@@ -240,7 +349,7 @@ async def github_callback(
         await db.commit()
     except (AppException, RedisError):
         await db.rollback()
-        return _frontend_oauth_redirect("oauth_failed")
+        return _frontend_oauth_redirect("oauth_failed", purpose=purpose)
 
     frontend_url = settings.FRONTEND_OAUTH_CALLBACK_URL
 

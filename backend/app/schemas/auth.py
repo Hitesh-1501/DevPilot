@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -42,3 +44,18 @@ class GitHubOAuthExchangeRequest(BaseModel):
     """Request payload for exchanging a GitHub OAuth handoff code."""
 
     code: str
+
+
+class GitHubPrivateAuthorizationResponse(BaseModel):
+    authorization_url: str
+
+
+class GitHubConnectionStatusResponse(BaseModel):
+    connected: bool
+    github_username: str | None = None
+    private_access_status: str
+    granted_scopes: list[str] = Field(default_factory=list)
+    last_access_verified_at: datetime | None = None
+    last_sync_completed_at: datetime | None = None
+    last_sync_status: str | None = None
+    last_sync_error_category: str | None = None

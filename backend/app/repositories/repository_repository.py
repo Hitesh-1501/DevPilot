@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -29,10 +30,12 @@ class RepositoryRepository:
 
     async def get_by_github_id(
         self,
+        github_account_id: uuid.UUID,
         github_id: int,
     ) -> Repository | None:
         result = await self.db.execute(
             select(Repository).where(
+                Repository.github_account_id == github_account_id,
                 Repository.github_id == github_id
             )
         )
@@ -41,10 +44,12 @@ class RepositoryRepository:
 
     async def get_by_full_name(
         self,
+        github_account_id: uuid.UUID,
         full_name: str,
     ) -> Repository | None:
         result = await self.db.execute(
             select(Repository).where(
+                Repository.github_account_id == github_account_id,
                 Repository.full_name == full_name
             )
         )
@@ -127,6 +132,8 @@ class RepositoryRepository:
         description: str | None = None,
         language: str | None = None,
         github_updated_at: Any = None,
+        availability_status: str = "available",
+        last_access_verified_at: Any = None,
     ) -> Repository:
         repository = Repository(
             github_account_id=github_account_id,
@@ -140,6 +147,8 @@ class RepositoryRepository:
             html_url=html_url,
             language=language,
             github_updated_at=github_updated_at,
+            availability_status=availability_status,
+            last_access_verified_at=last_access_verified_at,
         )
 
         self.db.add(repository)
@@ -161,6 +170,9 @@ class RepositoryRepository:
         html_url: str | None = None,
         language: str | None = None,
         github_updated_at: Any = None,
+        availability_status: str | None = None,
+        last_access_verified_at: Any = None,
+        unavailable_at: Any = None,
     ) -> Repository:
         if name is not None:
             repository.name = name
@@ -189,10 +201,30 @@ class RepositoryRepository:
         if github_updated_at is not None:
             repository.github_updated_at = github_updated_at
 
+        if availability_status is not None:
+            repository.availability_status = availability_status
+            repository.unavailable_at = unavailable_at
+
+        if last_access_verified_at is not None:
+            repository.last_access_verified_at = last_access_verified_at
+
         await self.db.flush()
         await self.db.refresh(repository)
 
         return repository
+
+    async def mark_unseen_unavailable(
+        self, github_account_id: uuid.UUID, seen_github_ids: set[int], *, unavailable_at: datetime
+    ) -> int:
+        repositories, _ = await self.list_by_github_account(github_account_id, page=1, per_page=100000)
+        changed = 0
+        for repository in repositories:
+            if repository.github_id not in seen_github_ids and repository.availability_status == "available":
+                repository.availability_status = "unavailable"
+                repository.unavailable_at = unavailable_at
+                changed += 1
+        await self.db.flush()
+        return changed
 
     async def delete(
         self,
