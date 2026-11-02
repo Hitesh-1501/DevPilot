@@ -1,0 +1,126 @@
+# Day 15 Fix Plan
+
+Date: 2026-11-02
+
+Source: Day 15 Batch A audit and gap matrix.
+
+Rule: each batch starts only after explicit user authorization.
+
+## Recommended order
+
+### Batch B — Core workflow integrity and durable execution (P1)
+
+Scope:
+
+1. Decouple coding proposal generation from GitHub write permission and future
+   remote branch existence (D15-A-001).
+2. Make mixed code + reviewed-inspection workflows publishable without turning
+   findings into repository files; bind findings into approval evidence
+   (D15-A-002).
+3. Introduce truthful coding/downstream/publication lifecycle milestones and
+   timestamps; repair report semantics and legacy mapping (D15-A-003, A-013).
+4. Add persisted execution attempts/leases and short transaction boundaries for
+   coding/post-change cancellation, restart and duplicate safety (D15-A-004).
+
+Dependencies: schema design and backward-compatible Alembic migration; no new queue
+framework unless the current service/repository architecture cannot support a small
+lease-based worker boundary.
+
+Required gates:
+
+- Read-only repository proposal test and zero GitHub POST assertion.
+- Mixed-task publication end-to-end persisted test.
+- Migration upgrade/downgrade/re-upgrade in a dedicated `_test` database.
+- Worker interruption, cancellation, stale lease and late-response tests.
+- Existing plan/source/task/proposal/publication approval tests remain green.
+
+Exit criterion: no P1 row remains open; human approval and GitHub write safeguards
+are unchanged or stronger.
+
+### Batch C — Orchestration and evidence consistency (P2)
+
+Scope:
+
+1. Make one deterministic transition service authoritative and reconcile the
+   LangGraph/service split (D15-A-005).
+2. Persist explicit blocked/cancelled stage outcomes and reasons (D15-A-009).
+3. Correct proposed/local versus verified remote branch contracts and UI
+   (D15-A-010).
+4. Append idempotent sanitized publication lifecycle events to workflow history
+   (D15-A-011).
+5. Add immutable plan approval/rejection decision evidence (D15-A-008).
+
+Dependencies: Batch B lifecycle/attempt schema.
+
+Required gates: full transition table, historical row compatibility, refresh/back
+navigation, retry then success, cancellation at each phase, publication event
+deduplication, ownership and migration tests.
+
+Exit criterion: API, events, UI and reports present one non-contradictory persisted
+state for current outcome while preserving all historical attempts.
+
+### Batch D — Reporting and Knowledge Base final-scope features (P2)
+
+Scope:
+
+1. Implement the Reporting Agent as an evidence-linked, versioned artifact producer
+   without fabricated metrics (D15-A-006).
+2. Implement the minimum approved repository/account-scoped Knowledge Base and
+   retrieval lifecycle (D15-A-007).
+3. Incrementally add deterministic impact parsers for manifests already supported by
+   testing runtimes (D15-A-012).
+
+Dependencies: product approval of Knowledge Base retention/deletion, ingestion
+eligibility, retrieval boundaries and whether private artifacts survive revocation.
+
+Required gates: cross-account isolation, revocation/retention, prompt-injection and
+scope tests, report provenance, duplicate ingestion, bounded retrieval, truthful
+unsupported-manifest behavior.
+
+Exit criterion: terminal reviewed work produces a traceable report and only approved
+knowledge is reusable within its authorization boundary.
+
+### Batch E — Final integration and acceptance
+
+Scope:
+
+- Update architecture/source comments and reproducible AI test harness documentation
+  (D15-A-014, A-015).
+- Run full backend/frontend regressions, migration acceptance, ownership/publication
+  security tests and browser state/navigation/accessibility checks.
+- Resume, only with appropriate environment/authorization, the deferred Day 13 JVM
+  and browser checks and Day 14 live private read checks.
+- Do not perform a real GitHub write without a separate named-repository approval.
+
+Required viewports: 1440, 1024, 768 and 390 px with authenticated deterministic
+fixtures. Required states: success, provider failure, blocked scope/dependency,
+testing not-run/fail, retry, cancellation, publication pending/expired/reconciled,
+historical legacy and knowledge unavailable.
+
+Exit criterion: all deterministic P0/P1/P2 acceptance passes; deferred live checks
+are either executed under explicit authorization or remain precisely classified.
+
+## Dependency sequence
+
+```text
+Batch B lifecycle + attempt contracts
+  -> Batch C state/orchestration/event unification
+    -> Batch D reporting + knowledge ingestion/retrieval
+      -> Batch E full regression and browser/live acceptance
+```
+
+## Safety invariants for every batch
+
+- Plan approval before coding and separate publication approval remain mandatory.
+- Repository ownership and private-provider authorization are server-enforced.
+- Pinned source, immutable task scope, trusted originals and proposal digests remain
+  bound through publication.
+- Generated code is never executed on the host; only approved isolated profiles run.
+- Navigation never starts an agent; mutations are explicit and duplicate-safe.
+- No live provider or GitHub write is inferred from deterministic fixture success.
+- No development/production database is used for migrations or tests.
+
+## Batch A stopping point
+
+Only these four audit documents were added. No fix, migration, dependency or product
+code change was implemented. Batch B requires a new explicit user instruction.
