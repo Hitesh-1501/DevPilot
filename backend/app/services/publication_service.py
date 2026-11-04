@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.agents.coding_agent import PatchValidator
 from ai.agents.coding_agent.schemas import CodeChangeResult
+from ai.agents.task_breakdown.findings import InspectionArtifact
 from app.models.github_account import GitHubAccount
 from app.models.publication import WorkflowDocumentationDraft, WorkflowPublication, WorkflowReviewDecision
 from app.models.user import User
@@ -166,15 +167,74 @@ class PublicationService:
         if not isinstance(trusted, dict):
             trusted = {}
         normalized: list[dict[str, Any]] = []
+        inspection_bindings: list[dict[str, str]] = []
         files: list[PublishFile] = []
         paths: list[str] = []
         seen: set[str] = set()
         validator = PatchValidator()
         for task in sorted(run.tasks, key=lambda item: item.get("order", 0)):
-            if task.get("status") != "completed" or not isinstance(task.get("code_change"), dict):
-                raise PublicationLifecycleError("Every workflow task must have a completed validated proposal.")
+            if task.get("status") != "completed":
+                raise PublicationLifecycleError(
+                    "Every workflow task must have a completed validated outcome.",
+                    code="PUBLICATION_TASK_INCOMPLETE",
+                )
+            code_change = task.get("code_change")
+            findings = task.get("findings_artifact")
+            if isinstance(code_change, dict) and isinstance(findings, dict):
+                raise PublicationLifecycleError(
+                    "A workflow task has ambiguous code and inspection outcomes.",
+                    code="PUBLICATION_TASK_OUTCOME_INVALID",
+                )
+            if isinstance(findings, dict):
+                try:
+                    artifact = InspectionArtifact.model_validate(findings)
+                except Exception as error:
+                    raise PublicationLifecycleError(
+                        "A persisted inspection artifact is malformed.",
+                        code="PUBLICATION_INSPECTION_INVALID",
+                    ) from error
+                if artifact.status != "reviewed" or not artifact.reviewed_at:
+                    raise PublicationLifecycleError(
+                        "Every inspection task must have explicitly reviewed findings.",
+                        code="PUBLICATION_INSPECTION_UNREVIEWED",
+                    )
+                if (
+                    artifact.task_id != str(task.get("id"))
+                    or artifact.plan_id != str(run.plan_id)
+                    or artifact.source_revision != source_revision
+                ):
+                    raise PublicationLifecycleError(
+                        "Inspection evidence does not match this task, plan and pinned source revision.",
+                        code="PUBLICATION_INSPECTION_BINDING_INVALID",
+                    )
+                allowed_findings = set(task.get("related_files") or [])
+                try:
+                    finding_paths = [validator.sanitize_path(item.path) for item in artifact.findings]
+                except Exception as error:
+                    raise PublicationLifecycleError(
+                        "Inspection evidence contains an invalid repository path.",
+                        code="PUBLICATION_INSPECTION_SCOPE_INVALID",
+                    ) from error
+                if any(path not in allowed_findings for path in finding_paths):
+                    raise PublicationLifecycleError(
+                        "Inspection evidence is outside the approved task file scope.",
+                        code="PUBLICATION_INSPECTION_SCOPE_INVALID",
+                    )
+                artifact_payload = artifact.model_dump(mode="json")
+                inspection_bindings.append({
+                    "task_id": artifact.task_id,
+                    "plan_id": artifact.plan_id,
+                    "source_revision": artifact.source_revision,
+                    "artifact_sha256": self._digest(artifact_payload),
+                })
+                continue
+            if not isinstance(code_change, dict):
+                raise PublicationLifecycleError(
+                    "Every workflow task must have a validated code proposal or reviewed inspection findings.",
+                    code="PUBLICATION_TASK_OUTCOME_MISSING",
+                )
             try:
-                change = CodeChangeResult.model_validate(task["code_change"])
+                change = CodeChangeResult.model_validate(code_change)
             except Exception as error:
                 raise PublicationLifecycleError("A persisted code proposal is malformed.") from error
             allowed = set(task.get("related_files") or [])
@@ -205,6 +265,11 @@ class PublicationService:
                 paths.append(path)
                 files.append(PublishFile(path=path, content=None if item.action.value == "delete" else item.new_content))
             normalized.append(change.model_dump(mode="json"))
+        if not normalized:
+            raise PublicationLifecycleError(
+                "Publication requires at least one validated code proposal.",
+                code="PUBLICATION_CODE_PROPOSAL_REQUIRED",
+            )
         snapshot = {
             "workflow_id": str(run.id),
             "repository_id": str(run.repository_id),
@@ -214,6 +279,10 @@ class PublicationService:
             "source_revision": source_revision,
             "changes": normalized,
         }
+        # Preserve historical/code-only proposal digests while binding every
+        # reviewed inspection into mixed-workflow review and approval.
+        if inspection_bindings:
+            snapshot["reviewed_inspections"] = inspection_bindings
         return self._digest(snapshot), files, paths
 
     async def _require_current_plan(self, run: WorkflowRun) -> None:
@@ -377,7 +446,7 @@ class PublicationService:
         head_branch = BranchManager.build_isolated_branch_name(run.issue.number, "publication")
         client = GitHubAccountClientService.create_client(account)
         try:
-            await GitHubPublisher(client).verify_readiness(
+            await GitHubPublisher(client).verify_prepare_readiness(
                 run.repository.owner, run.repository.name,
                 base_branch=base_branch, base_sha=base_sha, head_branch=head_branch,
             )
