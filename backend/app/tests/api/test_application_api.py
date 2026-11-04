@@ -102,14 +102,14 @@ async def test_dashboard_reports_settings_and_profile_use_owned_persisted_data(c
     assert dashboard.json()["workflow_count"] == 1
     assert dashboard.json()["recent_workflows"][0]["code_changes"] == 1
 
-    reports = await client.get("/api/v1/reports", params={"status": "completed"}, headers=_auth(owner))
+    reports = await client.get("/api/v1/reports", params={"status": "coding_complete"}, headers=_auth(owner))
     assert reports.status_code == 200
     assert reports.json()["pagination"]["total_count"] == 1
     assert reports.json()["runs"][0]["failed_tasks"] == 1
     assert reports.json()["runs"][0]["repository_id"] == str(owner["repository_id"])
     assert reports.json()["successful_run_count"] == 0
-    assert reports.json()["terminal_run_count"] == 1
-    assert reports.json()["success_rate_percent"] == 0
+    assert reports.json()["terminal_run_count"] == 0
+    assert reports.json()["success_rate_percent"] is None
     assert reports.json()["failed_run_count"] == 1
     assert reports.json()["average_duration_seconds"] is None
     assert reports.json()["stage_counts"] == {"not_started": 1}

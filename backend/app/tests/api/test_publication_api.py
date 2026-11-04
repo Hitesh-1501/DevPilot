@@ -640,6 +640,12 @@ async def test_deterministic_publication_commits_branch_and_pr_idempotently(clie
     assert repeated.status_code == 200
     assert repeated.json()["publication"]["pr_number"] == 42
     assert sum(1 for method, endpoint in github.mutations if method == "POST" and endpoint.endswith("/pulls")) == 1
+    completed_run = await client.get(
+        f"/api/v1/workflows/{run['id']}", headers=_auth(seed)
+    )
+    assert completed_run.json()["status"] == "completed"
+    assert completed_run.json()["publication_status"] == "published"
+    assert completed_run.json()["completed_at"] is not None
 
 
 @pytest.mark.asyncio

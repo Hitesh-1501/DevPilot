@@ -13,6 +13,7 @@ def _row(*, status="completed", task_status="completed", post_change="completed"
 
 def test_report_success_requires_completed_tasks_code_and_post_change_validation():
     assert _is_successful_report_run(_row()) is True
+    assert _is_successful_report_run(_row(status="awaiting_publication")) is False
     assert _is_successful_report_run(_row(post_change="failed")) is False
     assert _is_successful_report_run(_row(task_status="failed")) is False
     assert _is_successful_report_run(_row(code=False)) is False

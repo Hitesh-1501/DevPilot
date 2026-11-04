@@ -1,10 +1,12 @@
 import asyncio
 import base64
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.security import create_access_token
@@ -15,7 +17,7 @@ from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
 from app.models.repository import Repository
 from app.models.user import User
-from app.models.workflow import WorkflowRun
+from app.models.workflow import WorkflowExecutionAttempt, WorkflowRun
 from app.services.workflow_service import task_snapshot_digest
 from app.tests.plan_fixtures import REVIEW_DETAILS
 from ai.agents.coding_agent.schemas import CodeChangeResult
@@ -799,7 +801,9 @@ async def test_later_task_uses_prior_validated_change_as_its_baseline(client: As
             f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed))
     assert second.status_code == 200
     assert "// validated proposal" in second_llm.prompts[0]
-    assert second.json()["status"] == "completed"
+    assert second.json()["status"] == "coding_complete"
+    assert second.json()["completed_at"] is None
+    assert second.json()["coding_status"] == "completed"
     assert {stage["key"]: stage["status"] for stage in second.json()["stages"]}["coding"] == "completed"
 
 
@@ -1037,7 +1041,7 @@ async def test_failed_task_retry_uses_latest_outcome_and_keeps_failure_event(cli
         )
     assert retried.status_code == 200
     body = retried.json()
-    assert body["status"] == "completed"
+    assert body["status"] == "coding_complete"
     assert body["current_task_id"] is None
     assert [task["status"] for task in body["tasks"]] == ["completed", "completed"]
     assert next(stage for stage in body["stages"] if stage["key"] == "coding")["status"] == "completed"
@@ -1486,7 +1490,7 @@ async def test_legacy_testing_task_can_finish_as_repository_implementation_work(
         )
     assert second.status_code == 200
     body = second.json()
-    assert body["status"] == "completed"
+    assert body["status"] == "coding_complete"
     assert body["tasks"][1]["agent"] == "coding_agent"
 
 
@@ -1552,7 +1556,7 @@ async def test_reviewed_inspection_and_code_proposal_can_run_downstream_agents(c
             f"/api/v1/workflows/{run['id']}/tasks/T2/execute", headers=_auth(seed)
         )
     assert completed.status_code == 200, completed.text
-    assert completed.json()["status"] == "completed"
+    assert completed.json()["status"] == "coding_complete"
     assert completed.json()["tasks"][0]["findings_artifact"]["status"] == "reviewed"
     assert completed.json()["tasks"][1]["code_change"] is not None
 
@@ -1767,3 +1771,98 @@ async def test_unspecified_specifications_persist_clarification_without_coding(c
     restored = (await client.get(f"/api/v1/workflows/{run['id']}", headers=_auth(seed))).json()
     assert restored["tasks"][0]["diagnostic"] == saved_task["diagnostic"]
     assert restored["tasks"][0]["code_change"] is None
+
+
+@pytest.mark.asyncio
+async def test_cancellation_owns_late_provider_result(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    started, release = asyncio.Event(), asyncio.Event()
+    llm = CodingLLM(wait_started=started, wait_release=release)
+    patches = _execution_patches(llm)
+    with patches[0], patches[1], patches[2], patches[3]:
+        execution = asyncio.create_task(client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        ))
+        await asyncio.wait_for(started.wait(), timeout=5)
+        cancelled = await client.post(
+            f"/api/v1/workflows/{run['id']}/cancel", headers=_auth(seed)
+        )
+        release.set()
+        late = await asyncio.wait_for(execution, timeout=10)
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert late.status_code == 409
+    restored = (await client.get(
+        f"/api/v1/workflows/{run['id']}", headers=_auth(seed)
+    )).json()
+    assert restored["status"] == "cancelled"
+    assert restored["tasks"][0]["code_change"] is None
+    async with AsyncSessionLocal() as db:
+        attempts = (await db.execute(
+            select(WorkflowExecutionAttempt).where(
+                WorkflowExecutionAttempt.run_id == run["id"]
+            )
+        )).scalars().all()
+    assert [attempt.status for attempt in attempts] == ["cancelled"]
+
+
+@pytest.mark.asyncio
+async def test_expired_coding_lease_recovers_without_overwriting_history(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    async with AsyncSessionLocal() as db:
+        stored = await db.get(WorkflowRun, run["id"])
+        tasks = [dict(item) for item in stored.tasks]
+        tasks[0]["status"] = "in_progress"
+        stored.tasks = tasks
+        stored.status = "running"
+        flag_modified(stored, "tasks")
+        db.add(WorkflowExecutionAttempt(
+            run_id=stored.id,
+            kind="coding",
+            task_id="T1",
+            owner_token=uuid4(),
+            status="active",
+            active_key="active",
+            binding_digest="a" * 64,
+            lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        ))
+        await db.commit()
+
+    llm = CodingLLM()
+    patches = _execution_patches(llm)
+    with patches[0], patches[1], patches[2], patches[3]:
+        response = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute", headers=_auth(seed)
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "coding_complete"
+    async with AsyncSessionLocal() as db:
+        attempts = (await db.execute(
+            select(WorkflowExecutionAttempt)
+            .where(WorkflowExecutionAttempt.run_id == run["id"])
+            .order_by(WorkflowExecutionAttempt.created_at)
+        )).scalars().all()
+    assert [attempt.status for attempt in attempts] == ["expired", "completed"]
+
+
+@pytest.mark.asyncio
+async def test_execution_request_id_is_idempotent_after_success(client: AsyncClient):
+    seed = await _seed(tasks=[{**TASKS[0]}])
+    run = await _start_verified(client, seed)
+    request_id = str(uuid4())
+    llm = CodingLLM()
+    patches = _execution_patches(llm)
+    with patches[0], patches[1], patches[2], patches[3]:
+        first = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute",
+            json={"request_id": request_id}, headers=_auth(seed),
+        )
+        second = await client.post(
+            f"/api/v1/workflows/{run['id']}/tasks/T1/execute",
+            json={"request_id": request_id}, headers=_auth(seed),
+        )
+    assert first.status_code == second.status_code == 200
+    assert first.json()["id"] == second.json()["id"]
+    assert len(llm.prompts) == 1
