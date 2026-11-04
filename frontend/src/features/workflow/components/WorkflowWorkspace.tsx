@@ -98,7 +98,7 @@ export function WorkflowStageRail({ run, view, publication, onSelect }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stageSignature]);
   const currentStage = stages.find((stage) => timelineStage(run, stage.view, publication).current);
-  const summary = currentStage?.label ?? (run.status === "cancelled" ? "Run cancelled" : run.status === "failed" ? "Run failed" : run.post_change?.status === "completed" ? "Post-change review complete" : run.status === "completed" ? "Coding complete" : "Saved workflow");
+  const summary = currentStage?.label ?? (run.status === "cancelled" ? "Run cancelled" : run.status === "failed" ? "Run failed" : run.status === "completed" ? "Publication complete" : run.post_change?.status === "completed" ? "Post-change review complete" : run.status === "coding_complete" ? "Coding complete" : "Saved workflow");
   return <aside className="workflow-workspace__rail" aria-label="Workflow views">
     <div className="workflow-workspace__rail-title"><GitBranch size={19} /><div><strong>Execution stages</strong><small>Saved progress · select to inspect</small></div></div>
     <button type="button" className="workflow-timeline-toggle" aria-expanded={mobileOpen} aria-controls={contentId} onClick={() => setMobileOpen((open) => !open)}><GitBranch size={19} /><span><strong>Execution stages</strong><small>{summary}</small></span><ChevronDown size={17} /></button>
@@ -166,7 +166,7 @@ export function WorkflowOverview({ run, onSelect, onOpen }: { run: WorkflowRun; 
   const terminal = ["cancelled", "completed", "failed"].includes(run.status);
   return <div className="workflow-overview-v3">
     <section className="workflow-panel workflow-v3-hero">
-      <div className="workflow-v3-hero__title"><span className="workflow-panel__icon"><Bot size={25} /></span><div><span className="workflow-kicker">Approved plan execution</span><h2>{run.status === "cancelled" ? "Workflow cancelled" : run.status === "failed" ? "Workflow needs attention" : run.status === "completed" ? "Task preparation complete" : "Execution overview"}</h2><p>{terminal ? "Saved tasks, repository context and activity remain available for inspection." : "Follow the saved task graph and choose the next execution action."}</p></div></div>
+      <div className="workflow-v3-hero__title"><span className="workflow-panel__icon"><Bot size={25} /></span><div><span className="workflow-kicker">Approved plan execution</span><h2>{run.status === "cancelled" ? "Workflow cancelled" : run.status === "failed" ? "Workflow needs attention" : run.status === "completed" ? "Workflow published" : run.status === "coding_complete" ? "Coding complete" : "Execution overview"}</h2><p>{terminal ? "Saved tasks, repository context and activity remain available for inspection." : "Follow the saved task graph and choose the next execution action."}</p></div></div>
       <div className="workflow-v3-progress"><div><strong>{completed}<span> / {run.tasks.length}</span></strong><span>tasks prepared</span></div><div><strong>{run.tasks.length - completed}</strong><span>remaining</span></div>{run.status !== "cancelled" && <button type="button" className="workflow-button workflow-button--primary" onClick={() => onSelect(currentWorkspaceView(run))}>{terminal ? "Inspect run outcome" : "Open current stage"}<ArrowRight size={16} /></button>}</div>
     </section>
     <section className="workflow-panel workflow-v3-snapshot">

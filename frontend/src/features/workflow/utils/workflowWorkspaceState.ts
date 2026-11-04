@@ -53,6 +53,8 @@ export function currentWorkspaceView(run: WorkflowRun, lifecycle?: PublicationLi
   const currentStageView = viewForStage(run.current_stage);
   if (run.post_change?.status === "completed" && currentStageView && DOWNSTREAM_VIEWS.includes(currentStageView)) return currentStageView;
   if (run.status === "completed") return "completed";
+  if (run.status === "awaiting_publication") return "publication";
+  if (run.status === "coding_complete") return "changes";
   if (run.status === "running" && run.tasks.some((task) => task.status === "in_progress")) return "coding";
   if (run.status === "running") {
     const stage = run.stages.find((item) => item.status === "running")?.key ?? run.current_stage;
@@ -117,7 +119,7 @@ export function selectDiffProposal(
 
 /** Non-code inspection tasks are complete only after their saved findings are reviewed. */
 export function canRunPostChange(run: WorkflowRun): boolean {
-  if (run.status !== "completed" || run.tasks.length === 0) return false;
+  if (!["coding_complete", "validation_failed"].includes(run.status) || run.tasks.length === 0) return false;
   let proposals = 0;
   const artifactsComplete = run.tasks.every((task) => {
     if (task.status !== "completed") return false;
@@ -295,7 +297,7 @@ export function timelineStage(run: WorkflowRun, view: WorkflowWorkspaceView, lif
       run.stages.some((stage) => stage.key === VIEW_STAGE_KEY[candidate] && stage.status === "failed"));
     if (failedPrerequisite) return {state: "blocked", label: `Blocked by ${failedPrerequisite === "impact" ? "Impact Analysis" : failedPrerequisite === "testing" ? "Testing Agent" : failedPrerequisite === "review" ? "Review Agent" : "Documentation Agent"}`, current: false};
     if (status === "skipped") return {state: "pending", label: "Not run", current: false};
-    if (status === "pending") return {state: "pending", label: view === "impact" && run.status === "completed" ? "Not started · manual action" : "Not started", current: false};
+    if (status === "pending") return {state: "pending", label: view === "impact" && run.status === "coding_complete" ? "Not started · manual action" : "Not started", current: false};
   }
   if (view === "coding" && status === "pending" && executionCounts(run).blocked > 0) return {state: "blocked", label: coding!.label, current};
   if (status === "running") return {state: "running", label: coding?.label ?? "In progress", current};
