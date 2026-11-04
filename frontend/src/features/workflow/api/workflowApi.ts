@@ -68,7 +68,7 @@ export interface WorkflowTask {
 
 export interface WorkflowBranch {
   name: string;
-  status: "created_remote" | "existing_remote" | "legacy_unverified";
+  status: "proposed_local" | "proposed" | "created_remote" | "existing_remote" | "legacy_unverified";
   created: boolean;
   verified?: boolean;
   base_branch?: string;
