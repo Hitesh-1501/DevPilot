@@ -28,7 +28,7 @@ missing functionality/recovery; P3 documentation/tooling/polish.
 ## Counts and interpretation
 
 - P0: **0 confirmed**
-- P1: **4 confirmed; 2 resolved in Batch B.1, 2 remain open**
+- P1: **4 confirmed; all 4 resolved through Batches B.1–B.2**
 - P2: **9 confirmed**
 - P3: **2 confirmed**
 
@@ -55,6 +55,22 @@ as integration evidence without a real call path and persisted contract.
 
 Detailed evidence: `DAY_15_BATCH_B1_CORE_WORKFLOW_FIX_AUDIT.md` and
 `DAY_15_BATCH_B1_ACCEPTANCE_MATRIX.md`.
+
+## Batch B.2 resolution evidence
+
+- **D15-A-003 — RESOLVED.** Coding, downstream validation and publication are
+  separate persisted milestones. Overall completion and `completed_at` now mean
+  terminal publication success (or another true terminal outcome), not coding.
+- **D15-A-004 — RESOLVED for the approved request-driven architecture.** Durable
+  attempt ownership, idempotency keys and bounded leases are committed before
+  external work; cancellation/expired-lease recovery and compare-and-save prevent
+  late overwrite without adding a queue framework.
+- **D15-A-013 — RESOLVED.** Reports derive legacy lifecycle safely, count only
+  true terminal rows in success rate, and use overall terminal timestamps.
+
+Evidence: `DAY_15_BATCH_B2_LIFECYCLE_EXECUTION_AUDIT.md`,
+`DAY_15_BATCH_B2_ACCEPTANCE_MATRIX.md`, and
+`DAY_15_BATCH_B2_MIGRATION_ACCEPTANCE.md`.
 
 ## Requirements presently satisfied
 

@@ -15,9 +15,9 @@ Batch B is split to keep the authorized change cohesive:
 - **Batch B.1 completed 2026-11-02:** D15-A-001 and D15-A-002 are resolved for
   deterministic and isolated persisted scope. The necessary local-versus-remote
   UI contract correction also resolves D15-A-010.
-- **Batch B.2 not started:** D15-A-003, D15-A-013 and D15-A-004 remain open and
-  require separate explicit authorization because they involve lifecycle schema,
-  timestamps and durable attempt/lease behavior.
+- **Batch B.2 completed 2026-11-04:** D15-A-003, D15-A-013 and D15-A-004 are
+  resolved for deterministic/persisted scope with lifecycle milestones, terminal
+  report semantics and durable request-owned execution leases.
 
 Scope:
 
@@ -26,9 +26,9 @@ Scope:
 2. **Completed in B.1:** Make mixed code + reviewed-inspection workflows
    publishable without turning findings into repository files; bind findings into
    approval evidence (D15-A-002).
-3. Introduce truthful coding/downstream/publication lifecycle milestones and
+3. **Completed in B.2:** Introduce truthful coding/downstream/publication lifecycle milestones and
    timestamps; repair report semantics and legacy mapping (D15-A-003, A-013).
-4. Add persisted execution attempts/leases and short transaction boundaries for
+4. **Completed in B.2:** Add persisted execution attempts/leases and short transaction boundaries for
    coding/post-change cancellation, restart and duplicate safety (D15-A-004).
 
 Dependencies: schema design and backward-compatible Alembic migration; no new queue
@@ -43,8 +43,9 @@ Required gates:
 - Worker interruption, cancellation, stale lease and late-response tests.
 - Existing plan/source/task/proposal/publication approval tests remain green.
 
-Exit criterion: no P1 row remains open; human approval and GitHub write safeguards
-are unchanged or stronger.
+Exit criterion met: no P1 row remains open; human approval and GitHub write
+safeguards are unchanged or stronger. Live-provider/browser acceptance remains a
+later integration gate rather than a product-fix blocker.
 
 ### Batch C — Orchestration and evidence consistency (P2)
 
