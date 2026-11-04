@@ -49,7 +49,7 @@ async def get_profile_analytics(
 async def list_reports(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
-    status: str | None = Query(default=None, pattern="^(pending|running|ready_for_execution|failed|completed|cancelled)$"),
+    status: str | None = Query(default=None, pattern="^(pending|running|ready_for_execution|coding_complete|validation_failed|awaiting_publication|failed|completed|cancelled)$"),
     repository_id: uuid.UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
