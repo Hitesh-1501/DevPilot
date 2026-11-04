@@ -10,13 +10,22 @@ Rule: each batch starts only after explicit user authorization.
 
 ### Batch B — Core workflow integrity and durable execution (P1)
 
+Batch B is split to keep the authorized change cohesive:
+
+- **Batch B.1 completed 2026-11-02:** D15-A-001 and D15-A-002 are resolved for
+  deterministic and isolated persisted scope. The necessary local-versus-remote
+  UI contract correction also resolves D15-A-010.
+- **Batch B.2 not started:** D15-A-003, D15-A-013 and D15-A-004 remain open and
+  require separate explicit authorization because they involve lifecycle schema,
+  timestamps and durable attempt/lease behavior.
+
 Scope:
 
-1. Decouple coding proposal generation from GitHub write permission and future
-   remote branch existence (D15-A-001).
-2. Make mixed code + reviewed-inspection workflows publishable without turning
-   findings into repository files; bind findings into approval evidence
-   (D15-A-002).
+1. **Completed in B.1:** Decouple coding proposal generation from GitHub write
+   permission and future remote branch existence (D15-A-001).
+2. **Completed in B.1:** Make mixed code + reviewed-inspection workflows
+   publishable without turning findings into repository files; bind findings into
+   approval evidence (D15-A-002).
 3. Introduce truthful coding/downstream/publication lifecycle milestones and
    timestamps; repair report semantics and legacy mapping (D15-A-003, A-013).
 4. Add persisted execution attempts/leases and short transaction boundaries for

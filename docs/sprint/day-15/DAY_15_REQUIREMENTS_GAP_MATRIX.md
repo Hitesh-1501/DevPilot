@@ -28,13 +28,33 @@ missing functionality/recovery; P3 documentation/tooling/polish.
 ## Counts and interpretation
 
 - P0: **0 confirmed**
-- P1: **4 confirmed**
+- P1: **4 confirmed; 2 resolved in Batch B.1, 2 remain open**
 - P2: **9 confirmed**
 - P3: **2 confirmed**
 
 The matrix intentionally does not count deferred Day 13/14 live/browser acceptance
 as defects. It also does not treat an implemented class, screen, or historical claim
 as integration evidence without a real call path and persisted contract.
+
+## Batch B.1 resolution evidence
+
+- **D15-A-001 — RESOLVED.** Coding verifies readable repository metadata and the
+  exact pinned source revision, saves `proposed_local` branch intent and performs
+  no remote branch collision check or GitHub write. Publication retains current
+  write permission, base SHA and target branch checks. Evidence: 7 branch tests,
+  persisted read-only/revoked-access API cases, and the 75-test workflow/publication
+  regression pass.
+- **D15-A-002 — RESOLVED.** Every completed task must provide either a validated
+  code result or an exact reviewed inspection artifact. Only code creates publish
+  files; inspection artifacts are scope-validated and digest-bound. Inspection-only,
+  changed and foreign evidence is rejected. Evidence: focused persisted mixed-task
+  tests plus full public/private publication regressions.
+- **D15-A-010 — RESOLVED as a required D15-A-001 contract correction.** The API
+  and frontend distinguish `proposed_local` from verified remote states and never
+  claim a remote branch exists during coding.
+
+Detailed evidence: `DAY_15_BATCH_B1_CORE_WORKFLOW_FIX_AUDIT.md` and
+`DAY_15_BATCH_B1_ACCEPTANCE_MATRIX.md`.
 
 ## Requirements presently satisfied
 
