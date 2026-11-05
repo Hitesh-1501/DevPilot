@@ -5,7 +5,7 @@ from app.models.user_session import UserSession
 from app.models.project_configuration import ProjectConfiguration
 from app.models.issue import Issue
 from app.models.issue_analysis import IssueAnalysis
-from app.models.engineering_plan import EngineeringPlan
+from app.models.engineering_plan import EngineeringPlan, EngineeringPlanDecision
 from app.models.workflow import WorkflowEvent, WorkflowExecutionAttempt, WorkflowRun
 from app.models.notification import Notification
 from app.models.publication import WorkflowDocumentationDraft, WorkflowPublication, WorkflowReviewDecision
@@ -21,6 +21,7 @@ __all__ = [
     "Issue",
     "IssueAnalysis",
     "EngineeringPlan",
+    "EngineeringPlanDecision",
     "WorkflowRun",
     "WorkflowEvent",
     "WorkflowExecutionAttempt",

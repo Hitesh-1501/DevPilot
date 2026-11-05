@@ -133,7 +133,10 @@ class WorkflowEvent(Base):
     """One timeline entry of a workflow run."""
 
     __tablename__ = "workflow_events"
-    __table_args__ = (UniqueConstraint("run_id", "sequence", name="uq_workflow_event_sequence"),)
+    __table_args__ = (
+        UniqueConstraint("run_id", "sequence", name="uq_workflow_event_sequence"),
+        UniqueConstraint("run_id", "event_key", name="uq_workflow_event_key"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -145,6 +148,9 @@ class WorkflowEvent(Base):
         index=True,
     )
     sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Nullable for historical events. New externally retryable lifecycle events
+    # use a sanitized deterministic key so replay cannot duplicate history.
+    event_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
     stage: Mapped[str] = mapped_column(String(40), nullable=False)
     agent: Mapped[str] = mapped_column(String(80), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
