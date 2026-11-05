@@ -25,6 +25,11 @@ class ScopeRevisionRequest(BaseModel):
 
 class PostChangeRequest(BaseModel):
     execute_tests: bool = False
+    request_id: uuid.UUID | None = None
+
+
+class TaskExecutionRequest(BaseModel):
+    request_id: uuid.UUID | None = None
 
 
 class WorkflowStageResponse(BaseModel):
@@ -91,6 +96,14 @@ class WorkflowRunResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
+    lifecycle_phase: str
+    coding_status: str | None = None
+    downstream_status: str | None = None
+    publication_status: str | None = None
+    coding_completed_at: datetime | None = None
+    downstream_completed_at: datetime | None = None
+    publication_completed_at: datetime | None = None
+    lifecycle_legacy_derived: bool = False
 
 
 class WorkflowRunListResponse(BaseModel):

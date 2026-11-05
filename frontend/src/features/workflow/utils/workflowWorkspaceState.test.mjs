@@ -318,7 +318,10 @@ test("complete post-change history exposes every persisted downstream stage", ()
 });
 
 test("post-change handoff accepts reviewed inspection findings alongside validated proposals", () => {
-  const saved = downstreamRun();
+  const saved = downstreamRun({
+    status: "coding_complete", current_stage: "coding", post_change: undefined,
+    stages: [{ key: "coding", status: "completed" }],
+  });
   saved.tasks.unshift({
     id: "T0", status: "completed", dependencies: [], agent: "repository_inspection", type: "other",
     related_files: ["Main.tsx"], related_files_verified: true, authorized_create_files: [],
@@ -333,8 +336,8 @@ test("post-change handoff accepts reviewed inspection findings alongside validat
 });
 
 test("coding completion leaves downstream work not started until explicit handoff", () => {
-  const saved = downstreamRun({ current_stage: "coding", post_change: undefined, stages: [{ key: "coding", status: "completed" }] });
-  assert.equal(currentWorkspaceView(saved), "completed");
+  const saved = downstreamRun({ status: "coding_complete", current_stage: "coding", post_change: undefined, stages: [{ key: "coding", status: "completed" }] });
+  assert.equal(currentWorkspaceView(saved), "changes");
   assert.deepEqual(timelineStage(saved, "impact"), {state: "pending", label: "Not started · manual action", current: false});
   assert.equal(timelineStage(saved, "testing").label, "Not started");
 });

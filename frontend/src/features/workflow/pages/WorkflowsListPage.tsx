@@ -16,12 +16,12 @@ import "../styles/workflow-workspace.css";
 type RunFilter = "all" | "active" | "completed" | "attention" | "cancelled";
 
 const stageName = (run: WorkflowRun) => run.stages.find((stage) => stage.key === run.current_stage)?.label
-  ?? (run.status === "completed" ? "Coding complete" : "Workflow overview");
+  ?? (run.status === "completed" ? "Publication complete" : "Workflow overview");
 
 const filterMatches = (run: WorkflowRun, filter: RunFilter) => {
-  if (filter === "active") return ["pending", "ready_for_execution", "running"].includes(run.status);
+  if (filter === "active") return ["pending", "ready_for_execution", "running", "coding_complete", "awaiting_publication"].includes(run.status);
   if (filter === "completed") return run.status === "completed";
-  if (filter === "attention") return run.status === "failed" || run.tasks.some((task) => task.status === "failed");
+  if (filter === "attention") return ["failed", "validation_failed"].includes(run.status) || run.tasks.some((task) => task.status === "failed");
   if (filter === "cancelled") return run.status === "cancelled";
   return true;
 };
@@ -44,9 +44,9 @@ export default function WorkflowsListPage() {
   if (query.isPending) return <LoadingState label="Loading AI workflows…" />;
 
   const runs = query.data;
-  const activeRuns = runs.filter((run) => ["pending", "ready_for_execution", "running"].includes(run.status)).length;
+  const activeRuns = runs.filter((run) => ["pending", "ready_for_execution", "running", "coding_complete", "awaiting_publication"].includes(run.status)).length;
   const completedRuns = runs.filter((run) => run.status === "completed").length;
-  const attentionRuns = runs.filter((run) => run.status === "failed" || run.tasks.some((task) => task.status === "failed")).length;
+  const attentionRuns = runs.filter((run) => ["failed", "validation_failed"].includes(run.status) || run.tasks.some((task) => task.status === "failed")).length;
   const cancelledRuns = runs.filter((run) => run.status === "cancelled").length;
   return <div className="ai-analysis-page workflow-index">
     <header className="workflow-index__hero">
@@ -57,7 +57,7 @@ export default function WorkflowsListPage() {
 
     {runs.length > 0 && <section className="workflow-index__status-strip" aria-label="Saved workflow status summary">
         <div className="is-active"><span><Play size={21} /></span><div><small>Active runs</small><strong>{activeRuns}</strong><p><i />Ready or currently executing</p></div></div>
-        <div className="is-complete"><span><CheckCircle2 size={21} /></span><div><small>Coding complete</small><strong>{completedRuns}</strong><p><i />Validated proposals saved</p></div></div>
+        <div className="is-complete"><span><CheckCircle2 size={21} /></span><div><small>Published workflows</small><strong>{completedRuns}</strong><p><i />Pull request created</p></div></div>
         <div className="is-attention"><span><CircleAlert size={21} /></span><div><small>Needs attention</small><strong>{attentionRuns}</strong><p><i />Failed run or task recorded</p></div></div>
         <div className="is-cancelled"><span><Ban size={21} /></span><div><small>Cancelled</small><strong>{cancelledRuns}</strong><p><i />Preserved as read-only history</p></div></div>
       </section>}
@@ -83,12 +83,12 @@ export default function WorkflowsListPage() {
         {visibleRuns.length ? <ul>{visibleRuns.map((run) => {
           const prepared = run.tasks.filter((task) => task.status === "completed").length;
           const percent = run.tasks.length ? Math.round(prepared / run.tasks.length * 100) : 0;
-          const failed = run.status === "failed" || run.tasks.some((task) => task.status === "failed");
+          const failed = ["failed", "validation_failed"].includes(run.status) || run.tasks.some((task) => task.status === "failed");
           return <li key={run.id}><Link to={`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${run.id}`}>
             <span className="workflow-run-table__issue"><i><ListChecks size={17} /></i><span><strong>#{run.issue_number} {run.issue_title}</strong><small>Run {run.id.slice(0, 8)}</small></span></span>
             <span className="workflow-run-table__repo"><GitBranch size={15} /><span>{run.repository_full_name}</span></span>
             <span className="workflow-run-table__progress"><strong>{prepared}/{run.tasks.length} tasks</strong><i aria-label={`${percent}% of tasks prepared`}><b style={{width: `${percent}%`}} /></i></span>
-            <span className="workflow-run-table__stage">{failed ? <CircleAlert size={17} /> : run.status === "completed" ? <Check size={17} /> : <Clock3 size={17} />}<span><strong>{stageName(run)}</strong><small>{run.status === "completed" ? "Coding proposals saved" : RUN_LABEL[run.status]}</small></span></span>
+            <span className="workflow-run-table__stage">{failed ? <CircleAlert size={17} /> : run.status === "completed" ? <Check size={17} /> : <Clock3 size={17} />}<span><strong>{stageName(run)}</strong><small>{RUN_LABEL[run.status]}</small></span></span>
             <time dateTime={run.updated_at}><strong>{new Date(run.updated_at).toLocaleDateString()}</strong><small>{new Date(run.updated_at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}</small></time>
             <Badge tone={failed ? "red" : RUN_TONE[run.status]}>{failed ? "Needs attention" : RUN_LABEL[run.status]}</Badge><ArrowRight size={17} />
           </Link></li>;

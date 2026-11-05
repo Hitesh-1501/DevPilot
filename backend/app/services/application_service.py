@@ -19,6 +19,7 @@ from app.schemas.application import (
     WorkflowSummary,
     ReportTrendPoint,
 )
+from app.services.workflow_lifecycle import effective_completed_at, effective_status
 
 
 def _workflow_summary(row) -> WorkflowSummary:
@@ -34,7 +35,7 @@ def _workflow_summary(row) -> WorkflowSummary:
         issue_number=issue_number,
         issue_title=issue_title,
         plan_id=run.plan_id,
-        status=run.status,
+        status=effective_status(run),
         current_stage=run.current_stage,
         task_count=len(tasks),
         completed_tasks=sum(task.get("status") == "completed" for task in tasks),
@@ -47,7 +48,7 @@ def _workflow_summary(row) -> WorkflowSummary:
         ),
         created_at=run.created_at,
         updated_at=run.updated_at,
-        completed_at=run.completed_at,
+        completed_at=effective_completed_at(run),
     )
 
 

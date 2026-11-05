@@ -42,9 +42,8 @@ async def test_creates_and_rechecks_remote_branch_at_exact_sha():
 async def test_prepares_publication_branch_without_remote_write():
     client = MagicMock()
     client.get = AsyncMock(side_effect=[
-        {"default_branch": "master", "permissions": {"push": True}},
+        {"default_branch": "master", "permissions": {"pull": True, "push": False}},
         {"object": {"sha": "a" * 40}},
-        GitHubNotFoundError("missing"),
     ])
     client.post = AsyncMock()
 
@@ -54,18 +53,19 @@ async def test_prepares_publication_branch_without_remote_write():
     )
 
     assert result == {
-        "name": "devpilot/issue-1-publication", "status": "proposed", "created": False,
+        "name": "devpilot/issue-1-publication", "status": "proposed_local", "created": False,
+        "verified": False,
         "base_branch": "master", "base_sha": "a" * 40, "head_sha": None,
     }
+    assert client.get.await_count == 2
     client.post.assert_not_awaited()
 
 
 def test_prepares_from_configured_non_default_source_branch():
     client = MagicMock()
     client.get = AsyncMock(side_effect=[
-        {"default_branch": "main", "permissions": {"push": True}},
+        {"default_branch": "main", "permissions": {"pull": True, "push": False}},
         {"object": {"sha": "d" * 40}},
-        GitHubNotFoundError("missing"),
     ])
     client.post = AsyncMock()
 
@@ -77,7 +77,43 @@ def test_prepares_from_configured_non_default_source_branch():
     )
 
     assert result["base_branch"] == "develop"
+    assert result["status"] == "proposed_local"
     assert "/git/ref/heads/develop" in client.get.await_args_list[1].args[0]
+    client.post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_existing_future_remote_branch_does_not_block_local_proposal_intent():
+    client = MagicMock()
+    client.get = AsyncMock(side_effect=[
+        {"default_branch": "main", "permissions": {"pull": True, "push": False}},
+        {"object": {"sha": "a" * 40}},
+        {"protected": False, "commit": {"sha": "f" * 40}},
+    ])
+    client.post = AsyncMock()
+
+    result = await BranchManager(client).prepare_isolated_branch(
+        "owner", "repo", 1, "publication",
+        expected_default_branch="main", source_sha="a" * 40,
+    )
+
+    assert result["status"] == "proposed_local"
+    assert client.get.await_count == 2
+    client.post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_local_proposal_intent_still_requires_current_source_read_access():
+    client = MagicMock()
+    client.get = AsyncMock(side_effect=GitHubPermissionError("Repository access was revoked."))
+    client.post = AsyncMock()
+
+    with pytest.raises(GitHubPermissionError, match="revoked"):
+        await BranchManager(client).prepare_isolated_branch(
+            "owner", "repo", 1, "publication",
+            expected_default_branch="main", source_sha="a" * 40,
+        )
+
     client.post.assert_not_awaited()
 
 

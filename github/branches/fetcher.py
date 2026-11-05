@@ -117,27 +117,28 @@ class BranchManager:
         self, owner: str, repo: str, issue_number: int, task_id: str, *,
         expected_default_branch: str, source_sha: str, source_branch: str | None = None,
     ) -> dict[str, Any]:
-        """Verify a future isolated branch without creating remote Git state."""
+        """Save local branch intent after verifying readable pinned source state.
+
+        Coding produces a local proposal only. Write permission, target-branch
+        availability and protection are publication concerns and are deliberately
+        not checked here.
+        """
 
         repo_path = f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
         metadata = await self._client.get(repo_path)
-        actual_default = metadata.get("default_branch") if isinstance(metadata, dict) else None
-        permissions = metadata.get("permissions", {}) if isinstance(metadata, dict) else {}
+        if not isinstance(metadata, dict):
+            raise GitHubValidationError("GitHub did not return readable repository metadata.")
+        actual_default = metadata.get("default_branch")
         if source_branch is None and actual_default != expected_default_branch:
             raise GitHubValidationError("Repository default branch changed; restart repository analysis.")
-        if not any(permissions.get(name) is True for name in ("push", "maintain", "admin")):
-            raise GitHubPermissionError("GitHub contents write permission is required for publication.")
         approved_base = source_branch or expected_default_branch
         current_source_sha = await self.get_ref_sha(owner, repo, approved_base)
         if current_source_sha != source_sha:
             raise GitHubValidationError("Repository source revision changed; restart the workflow before coding.")
         target = self.build_isolated_branch_name(issue_number, task_id)
-        self.validate_target_branch(target, actual_default)
-        if await self.get_branch(owner, repo, target) is not None:
-            raise GitHubValidationError(
-                "The proposed publication branch already exists; choose a clean isolated branch."
-            )
+        self.validate_target_branch(target, actual_default if isinstance(actual_default, str) else expected_default_branch)
         return {
-            "name": target, "status": "proposed", "created": False,
-            "base_branch": approved_base, "base_sha": source_sha, "head_sha": None,
+            "name": target, "status": "proposed_local", "created": False,
+            "verified": False, "base_branch": approved_base,
+            "base_sha": source_sha, "head_sha": None,
         }

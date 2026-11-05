@@ -11,7 +11,12 @@ from github.publication import (
     PublicationUncertainError,
     PublishFile,
 )
-from github.utils.exceptions import GitHubConnectionError, GitHubPermissionError, GitHubValidationError
+from github.utils.exceptions import (
+    GitHubConnectionError,
+    GitHubNotFoundError,
+    GitHubPermissionError,
+    GitHubValidationError,
+)
 
 
 @pytest.mark.asyncio
@@ -32,6 +37,7 @@ async def test_lost_blob_response_requires_reconciliation_and_is_not_retried():
     client.get.side_effect = [
         {"default_branch": "main", "permissions": {"push": True}},
         {"object": {"sha": "a" * 40}},
+        GitHubNotFoundError("publication branch not found"),
         {"sha": "a" * 40, "tree": {"sha": "e" * 40}},
     ]
     client.post.side_effect = GitHubConnectionError("timeout")

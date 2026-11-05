@@ -32,6 +32,7 @@ from app.services.issue_service import IssueService
 from app.services.issue_sync_service import IssueSyncService
 from app.services.notification_service import NotificationService
 from app.schemas.engineering_plan import (
+    EngineeringPlanDecisionRequest,
     EngineeringPlanListResponse,
     EngineeringPlanResponse,
 )
@@ -909,6 +910,7 @@ async def approve_engineering_plan(
     issue_number: int,
     plan_id: uuid.UUID,
     current_user: CurrentUser,
+    request: EngineeringPlanDecisionRequest | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> EngineeringPlanResponse:
     """Approve a plan — the human decision checkpoint between AI
@@ -922,7 +924,10 @@ async def approve_engineering_plan(
     plan_service, plan = await _get_own_plan_for_issue(db, issue.id, plan_id)
 
     try:
-        approved = await plan_service.approve_plan(plan)
+        approved = await plan_service.approve_plan(
+            plan, actor_user_id=current_user.id,
+            rationale=request.rationale if request else None,
+        )
     except EngineeringPlanApprovalError as error:
         raise AppException(
             message=str(error),
@@ -955,6 +960,7 @@ async def reject_engineering_plan(
     issue_number: int,
     plan_id: uuid.UUID,
     current_user: CurrentUser,
+    request: EngineeringPlanDecisionRequest | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> EngineeringPlanResponse:
     """Reject a plan. This never deletes or modifies the plan's
@@ -969,7 +975,10 @@ async def reject_engineering_plan(
     plan_service, plan = await _get_own_plan_for_issue(db, issue.id, plan_id)
 
     try:
-        rejected = await plan_service.reject_plan(plan)
+        rejected = await plan_service.reject_plan(
+            plan, actor_user_id=current_user.id,
+            rationale=request.rationale if request else None,
+        )
     except EngineeringPlanApprovalError as error:
         raise AppException(
             message=str(error),

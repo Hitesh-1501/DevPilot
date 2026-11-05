@@ -62,6 +62,23 @@ class GitHubPublisher:
                 "Repository base revision changed; regenerate and review the workflow."
             )
 
+    async def verify_prepare_readiness(
+        self, owner: str, repo: str, *, base_branch: str, base_sha: str, head_branch: str
+    ) -> None:
+        """Verify write access and a vacant publication target before approval."""
+
+        await self.verify_readiness(
+            owner,
+            repo,
+            base_branch=base_branch,
+            base_sha=base_sha,
+            head_branch=head_branch,
+        )
+        if await self.branches.get_branch(owner, repo, head_branch) is not None:
+            raise GitHubValidationError(
+                "The proposed publication branch already exists; choose a clean isolated branch."
+            )
+
     async def verify_pr_readiness(
         self,
         owner: str,
@@ -110,6 +127,10 @@ class GitHubPublisher:
         await self.verify_readiness(
             owner, repo, base_branch=base_branch, base_sha=base_sha, head_branch=head_branch
         )
+        if await self.branches.get_branch(owner, repo, head_branch) is not None:
+            raise GitHubValidationError(
+                "The approved publication branch already exists; reconcile or prepare a new publication."
+            )
         repo_path = self._repo_path(owner, repo)
         base_commit = await self.client.get(f"{repo_path}/git/commits/{quote(base_sha, safe='')}")
         base_tree_sha = (base_commit.get("tree") or {}).get("sha") if isinstance(base_commit, dict) else None

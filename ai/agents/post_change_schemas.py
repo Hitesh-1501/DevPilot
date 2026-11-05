@@ -32,6 +32,17 @@ class ImpactEvidence(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=20)
 
 
+class ManifestAnalysis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(min_length=1, max_length=240)
+    format: str = Field(min_length=1, max_length=40)
+    status: Literal["parsed", "malformed", "unsupported"]
+    before_count: int | None = Field(default=None, ge=0)
+    after_count: int | None = Field(default=None, ge=0)
+    diagnostic: str | None = Field(default=None, max_length=1000)
+
+
 class ImpactAnalysisResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -39,6 +50,7 @@ class ImpactAnalysisResult(BaseModel):
     modified_modules: list[str] = Field(default_factory=list, max_length=100)
     affected_components: list[AffectedComponent] = Field(default_factory=list, max_length=100)
     dependency_changes: list[DependencyChange] = Field(default_factory=list, max_length=100)
+    manifest_analyses: list[ManifestAnalysis] = Field(default_factory=list, max_length=30)
     risk_level: Literal["low", "medium", "high"] = "low"
     risk_rationale: str = Field(default="No elevated impact evidence was derived.", min_length=1, max_length=4000)
     compatibility_assessment: str = Field(default="Compatibility was not independently verified.", min_length=1, max_length=4000)

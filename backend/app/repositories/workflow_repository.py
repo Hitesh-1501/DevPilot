@@ -6,15 +6,18 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.repository import Repository
-from app.models.workflow import WorkflowEvent, WorkflowRun
+from app.models.workflow import WorkflowEvent, WorkflowExecutionAttempt, WorkflowRun
 
-OPEN_STATUSES = ("running", "ready_for_execution")
+OPEN_STATUSES = (
+    "running", "ready_for_execution", "coding_complete",
+    "validation_failed", "awaiting_publication",
+)
 
 
 class WorkflowClaimBusy(Exception):
@@ -33,6 +36,7 @@ class WorkflowRepository:
             selectinload(WorkflowRun.events),
             selectinload(WorkflowRun.issue),
             selectinload(WorkflowRun.repository),
+            selectinload(WorkflowRun.publication),
         )
 
     async def create(
@@ -47,6 +51,10 @@ class WorkflowRepository:
             issue_id=issue_id,
             plan_id=plan_id,
             status="running",
+            lifecycle_phase="coding",
+            coding_status="running",
+            downstream_status="pending",
+            publication_status="pending",
             stage_status={},
             tasks=[],
             context={},
@@ -81,6 +89,50 @@ class WorkflowRepository:
             if getattr(error.orig, "sqlstate", None) == "55P03":
                 raise WorkflowClaimBusy("Another request is already executing this workflow task.") from error
             raise
+
+    async def get_active_attempt_for_update(
+        self, run_id: uuid.UUID
+    ) -> WorkflowExecutionAttempt | None:
+        result = await self.db.execute(
+            select(WorkflowExecutionAttempt)
+            .where(
+                WorkflowExecutionAttempt.run_id == run_id,
+                WorkflowExecutionAttempt.active_key == "active",
+            )
+            .with_for_update()
+        )
+        return result.scalar_one_or_none()
+
+    async def get_attempt_for_update(
+        self, attempt_id: uuid.UUID
+    ) -> WorkflowExecutionAttempt | None:
+        result = await self.db.execute(
+            select(WorkflowExecutionAttempt)
+            .where(WorkflowExecutionAttempt.id == attempt_id)
+            .with_for_update()
+        )
+        return result.scalar_one_or_none()
+
+    async def get_attempt_by_request(
+        self, run_id: uuid.UUID, kind: str, request_id: str
+    ) -> WorkflowExecutionAttempt | None:
+        result = await self.db.execute(
+            select(WorkflowExecutionAttempt).where(
+                WorkflowExecutionAttempt.run_id == run_id,
+                WorkflowExecutionAttempt.kind == kind,
+                WorkflowExecutionAttempt.request_id == request_id,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def create_attempt(self, **values: Any) -> WorkflowExecutionAttempt:
+        attempt = WorkflowExecutionAttempt(**values)
+        self.db.add(attempt)
+        try:
+            await self.db.flush()
+        except IntegrityError as error:
+            raise WorkflowClaimBusy("Another request already owns workflow execution.") from error
+        return attempt
 
     async def get_open_run_for_plan(self, plan_id: uuid.UUID) -> WorkflowRun | None:
         result = await self.db.execute(
@@ -148,6 +200,7 @@ class WorkflowRepository:
                 WorkflowEvent(
                     run_id=run.id,
                     sequence=next_sequence + offset,
+                    event_key=event.get("event_key"),
                     stage=event["stage"],
                     agent=event["agent"],
                     status=event["status"],
@@ -158,6 +211,26 @@ class WorkflowRepository:
             )
 
         await self.db.flush()
+
+    async def append_event_once(
+        self,
+        run: WorkflowRun,
+        *,
+        event_key: str,
+        event: dict[str, Any],
+    ) -> bool:
+        """Append one replay-safe event while the workflow transaction is locked."""
+
+        existing = await self.db.execute(
+            select(WorkflowEvent.id).where(
+                WorkflowEvent.run_id == run.id,
+                WorkflowEvent.event_key == event_key,
+            )
+        )
+        if existing.scalar_one_or_none() is not None:
+            return False
+        await self.append_events(run, [{**event, "event_key": event_key}])
+        return True
 
     async def save_result(
         self,

@@ -1,6 +1,7 @@
 import pytest
 from uuid import uuid4
 from unittest.mock import patch
+from sqlalchemy import select
 
 from ai.llm.base import LLMClient, LLMGenerationError
 from app.tests.plan_fixtures import REVIEW_DETAILS
@@ -8,7 +9,7 @@ from app.database.session import AsyncSessionLocal
 from app.models.github_account import GitHubAccount
 from app.models.issue import Issue
 from app.models.issue_analysis import AnalysisStatus, IssueAnalysis
-from app.models.engineering_plan import EngineeringPlanStatus, PlanApprovalStatus
+from app.models.engineering_plan import EngineeringPlanDecision, EngineeringPlanStatus, PlanApprovalStatus
 from app.models.repository import Repository
 from app.models.user import User
 from app.services.engineering_plan_service import (
@@ -308,7 +309,42 @@ async def test_approve_plan_marks_it_approved():
             approved = await service.approve_plan(plan)
 
             assert approved.approval_status == PlanApprovalStatus.APPROVED.value
+            decision = await db.scalar(
+                select(EngineeringPlanDecision).where(EngineeringPlanDecision.plan_id == plan.id)
+            )
+            assert decision is not None
+            assert decision.decision == "approved"
+            assert decision.plan_digest == service.decision_digest(plan)
+            assert decision.actor_user_id is not None
 
+            await db.rollback()
+        except Exception:
+            await db.rollback()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_plan_decision_rejects_foreign_actor_and_changed_plan_evidence():
+    async with AsyncSessionLocal() as db:
+        try:
+            repository, issue, analysis = await _create_repo_issue_and_analysis(db)
+            service = EngineeringPlanService(db)
+            plan = await service.generate_plan(repository, issue, analysis)
+            await service.approve_plan(plan)
+            decision = await db.scalar(
+                select(EngineeringPlanDecision).where(EngineeringPlanDecision.plan_id == plan.id)
+            )
+            assert decision is not None
+
+            with pytest.raises(EngineeringPlanApprovalError, match="another account"):
+                await service.require_decision_binding(plan, actor_user_id=uuid4())
+
+            plan.summary = f"{plan.summary} changed"
+            await db.flush()
+            with pytest.raises(EngineeringPlanApprovalError, match="changed after"):
+                await service.require_decision_binding(
+                    plan, actor_user_id=decision.actor_user_id
+                )
             await db.rollback()
         except Exception:
             await db.rollback()
