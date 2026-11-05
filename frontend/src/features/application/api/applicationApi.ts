@@ -58,6 +58,23 @@ export interface ReportsResponse {
   pagination: Pagination;
 }
 
+export interface WorkflowReportArtifact {
+  id: string;
+  workflow_id: string;
+  repository_id: string;
+  version: number;
+  schema_version: number;
+  evidence_digest: string;
+  source_branch: string | null;
+  source_revision: string | null;
+  outcome: string;
+  artifact: {
+    pending_steps?: string[];
+    provenance?: Array<{ kind: string; id: string }>;
+  } & Record<string, unknown>;
+  created_at: string;
+}
+
 export interface Notification {
   id: string;
   kind: string;
@@ -160,6 +177,12 @@ export const getReports = async (params: {
   sort_direction?: "asc" | "desc";
   page?: number; per_page?: number;
 }) => (await authenticatedClient.get<ReportsResponse>("/reports", { params })).data;
+
+export const getWorkflowReportArtifact = async (runId: string) =>
+  (await authenticatedClient.get<WorkflowReportArtifact>(`/reports/${runId}/artifact`)).data;
+
+export const generateWorkflowReportArtifact = async (runId: string) =>
+  (await authenticatedClient.post<WorkflowReportArtifact>(`/reports/${runId}/artifact`)).data;
 
 export const getNotifications = async (params: {
   unread_only?: boolean; category?: "workflow" | "plan" | "publication";

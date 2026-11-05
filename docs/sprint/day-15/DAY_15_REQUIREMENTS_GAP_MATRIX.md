@@ -12,6 +12,12 @@ are **resolved for deterministic/persisted scope**. D15-A-010 remains resolved
 from Batch B.1 and its compatibility regressions passed. See
 `DAY_15_BATCH_C_ACCEPTANCE_MATRIX.md` for executed evidence and legacy limits.
 
+Batch D update (2026-11-05): D15-A-006 and D15-A-012 are **resolved for
+deterministic/persisted scope**. D15-A-007 is resolved for explicit public,
+human-reviewed published evidence; private knowledge remains intentionally blocked
+pending approval of `DAY_15_KNOWLEDGE_RETENTION_POLICY_PROPOSAL.md`. See
+`DAY_15_BATCH_D_ACCEPTANCE_MATRIX.md`.
+
 | ID | Priority | Requirement / reference | Actual evidence | User impact | Smallest safe fix | Tests required | Acceptance criteria |
 |---|---:|---|---|---|---|---|---|
 | D15-A-001 | P1 | Coding proposals remain local/reviewable until separately approved publication; read access must not imply or require write access (`Final Requirements` §§13,16; Quality/Safety publication boundary) | `WorkflowService.execute_task` calls `prepare_isolated_branch` before AI generation (`workflow_service.py:541`). That method requires push/maintain/admin and rejects an existing future branch (`github/branches/fetcher.py:116-143`) despite creating no branch. | Read-only collaborators cannot produce proposals; an unrelated remote branch collision blocks coding before publication approval. | During coding verify only current repository read access and pinned source SHA; store clearly local/proposed branch metadata. Move write permission, branch collision/protection and remote head checks to publication prepare/execute. | Read-only repository can create a validated proposal but cannot publish; no GitHub POST during coding; revoked read fails; publication rechecks write permission/branch/source. | Coding succeeds with authorized read access, makes zero remote writes, and publication still fails closed without current write permission. |
