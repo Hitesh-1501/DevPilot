@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.tests.api.test_workflows_api import (
@@ -23,7 +24,7 @@ from app.tests.api.test_workflows_api import (
 from app.tests.ai.workflow.helpers import AUTH_FORM, FILES
 from app.database.session import AsyncSessionLocal
 from app.models.publication import WorkflowPublication
-from app.models.workflow import WorkflowRun
+from app.models.workflow import WorkflowEvent, WorkflowRun
 from github.utils.exceptions import GitHubConnectionError, GitHubNotFoundError, GitHubPermissionError
 
 
@@ -215,6 +216,31 @@ async def test_review_and_documentation_are_owned_versioned_and_refresh_safe(cli
     stranger = await _seed()
     forbidden = await client.get(url, headers=_auth(stranger))
     assert forbidden.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_publication_activity_events_are_sanitized_and_idempotent(client: AsyncClient):
+    seed, run = await _completed_post_change(client)
+    url = f"/api/v1/workflows/{run['id']}/publication"
+    payload = {
+        "decision": "approved",
+        "rationale": "The exact bounded proposal and saved evidence are acceptable.",
+    }
+    first = await client.put(f"{url}/review", json=payload, headers=_auth(seed))
+    replay = await client.put(f"{url}/review", json=payload, headers=_auth(seed))
+    assert first.status_code == replay.status_code == 200
+
+    async with AsyncSessionLocal() as db:
+        review_events = list((await db.scalars(
+            select(WorkflowEvent).where(
+                WorkflowEvent.run_id == run["id"],
+                WorkflowEvent.stage == "publication",
+                WorkflowEvent.data["publication_status"].astext == "review_pending",
+            )
+        )).all())
+    assert len(review_events) == 1
+    assert review_events[0].message == "Human review decision saved for the bound proposal."
+    assert "rationale" not in review_events[0].data
 
 
 @pytest.mark.asyncio

@@ -49,6 +49,10 @@ later integration gate rather than a product-fix blocker.
 
 ### Batch C — Orchestration and evidence consistency (P2)
 
+**Completed 2026-11-05 for deterministic/persisted scope.** D15-A-005,
+D15-A-008, D15-A-009 and D15-A-011 are resolved. D15-A-010 compatibility was
+verified through the existing Batch B.1 workflow/publication regressions.
+
 Scope:
 
 1. Make one deterministic transition service authoritative and reconcile the
@@ -66,8 +70,10 @@ Required gates: full transition table, historical row compatibility, refresh/bac
 navigation, retry then success, cancellation at each phase, publication event
 deduplication, ownership and migration tests.
 
-Exit criterion: API, events, UI and reports present one non-contradictory persisted
-state for current outcome while preserving all historical attempts.
+Exit criterion met: API, events and current stage state use one persisted
+transition contract while preserving historical attempts; publication activity is
+idempotent and plan decisions are evidence-bound. Authenticated browser rendering
+remains a later integration gate.
 
 ### Batch D — Reporting and Knowledge Base final-scope features (P2)
 
