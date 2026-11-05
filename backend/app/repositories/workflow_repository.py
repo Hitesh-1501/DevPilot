@@ -200,6 +200,7 @@ class WorkflowRepository:
                 WorkflowEvent(
                     run_id=run.id,
                     sequence=next_sequence + offset,
+                    event_key=event.get("event_key"),
                     stage=event["stage"],
                     agent=event["agent"],
                     status=event["status"],
@@ -210,6 +211,26 @@ class WorkflowRepository:
             )
 
         await self.db.flush()
+
+    async def append_event_once(
+        self,
+        run: WorkflowRun,
+        *,
+        event_key: str,
+        event: dict[str, Any],
+    ) -> bool:
+        """Append one replay-safe event while the workflow transaction is locked."""
+
+        existing = await self.db.execute(
+            select(WorkflowEvent.id).where(
+                WorkflowEvent.run_id == run.id,
+                WorkflowEvent.event_key == event_key,
+            )
+        )
+        if existing.scalar_one_or_none() is not None:
+            return False
+        await self.append_events(run, [{**event, "event_key": event_key}])
+        return True
 
     async def save_result(
         self,

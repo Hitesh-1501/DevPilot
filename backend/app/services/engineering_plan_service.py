@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+import hashlib
+import json
 from pydantic import ValidationError
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -307,6 +309,9 @@ class EngineeringPlanService:
     async def approve_plan(
         self,
         plan: EngineeringPlan,
+        *,
+        actor_user_id: uuid.UUID | None = None,
+        rationale: str | None = None,
     ) -> EngineeringPlan:
         """Mark a plan approved — the checkpoint that would hand it
         off to an execution stage (not built yet; see EngineeringPlan's
@@ -316,7 +321,13 @@ class EngineeringPlanService:
 
         await self.require_current_valid_plan(plan)
         self._require_decidable(plan)
-
+        actor_user_id = actor_user_id or await self._repository.owner_user_id(plan.issue_id)
+        if actor_user_id is None:
+            raise EngineeringPlanApprovalError("The plan owner could not be verified.")
+        await self._record_decision(
+            plan, actor_user_id=actor_user_id,
+            decision=PlanApprovalStatus.APPROVED, rationale=rationale,
+        )
         return await self._repository.update_approval_status(
             plan,
             PlanApprovalStatus.APPROVED,
@@ -325,6 +336,9 @@ class EngineeringPlanService:
     async def reject_plan(
         self,
         plan: EngineeringPlan,
+        *,
+        actor_user_id: uuid.UUID | None = None,
+        rationale: str | None = None,
     ) -> EngineeringPlan:
         """Mark a plan rejected. Rejecting never deletes or modifies
         the plan's content, the analysis it came from, or the issue —
@@ -333,14 +347,66 @@ class EngineeringPlanService:
         regenerate from the same starting point.
         """
 
-        await lock_issue(self._repository.db, plan.issue_id)
-        await self._repository.db.refresh(plan)
+        await self.require_current_valid_plan(plan)
         self._require_decidable(plan)
-
+        actor_user_id = actor_user_id or await self._repository.owner_user_id(plan.issue_id)
+        if actor_user_id is None:
+            raise EngineeringPlanApprovalError("The plan owner could not be verified.")
+        await self._record_decision(
+            plan, actor_user_id=actor_user_id,
+            decision=PlanApprovalStatus.REJECTED, rationale=rationale,
+        )
         return await self._repository.update_approval_status(
             plan,
             PlanApprovalStatus.REJECTED,
         )
+
+    @staticmethod
+    def decision_digest(plan: EngineeringPlan) -> str:
+        payload = {
+            "plan_id": str(plan.id), "issue_id": str(plan.issue_id),
+            "analysis_id": str(plan.analysis_id), "source_branch": plan.source_branch,
+            "source_revision": plan.source_revision, "summary": plan.summary,
+            "approach": plan.approach, "tasks": plan.tasks,
+            "testing_strategy": plan.testing_strategy, "review_details": plan.review_details,
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    async def _record_decision(
+        self, plan: EngineeringPlan, *, actor_user_id: uuid.UUID,
+        decision: PlanApprovalStatus, rationale: str | None,
+    ) -> None:
+        if await self._repository.get_decision(plan.id) is not None:
+            raise EngineeringPlanApprovalError("This plan already has a saved human decision.")
+        await self._repository.create_decision(
+            plan=plan, actor_user_id=actor_user_id, decision=decision,
+            plan_digest=self.decision_digest(plan), rationale=rationale,
+        )
+
+    async def require_decision_binding(
+        self,
+        plan: EngineeringPlan,
+        *,
+        actor_user_id: uuid.UUID,
+    ):
+        """Validate immutable evidence when present; permit read-only legacy plans."""
+
+        decision = await self._repository.get_decision(plan.id)
+        if decision is None:
+            # Historical approved plans predate the audit table. They remain
+            # readable/executable under the existing current-plan validation,
+            # but are explicitly distinguishable from newly audited decisions.
+            return None
+        if decision.actor_user_id != actor_user_id:
+            raise EngineeringPlanApprovalError("The saved plan decision belongs to another account.")
+        if decision.decision != plan.approval_status:
+            raise EngineeringPlanApprovalError("The saved plan decision no longer matches plan status.")
+        if decision.plan_digest != self.decision_digest(plan):
+            raise EngineeringPlanApprovalError("The engineering plan changed after its human decision.")
+        if decision.source_branch != plan.source_branch or decision.source_revision != plan.source_revision:
+            raise EngineeringPlanApprovalError("The approved plan source identity changed after review.")
+        return decision
 
     async def require_current_valid_plan(self, plan: EngineeringPlan) -> None:
         """Recheck persisted content and source under the issue's transaction lock."""

@@ -47,6 +47,7 @@ from ai.graph.devpilot_graph import (
     initial_state,
 )
 from ai.graph.state import DevPilotState, ExecutableTask, ExecutionEvent, RepositoryUnderstanding, StageStatus, TaskStatus, WorkflowStage, WorkflowStatus, coding_stage_status
+from ai.graph.transitions import cancel_open_stages, transition_stage
 from app.services.coding_diagnostics import diagnostic
 from ai.memory.context_manager import ContextManager
 from app.models.engineering_plan import EngineeringPlan, EngineeringPlanStatus, PlanApprovalStatus
@@ -323,6 +324,12 @@ class WorkflowService:
             raise WorkflowStartError(
                 "The engineering plan must be approved before the AI workflow can start."
             )
+        try:
+            decision = await EngineeringPlanService(
+                self._repository.db
+            ).require_decision_binding(plan, actor_user_id=github_account.user_id)
+        except EngineeringPlanApprovalError as error:
+            raise WorkflowStartError(str(error)) from error
         source_branch = (plan.source_branch or "").strip()
         source_revision = (plan.source_revision or "").strip()
         if not source_branch or len(source_revision) != 40:
@@ -491,6 +498,16 @@ class WorkflowService:
         context["task_snapshot_sha256"] = task_snapshot_digest(tasks)
         context["source_branch"] = source_branch
         context["source_revision"] = source_revision
+        context["plan_decision"] = (
+            {
+                "decision_id": str(decision.id),
+                "decision": decision.decision,
+                "plan_digest": decision.plan_digest,
+                "decided_at": decision.decided_at.isoformat(),
+            }
+            if decision is not None
+            else {"legacy": True, "decision": plan.approval_status}
+        )
 
         await self._repository.save_result(
             run,
@@ -545,7 +562,7 @@ class WorkflowService:
             status=WorkflowStatus.CANCELLED.value,
             current_stage=run.current_stage,
             current_task_id=run.current_task_id,
-            stage_status=run.stage_status,
+            stage_status=cancel_open_stages(run.stage_status, run.current_stage),
             tasks=run.tasks,
             context=run.context,
             errors=run.errors,
@@ -674,8 +691,7 @@ class WorkflowService:
         target["status"] = TaskStatus.IN_PROGRESS.value
         target.pop("diagnostic", None)
         tasks[task_index] = target
-        stage_status = dict(run.stage_status or {})
-        stage_status[WorkflowStage.CODING.value] = StageStatus.RUNNING.value
+        stage_status = transition_stage(run.stage_status, WorkflowStage.CODING, StageStatus.RUNNING)
         await self._repository.save_result(
             run, status=WorkflowStatus.RUNNING.value, current_stage=WorkflowStage.CODING.value,
             current_task_id=task_id, stage_status=stage_status, tasks=tasks,
@@ -833,7 +849,9 @@ class WorkflowService:
 
         next_task = next((item for item in sorted(tasks, key=lambda x: int(x.get("order", 0))) if item.get("status") == TaskStatus.READY.value), None)
         all_completed = all(item.get("status") == TaskStatus.COMPLETED.value for item in tasks)
-        stage_status[WorkflowStage.CODING.value] = coding_stage_status(tasks)
+        stage_status = transition_stage(
+            stage_status, WorkflowStage.CODING, coding_stage_status(tasks)
+        )
         context = dict(run.context or {})
         context["branch"] = branch
         self._finish_attempt(attempt, "completed")
@@ -886,8 +904,7 @@ class WorkflowService:
             if task.get("status") == "pending" and not task.get("diagnostic") and set(task.get("dependencies", [])) <= completed:
                 task["status"] = "ready"
         all_done = all(t.get("status") == "completed" for t in tasks)
-        stages = dict(run.stage_status)
-        stages["coding"] = coding_stage_status(tasks)
+        stages = transition_stage(run.stage_status, WorkflowStage.CODING, coding_stage_status(tasks))
         next_ready = next((t["id"] for t in tasks if t.get("status") == "ready"), None)
         await self._repository.save_result(run, status=CODING_COMPLETE if all_done else "ready_for_execution", current_stage="coding", current_task_id=None if all_done else (next_ready or task_id), stage_status=stages, tasks=tasks, context=context, errors=[e for e in run.errors if not e.startswith(f"{task_id}:")], completed_at=None)
         run.lifecycle_phase = "downstream" if all_done else "coding"
@@ -989,10 +1006,22 @@ class WorkflowService:
             return await self._reload(run.id)
         run.lifecycle_phase = "downstream"
         run.downstream_status = "running"
+        retry_stage = saved_result.failed_stage if saved_result else None
+        if retry_stage in {
+            WorkflowStage.TESTING.value,
+            WorkflowStage.REVIEW.value,
+            WorkflowStage.DOCUMENTATION.value,
+        }:
+            running_stage = WorkflowStage(retry_stage)
+        elif saved_result and saved_result.impact and execute_tests:
+            running_stage = WorkflowStage.TESTING
+        else:
+            running_stage = WorkflowStage.IMPACT_ANALYSIS
+        running_stages = transition_stage(run.stage_status, running_stage, StageStatus.RUNNING)
         await self._repository.save_result(
             run, status=WorkflowStatus.RUNNING.value,
-            current_stage=WorkflowStage.IMPACT_ANALYSIS.value, current_task_id=None,
-            stage_status=run.stage_status or {}, tasks=run.tasks or [],
+            current_stage=running_stage.value, current_task_id=None,
+            stage_status=running_stages, tasks=run.tasks or [],
             context=run.context or {}, errors=run.errors or [], completed_at=None,
         )
         await self._repository.append_events(run, [ExecutionEvent(
@@ -1096,13 +1125,12 @@ class WorkflowService:
                 message=testing.summary,
                 data={"execution_status": testing.status},
             ))
-        stage_status = dict(run.stage_status or {})
-        stage_status[WorkflowStage.IMPACT_ANALYSIS.value] = StageStatus.COMPLETED.value
-        stage_status[WorkflowStage.TESTING.value] = (
+        stage_status = transition_stage(run.stage_status, WorkflowStage.IMPACT_ANALYSIS, StageStatus.COMPLETED)
+        stage_status = transition_stage(stage_status, WorkflowStage.TESTING, (
             StageStatus.FAILED.value if testing.status == "failed"
             else StageStatus.COMPLETED.value if testing.commands
             else StageStatus.SKIPPED.value
-        )
+        ))
         persisted_tasks = []
         for task in run.tasks or []:
             saved_task = dict(task)
@@ -1131,13 +1159,13 @@ class WorkflowService:
 
         review = saved_result.review if saved_result else None
         if review is not None:
-            stage_status[WorkflowStage.REVIEW.value] = StageStatus.COMPLETED.value
+            stage_status = transition_stage(stage_status, WorkflowStage.REVIEW, StageStatus.COMPLETED)
         else:
             try:
                 review = await ReviewAgent(client).review(
                     changes, impact.model_dump(mode="json")
                 )
-                stage_status[WorkflowStage.REVIEW.value] = StageStatus.COMPLETED.value
+                stage_status = transition_stage(stage_status, WorkflowStage.REVIEW, StageStatus.COMPLETED)
                 events.append(
                     ExecutionEvent(
                         stage=WorkflowStage.REVIEW.value,
@@ -1190,7 +1218,7 @@ class WorkflowService:
                     error_http_status=error.http_status,
                 )
 
-        stage_status[WorkflowStage.DOCUMENTATION.value] = StageStatus.COMPLETED.value
+        stage_status = transition_stage(stage_status, WorkflowStage.DOCUMENTATION, StageStatus.COMPLETED)
         if not saved_result or documentation != saved_result.documentation:
             events.append(
                 ExecutionEvent(
@@ -1361,7 +1389,7 @@ class WorkflowService:
             self._finish_attempt(attempt, "failed", error_code)
             context = dict(run.context or {})
             stage_status = {**(run.stage_status or {}), **stage_status}
-        stage_status[stage.value] = StageStatus.FAILED.value
+        stage_status = transition_stage(stage_status, stage, StageStatus.FAILED)
         agent = "Documentation Agent" if stage == WorkflowStage.DOCUMENTATION else "Review Agent"
         safe_message = message or f"{agent} failed safely."
         events.append(
@@ -1427,8 +1455,7 @@ class WorkflowService:
         detail = diagnostic(code, phase="preflight", retryable=False, blocked=True)
         target["diagnostic"] = detail
         target["status"] = TaskStatus.PENDING.value
-        stages = dict(run.stage_status)
-        stages["coding"] = coding_stage_status(tasks)
+        stages = transition_stage(run.stage_status, WorkflowStage.CODING, StageStatus.BLOCKED)
         await self._repository.save_result(
             run, status=run.status, current_stage=run.current_stage, current_task_id=task_id,
             stage_status=stages, tasks=tasks, context=run.context or {}, errors=run.errors or [], completed_at=run.completed_at,
@@ -1458,8 +1485,11 @@ class WorkflowService:
                 if branch:
                     item["branch"] = branch
                 break
-        stage_status = dict(run.stage_status or {})
-        stage_status[WorkflowStage.CODING.value] = coding_stage_status(tasks) if blocked else StageStatus.FAILED.value
+        stage_status = transition_stage(
+            run.stage_status,
+            WorkflowStage.CODING,
+            StageStatus.BLOCKED if blocked else StageStatus.FAILED,
+        )
         await self._repository.append_events(run, [ExecutionEvent(
             stage=WorkflowStage.CODING.value, agent="Coding Agent", status="blocked" if blocked else "failed",
             message=message, data={"task_id": task_id, **detail},

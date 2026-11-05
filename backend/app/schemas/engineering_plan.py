@@ -7,6 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai.agents.engineering_planner.schemas import PlanReviewDetails
 
 
+class EngineeringPlanDecisionRequest(BaseModel):
+    rationale: str | None = Field(default=None, max_length=2000)
+
+
 class EngineeringTaskResponse(BaseModel):
     """One task within a generated engineering plan."""
 
