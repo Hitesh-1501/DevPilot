@@ -11,6 +11,7 @@ from app.models.notification import Notification
 from app.models.publication import WorkflowDocumentationDraft, WorkflowPublication, WorkflowReviewDecision
 from app.models.profile_analytics_snapshot import ProfileAnalyticsSnapshot
 from app.models.private_ai_authorization import PrivateAIDataAuthorization
+from app.models.reporting import SolutionKnowledge, WorkflowReportArtifact
 
 __all__ = [
     "GitHubAccount",
@@ -31,4 +32,6 @@ __all__ = [
     "WorkflowReviewDecision",
     "ProfileAnalyticsSnapshot",
     "PrivateAIDataAuthorization",
+    "WorkflowReportArtifact",
+    "SolutionKnowledge",
 ]
