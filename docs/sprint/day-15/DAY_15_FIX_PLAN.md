@@ -77,6 +77,12 @@ remains a later integration gate.
 
 ### Batch D — Reporting and Knowledge Base final-scope features (P2)
 
+**Implemented 2026-11-05 for deterministic public-repository scope.** D15-A-006
+and D15-A-012 pass their deterministic/persisted gates. D15-A-007 passes for
+explicitly ingested public, human-reviewed published evidence; private ingestion and
+private retention/deletion remain blocked pending explicit approval of
+`DAY_15_KNOWLEDGE_RETENTION_POLICY_PROPOSAL.md`.
+
 Scope:
 
 1. Implement the Reporting Agent as an evidence-linked, versioned artifact producer
@@ -95,6 +101,10 @@ unsupported-manifest behavior.
 
 Exit criterion: terminal reviewed work produces a traceable report and only approved
 knowledge is reusable within its authorization boundary.
+
+Current verdict: **PARTIAL ACCEPTANCE**. The public boundary meets the exit criterion;
+private policy work is intentionally not started. Two pre-existing frontend workflow
+state assertions also remain for Batch E reconciliation.
 
 ### Batch E — Final integration and acceptance
 
