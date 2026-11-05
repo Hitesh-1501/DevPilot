@@ -108,6 +108,18 @@ state assertions also remain for Batch E reconciliation.
 
 ### Batch E — Final integration and acceptance
 
+**Completed 2026-11-05 for deterministic/persisted scope. Final verdict: PARTIAL.**
+The two Batch D frontend assertions were corrected to use a `coding_complete` run
+rather than a terminal published run. Full frontend (179), bounded AI (375), full
+guarded backend (745), migration, build, lint and compilation checks pass.
+Architecture and AI documentation now match the implemented orchestration boundary.
+
+Authenticated 1440/1024/768/390 browser acceptance was NOT RUN because no local
+frontend/backend service or safe authenticated fixture session was available. Day
+13 Java/Kotlin real-Docker acceptance, Day 14 live private GitHub acceptance and
+private Knowledge Base policy approval remain carried forward without being called
+passes.
+
 Scope:
 
 - Update architecture/source comments and reproducible AI test harness documentation
@@ -125,6 +137,9 @@ historical legacy and knowledge unavailable.
 
 Exit criterion: all deterministic P0/P1/P2 acceptance passes; deferred live checks
 are either executed under explicit authorization or remain precisely classified.
+
+Exit result: the deterministic criterion passes. Overall project acceptance remains
+PARTIAL because the explicitly external browser/live/JVM/policy gates remain open.
 
 ## Dependency sequence
 

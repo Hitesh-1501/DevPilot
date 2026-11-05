@@ -18,6 +18,17 @@ human-reviewed published evidence; private knowledge remains intentionally block
 pending approval of `DAY_15_KNOWLEDGE_RETENTION_POLICY_PROPOSAL.md`. See
 `DAY_15_BATCH_D_ACCEPTANCE_MATRIX.md`.
 
+Batch E update (2026-11-05): all confirmed P1 findings and the authorized
+deterministic/persisted portions of every P2 finding pass the final regression.
+D15-A-014 is resolved by correcting the documented LangGraph/service boundary and
+active provider/knowledge contracts. D15-A-015 is resolved for the documented
+system-Python harness: 375 bounded non-Docker AI tests completed on Windows outside
+the managed network sandbox. The sandbox itself blocks the local asyncio socket
+pair, so that environment limitation remains documented rather than hidden.
+Private Knowledge Base ingestion, authenticated multi-viewport browser acceptance,
+live private GitHub checks and Day 13 JVM runtime acceptance remain pending external
+approval/environment and are not reclassified as product defects.
+
 | ID | Priority | Requirement / reference | Actual evidence | User impact | Smallest safe fix | Tests required | Acceptance criteria |
 |---|---:|---|---|---|---|---|---|
 | D15-A-001 | P1 | Coding proposals remain local/reviewable until separately approved publication; read access must not imply or require write access (`Final Requirements` §§13,16; Quality/Safety publication boundary) | `WorkflowService.execute_task` calls `prepare_isolated_branch` before AI generation (`workflow_service.py:541`). That method requires push/maintain/admin and rejects an existing future branch (`github/branches/fetcher.py:116-143`) despite creating no branch. | Read-only collaborators cannot produce proposals; an unrelated remote branch collision blocks coding before publication approval. | During coding verify only current repository read access and pinned source SHA; store clearly local/proposed branch metadata. Move write permission, branch collision/protection and remote head checks to publication prepare/execute. | Read-only repository can create a validated proposal but cannot publish; no GitHub POST during coding; revoked read fails; publication rechecks write permission/branch/source. | Coding succeeds with authorized read access, makes zero remote writes, and publication still fails closed without current write permission. |
@@ -43,6 +54,11 @@ pending approval of `DAY_15_KNOWLEDGE_RETENTION_POLICY_PROPOSAL.md`. See
 - P2: **9 confirmed**
 - P3: **2 confirmed**
 
+Final deterministic disposition: **0 open P0, 0 open P1, 0 open authorized-scope
+P2 defects and 0 open P3 defects**. D15-A-007's private ingestion branch remains
+policy-blocked by design; deferred live/browser/runtime acceptance remains outside
+the deterministic defect count.
+
 The matrix intentionally does not count deferred Day 13/14 live/browser acceptance
 as defects. It also does not treat an implemented class, screen, or historical claim
 as integration evidence without a real call path and persisted contract.
@@ -66,6 +82,25 @@ as integration evidence without a real call path and persisted contract.
 
 Detailed evidence: `DAY_15_BATCH_B1_CORE_WORKFLOW_FIX_AUDIT.md` and
 `DAY_15_BATCH_B1_ACCEPTANCE_MATRIX.md`.
+
+## Batch E closure evidence
+
+- **D15-A-014 — RESOLVED.** `docs/architecture/README.md` and `docs/ai/README.md`
+  now describe LangGraph as the bounded pre-coding graph and persisted services as
+  the coding/downstream/reporting/publication orchestrator. Stale Week 4/5 source
+  comments were removed.
+- **D15-A-015 — RESOLVED for the supported local command.** The isolated AI
+  `conftest.py` selects the Windows event-loop policy without loading database
+  fixtures. The bounded suite passed 375/375 when executed outside the managed
+  sandbox; real Docker files remain opt-in and were intentionally excluded.
+- Batch D's two frontend failures were stale terminal-run fixtures, not product
+  defects. Correct lifecycle fixtures now pass, and the full Node suite is 179/179.
+- Empty report and empty Knowledge Base responses, version/stale recovery,
+  ownership, revocation and public ingestion were rechecked against isolated
+  PostgreSQL/Redis fixtures.
+
+See `DAY_15_BATCH_E_FINAL_ACCEPTANCE_AUDIT.md` and
+`DAY_15_FINAL_REQUIREMENTS_ACCEPTANCE_MATRIX.md` for final classifications.
 
 ## Batch B.2 resolution evidence
 
