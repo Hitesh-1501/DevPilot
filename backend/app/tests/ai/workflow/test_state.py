@@ -21,7 +21,9 @@ def test_stage_definitions_cover_every_stage_once_in_order():
 
 
 def test_status_enums_have_expected_values():
-    assert {s.value for s in StageStatus} == {"pending", "running", "completed", "failed", "skipped"}
+    assert {s.value for s in StageStatus} == {
+        "pending", "running", "completed", "blocked", "failed", "cancelled", "skipped",
+    }
     assert WorkflowStatus.READY_FOR_EXECUTION.value == "ready_for_execution"
     assert TaskStatus.READY.value == "ready"
 

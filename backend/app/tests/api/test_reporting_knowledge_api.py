@@ -17,6 +17,10 @@ async def test_report_artifacts_are_owned_versioned_and_digest_idempotent(client
     run = await _start_verified(client, seed)
     url = f"/api/v1/reports/{run['id']}/artifact"
 
+    missing = await client.get(url, headers=_auth(seed))
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "REPORT_ARTIFACT_NOT_FOUND"
+
     first = await client.post(url, headers=_auth(seed))
     repeated = await client.post(url, headers=_auth(seed))
     assert first.status_code == repeated.status_code == 200
@@ -54,6 +58,13 @@ async def test_private_knowledge_is_policy_blocked_and_public_ingestion_is_revie
 
     seed = await _seed(tasks=[])
     run = await _start_verified(client, seed)
+    empty = await client.get(
+        "/api/v1/knowledge",
+        params={"repository_id": str(seed["repository"]), "query": "nothing saved"},
+        headers=_auth(seed),
+    )
+    assert empty.status_code == 200
+    assert empty.json()["items"] == []
     premature = await client.post(f"/api/v1/reports/{run['id']}/knowledge", headers=_auth(seed))
     assert premature.status_code == 409
     assert premature.json()["error"]["code"] == "KNOWLEDGE_NOT_ELIGIBLE"
