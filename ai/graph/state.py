@@ -33,13 +33,15 @@ class StageStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    BLOCKED = "blocked"
+    CANCELLED = "cancelled"
     SKIPPED = "skipped"
 
 
 class WorkflowStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
-    # Orchestration finished; waiting for the Coding Agent (Week 5).
+    # Pre-coding orchestration finished; waiting for explicit task execution.
     READY_FOR_EXECUTION = "ready_for_execution"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -87,7 +89,9 @@ STAGE_DEFINITIONS: list[tuple[WorkflowStage, str, str]] = [
     (WorkflowStage.REPORTING, "Reporting", "Reporting Agent"),
 ]
 
-# Stages the Week 4 graph actually executes; the rest are plugged in later.
+# Stages executed directly by the LangGraph pre-coding graph. Coding and later
+# stages are executed by persisted backend services through the shared
+# transition/attempt contract.
 EXECUTED_STAGES = [
     WorkflowStage.REPOSITORY_ANALYSIS,
     WorkflowStage.TASK_BREAKDOWN,

@@ -21,6 +21,7 @@ from app.schemas.workflow import (
     WorkflowStageResponse,
     WorkflowStartRequest,
     ScopeRevisionRequest,
+    TaskExecutionRequest,
     WorkflowTaskResponse,
 )
 from app.schemas.engineering_plan import EngineeringPlanResponse
@@ -47,6 +48,7 @@ from app.services.workflow_service import (
     WorkflowTaskError,
 )
 from app.services.publication_service import PublicationLifecycleError, PublicationService
+from app.services.workflow_lifecycle import effective_completed_at, effective_status, milestone_payload
 
 router = APIRouter(prefix="/workflows", tags=["AI Workflows"])
 
@@ -138,6 +140,7 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
             )
         )
 
+    milestones = milestone_payload(run)
     return WorkflowRunResponse(
         id=run.id,
         repository_id=run.repository_id,
@@ -148,7 +151,7 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         plan_id=run.plan_id,
         source_branch=(run.context or {}).get("source_branch"),
         source_revision=(run.context or {}).get("source_revision"),
-        status=run.status,
+        status=effective_status(run),
         current_stage=run.current_stage,
         current_task_id=run.current_task_id,
         stages=stages,
@@ -174,7 +177,15 @@ def _to_response(run: WorkflowRun) -> WorkflowRunResponse:
         ],
         created_at=run.created_at,
         updated_at=run.updated_at,
-        completed_at=run.completed_at,
+        completed_at=effective_completed_at(run),
+        lifecycle_phase=milestones["phase"],
+        coding_status=milestones["coding_status"],
+        downstream_status=milestones["downstream_status"],
+        publication_status=milestones["publication_status"],
+        coding_completed_at=milestones["coding_completed_at"],
+        downstream_completed_at=milestones["downstream_completed_at"],
+        publication_completed_at=milestones["publication_completed_at"],
+        lifecycle_legacy_derived=milestones["legacy_derived"],
     )
 
 
@@ -363,13 +374,17 @@ async def execute_workflow_task(
     run_id: uuid.UUID,
     task_id: str,
     current_user: CurrentUser,
+    request: TaskExecutionRequest | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowRunResponse:
     service, run = await _get_owned_run(db, current_user, run_id)
     repository, github_account = await _get_owned_repository(db, current_user, run.repository_id)
     _require_repository_available(repository, github_account)
     try:
-        updated = await service.execute_task(run.id, task_id, github_account)
+        updated = await service.execute_task(
+            run.id, task_id, github_account,
+            request_id=str(request.request_id) if request and request.request_id else None,
+        )
     except WorkflowTaskError as error:
         await service.record_task_rejection(run.id, task_id, github_account, error.code)
         await db.commit()
@@ -435,6 +450,7 @@ async def run_post_change_agents(
             run.id,
             github_account=account,
             execute_tests=bool(request and request.execute_tests),
+            request_id=str(request.request_id) if request and request.request_id else None,
         )
     except WorkflowPostChangeError as error:
         raise AppException(

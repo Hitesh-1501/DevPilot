@@ -18,9 +18,15 @@ from app.schemas.application import (
     SettingsResponse,
 )
 from app.schemas.auth import MessageResponse
+from app.schemas.reporting import (
+    KnowledgeItemResponse,
+    KnowledgeSearchResponse,
+    WorkflowReportArtifactResponse,
+)
 from app.services.application_service import ApplicationService
 from app.services.notification_service import NotificationService
 from app.services.profile_analytics_service import ProfileAnalyticsService
+from app.services.reporting_service import ReportingService
 
 router = APIRouter(tags=["Application"])
 
@@ -49,7 +55,7 @@ async def get_profile_analytics(
 async def list_reports(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
-    status: str | None = Query(default=None, pattern="^(pending|running|ready_for_execution|failed|completed|cancelled)$"),
+    status: str | None = Query(default=None, pattern="^(pending|running|ready_for_execution|coding_complete|validation_failed|awaiting_publication|failed|completed|cancelled)$"),
     repository_id: uuid.UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
@@ -68,6 +74,43 @@ async def list_reports(
         date_from=date_from, date_to=date_to, search=search,
         sort_by=sort_by, sort_direction=sort_direction, page=page, per_page=per_page,
     )
+
+
+@router.post("/reports/{run_id}/artifact", response_model=WorkflowReportArtifactResponse)
+async def generate_report_artifact(
+    run_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db),
+):
+    artifact = await ReportingService(db).generate(current_user.id, run_id)
+    await db.commit()
+    return artifact
+
+
+@router.get("/reports/{run_id}/artifact", response_model=WorkflowReportArtifactResponse)
+async def get_report_artifact(
+    run_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db),
+):
+    return await ReportingService(db).latest(current_user.id, run_id)
+
+
+@router.post("/reports/{run_id}/knowledge", response_model=KnowledgeItemResponse)
+async def ingest_report_knowledge(
+    run_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db),
+):
+    item = await ReportingService(db).ingest_public_knowledge(current_user.id, run_id)
+    await db.commit()
+    return item
+
+
+@router.get("/knowledge", response_model=KnowledgeSearchResponse)
+async def search_solution_knowledge(
+    current_user: CurrentUser,
+    repository_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    query: str = Query(default="", max_length=200),
+    limit: int = Query(default=5, ge=1, le=10),
+):
+    items = await ReportingService(db).search(current_user.id, repository_id, query, limit)
+    return KnowledgeSearchResponse(items=items, limit=limit)
 
 
 @router.get("/notifications", response_model=NotificationListResponse)

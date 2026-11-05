@@ -1,6 +1,5 @@
 """Evidence-derived impact analysis for validated code proposals."""
 
-import json
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -9,6 +8,10 @@ from ai.agents.post_change_schemas import (
     DependencyChange,
     ImpactEvidence,
     ImpactAnalysisResult,
+    ManifestAnalysis,
+)
+from ai.agents.impact_analyzer.manifests import (
+    ManifestParseError, is_unsupported_manifest, parser_for,
 )
 
 
@@ -26,48 +29,6 @@ def _canonical_path(path: object) -> str:
     return PurePosixPath(normalized).as_posix() if normalized else ""
 
 
-def _json_dependencies(content: str | None) -> dict[str, str] | None:
-    if content is None:
-        return {}
-    try:
-        payload = json.loads(content)
-    except (TypeError, json.JSONDecodeError):
-        return None
-    if not isinstance(payload, dict):
-        return None
-    result: dict[str, str] = {}
-    for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
-        values = payload.get(section, {})
-        if isinstance(values, dict):
-            result.update({str(key): str(value) for key, value in values.items()})
-    return result
-
-
-def _requirements(content: str | None) -> dict[str, str]:
-    result: dict[str, str] = {}
-    for raw in (content or "").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or line.startswith(("-r", "--")):
-            continue
-        for marker in ("==", ">=", "<=", "~=", "!=", ">", "<"):
-            if marker in line:
-                name, version = line.split(marker, 1)
-                result[name.strip().lower()] = marker + version.strip()
-                break
-        else:
-            result[line.lower()] = "unversioned"
-    return result
-
-
-def _dependency_map(path: str, content: str | None) -> dict[str, str] | None:
-    name = PurePosixPath(path).name.lower()
-    if name == "package.json":
-        return _json_dependencies(content)
-    if name.startswith("requirements") and name.endswith(".txt"):
-        return _requirements(content)
-    return None
-
-
 class ImpactAnalyzerAgent:
     def analyze(
         self,
@@ -83,30 +44,42 @@ class ImpactAnalyzerAgent:
         modules = sorted({_module(path) for path in changed_paths})
         warnings: list[str] = []
         dependencies: list[DependencyChange] = []
+        manifest_analyses: list[ManifestAnalysis] = []
         impact_evidence = [
             ImpactEvidence(fact="Validated proposal changes this file.", source="validated_change", paths=[path])
             for path in sorted(changed_paths)
         ]
-        supported = {"package.json"}
-        unsupported_names = {"pyproject.toml", "poetry.lock", "pdm.lock", "go.mod", "go.sum", "cargo.toml", "cargo.lock", "gemfile", "pom.xml", "build.gradle"}
         unsupported_manifests = sorted({
-            path for path in changed_paths
-            if PurePosixPath(path).name.lower() in unsupported_names
-            and PurePosixPath(path).name.lower() not in supported
+            path for path in changed_paths if is_unsupported_manifest(path)
         })
         if unsupported_manifests:
             warnings.append("Dependency impact is incomplete for unsupported manifest formats: " + ", ".join(unsupported_manifests))
+            manifest_analyses.extend(ManifestAnalysis(
+                path=path, format=PurePosixPath(path).name, status="unsupported",
+                diagnostic="This manifest format is intentionally not parsed.",
+            ) for path in unsupported_manifests)
 
         for change in changes:
             for file in change.get("files") or []:
                 path = str(file.get("path") or "")
-                before = _dependency_map(path, file.get("original_content"))
-                after = _dependency_map(path, file.get("new_content"))
-                if before is None and after is None:
+                parser_entry = parser_for(path)
+                if parser_entry is None:
                     continue
-                if before is None or after is None:
-                    warnings.append(f"Dependency changes in {path} could not be parsed safely.")
+                manifest_format, parser = parser_entry
+                try:
+                    before = parser(file.get("original_content"))
+                    after = parser(file.get("new_content"))
+                except ManifestParseError as error:
+                    diagnostic = f"Dependency changes in {path} could not be parsed safely: {error}."
+                    warnings.append(diagnostic)
+                    manifest_analyses.append(ManifestAnalysis(
+                        path=path, format=manifest_format, status="malformed", diagnostic=str(error),
+                    ))
                     continue
+                manifest_analyses.append(ManifestAnalysis(
+                    path=path, format=manifest_format, status="parsed",
+                    before_count=len(before), after_count=len(after),
+                ))
                 for name in sorted(set(before) | set(after)):
                     old, new = before.get(name), after.get(name)
                     if old == new:
@@ -172,16 +145,22 @@ class ImpactAnalyzerAgent:
         if not regression:
             regression.append("Run focused tests for each changed module in a disposable environment.")
 
+        if len(dependencies) > 100:
+            warnings.append("Dependency diff evidence was truncated to the first 100 deterministic entries.")
+        if len(manifest_analyses) > 30:
+            warnings.append("Manifest analysis evidence was truncated to the first 30 changed manifests.")
+
         return ImpactAnalysisResult(
             changed_files=sorted(changed_paths),
             modified_modules=modules,
             affected_components=components,
-            dependency_changes=dependencies,
+            dependency_changes=dependencies[:100],
+            manifest_analyses=manifest_analyses[:30],
             risk_level=risk_level,
             risk_rationale=risk_rationale,
             compatibility_assessment="Derived from validated paths, supported manifest diffs, and repository relationships; runtime compatibility was not executed.",
             regression_recommendations=regression,
-            evidence=impact_evidence,
-            unsupported_manifests=unsupported_manifests,
-            warnings=warnings,
+            evidence=impact_evidence[:100],
+            unsupported_manifests=unsupported_manifests[:30],
+            warnings=warnings[:20],
         )

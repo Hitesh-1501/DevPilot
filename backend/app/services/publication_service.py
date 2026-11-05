@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.agents.coding_agent import PatchValidator
 from ai.agents.coding_agent.schemas import CodeChangeResult
+from ai.agents.task_breakdown.findings import InspectionArtifact
+from ai.graph.state import ExecutionEvent
 from app.models.github_account import GitHubAccount
 from app.models.publication import WorkflowDocumentationDraft, WorkflowPublication, WorkflowReviewDecision
 from app.models.user import User
@@ -159,22 +161,83 @@ class PublicationService:
         return branch.strip(), revision
 
     def proposal_snapshot(self, run: WorkflowRun) -> tuple[str, list[PublishFile], list[str]]:
-        if run.status != "completed" or not run.tasks:
+        if run.status not in {
+            "coding_complete", "validation_failed", "awaiting_publication", "completed"
+        } or not run.tasks:
             raise PublicationLifecycleError("The workflow must be completed before publication review.")
         source_branch, source_revision = self._source_identity(run)
         trusted = (run.context or {}).get("verified_file_contents") or {}
         if not isinstance(trusted, dict):
             trusted = {}
         normalized: list[dict[str, Any]] = []
+        inspection_bindings: list[dict[str, str]] = []
         files: list[PublishFile] = []
         paths: list[str] = []
         seen: set[str] = set()
         validator = PatchValidator()
         for task in sorted(run.tasks, key=lambda item: item.get("order", 0)):
-            if task.get("status") != "completed" or not isinstance(task.get("code_change"), dict):
-                raise PublicationLifecycleError("Every workflow task must have a completed validated proposal.")
+            if task.get("status") != "completed":
+                raise PublicationLifecycleError(
+                    "Every workflow task must have a completed validated outcome.",
+                    code="PUBLICATION_TASK_INCOMPLETE",
+                )
+            code_change = task.get("code_change")
+            findings = task.get("findings_artifact")
+            if isinstance(code_change, dict) and isinstance(findings, dict):
+                raise PublicationLifecycleError(
+                    "A workflow task has ambiguous code and inspection outcomes.",
+                    code="PUBLICATION_TASK_OUTCOME_INVALID",
+                )
+            if isinstance(findings, dict):
+                try:
+                    artifact = InspectionArtifact.model_validate(findings)
+                except Exception as error:
+                    raise PublicationLifecycleError(
+                        "A persisted inspection artifact is malformed.",
+                        code="PUBLICATION_INSPECTION_INVALID",
+                    ) from error
+                if artifact.status != "reviewed" or not artifact.reviewed_at:
+                    raise PublicationLifecycleError(
+                        "Every inspection task must have explicitly reviewed findings.",
+                        code="PUBLICATION_INSPECTION_UNREVIEWED",
+                    )
+                if (
+                    artifact.task_id != str(task.get("id"))
+                    or artifact.plan_id != str(run.plan_id)
+                    or artifact.source_revision != source_revision
+                ):
+                    raise PublicationLifecycleError(
+                        "Inspection evidence does not match this task, plan and pinned source revision.",
+                        code="PUBLICATION_INSPECTION_BINDING_INVALID",
+                    )
+                allowed_findings = set(task.get("related_files") or [])
+                try:
+                    finding_paths = [validator.sanitize_path(item.path) for item in artifact.findings]
+                except Exception as error:
+                    raise PublicationLifecycleError(
+                        "Inspection evidence contains an invalid repository path.",
+                        code="PUBLICATION_INSPECTION_SCOPE_INVALID",
+                    ) from error
+                if any(path not in allowed_findings for path in finding_paths):
+                    raise PublicationLifecycleError(
+                        "Inspection evidence is outside the approved task file scope.",
+                        code="PUBLICATION_INSPECTION_SCOPE_INVALID",
+                    )
+                artifact_payload = artifact.model_dump(mode="json")
+                inspection_bindings.append({
+                    "task_id": artifact.task_id,
+                    "plan_id": artifact.plan_id,
+                    "source_revision": artifact.source_revision,
+                    "artifact_sha256": self._digest(artifact_payload),
+                })
+                continue
+            if not isinstance(code_change, dict):
+                raise PublicationLifecycleError(
+                    "Every workflow task must have a validated code proposal or reviewed inspection findings.",
+                    code="PUBLICATION_TASK_OUTCOME_MISSING",
+                )
             try:
-                change = CodeChangeResult.model_validate(task["code_change"])
+                change = CodeChangeResult.model_validate(code_change)
             except Exception as error:
                 raise PublicationLifecycleError("A persisted code proposal is malformed.") from error
             allowed = set(task.get("related_files") or [])
@@ -205,6 +268,11 @@ class PublicationService:
                 paths.append(path)
                 files.append(PublishFile(path=path, content=None if item.action.value == "delete" else item.new_content))
             normalized.append(change.model_dump(mode="json"))
+        if not normalized:
+            raise PublicationLifecycleError(
+                "Publication requires at least one validated code proposal.",
+                code="PUBLICATION_CODE_PROPOSAL_REQUIRED",
+            )
         snapshot = {
             "workflow_id": str(run.id),
             "repository_id": str(run.repository_id),
@@ -214,6 +282,10 @@ class PublicationService:
             "source_revision": source_revision,
             "changes": normalized,
         }
+        # Preserve historical/code-only proposal digests while binding every
+        # reviewed inspection into mixed-workflow review and approval.
+        if inspection_bindings:
+            snapshot["reviewed_inspections"] = inspection_bindings
         return self._digest(snapshot), files, paths
 
     async def _require_current_plan(self, run: WorkflowRun) -> None:
@@ -290,6 +362,10 @@ class PublicationService:
             row.proposal_digest = digest
         if publication:
             self._invalidate_approval(publication)
+        await self._set_run_publication(
+            run, "review_pending",
+            evidence={"decision": decision, "proposal_digest": digest},
+        )
         await self.repository.flush()
         return row
 
@@ -327,6 +403,10 @@ class PublicationService:
         row.proposal_digest = digest
         if publication:
             self._invalidate_approval(publication)
+        await self._set_run_publication(
+            run, "draft_saved",
+            evidence={"proposal_digest": digest, "draft_version": row.version},
+        )
         await self.repository.flush()
         return row
 
@@ -377,7 +457,7 @@ class PublicationService:
         head_branch = BranchManager.build_isolated_branch_name(run.issue.number, "publication")
         client = GitHubAccountClientService.create_client(account)
         try:
-            await GitHubPublisher(client).verify_readiness(
+            await GitHubPublisher(client).verify_prepare_readiness(
                 run.repository.owner, run.repository.name,
                 base_branch=base_branch, base_sha=base_sha, head_branch=head_branch,
             )
@@ -419,6 +499,9 @@ class PublicationService:
         row.approved_at = None
         row.error_code = None
         row.error_message = None
+        await self._set_run_publication(
+            run, "approval_pending", evidence={"approval_digest": approval_digest}
+        )
         await self.repository.flush()
         return row
 
@@ -451,6 +534,9 @@ class PublicationService:
         row.tests_not_run_acknowledged = bool(acknowledge)
         row.error_code = None
         row.error_message = None
+        await self._set_run_publication(
+            run, "approved", evidence={"approval_digest": row.approval_digest}
+        )
         await self.repository.flush()
         return row
 
@@ -471,6 +557,9 @@ class PublicationService:
                 row.error_message = "Final approval expired before pull request creation; approve the unchanged publication again."
             else:
                 row.status = "approval_expired"
+            await self._set_run_publication(
+                run, "approval_expired", evidence={"approval_digest": row.approval_digest}
+            )
             await self.repository.flush()
             await self.db.commit()
             raise PublicationLifecycleError("Publication approval expired; review and approve again.", code="PUBLICATION_APPROVAL_EXPIRED", status_code=409)
@@ -500,6 +589,9 @@ class PublicationService:
         try:
             if row.status == "approved":
                 row.status = "publishing"
+                await self._set_run_publication(
+                    run, "publishing", evidence={"approval_digest": row.approval_digest}
+                )
                 await self.repository.flush()
                 await self.db.commit()
                 try:
@@ -514,6 +606,10 @@ class PublicationService:
                     row.status = "needs_reconciliation"
                     row.error_code = "REMOTE_OUTCOME_UNCERTAIN"
                     row.error_message = str(error)
+                    await self._set_run_publication(
+                        run, "needs_reconciliation",
+                        evidence={"approval_digest": row.approval_digest, "error_code": row.error_code},
+                    )
                     await self.repository.flush()
                     return row
                 row = await self.repository.get_publication(run.id, for_update=True)
@@ -522,6 +618,9 @@ class PublicationService:
                 row.commit_sha = result["commit_sha"]
                 row.branch_sha = result["branch_sha"]
                 row.remote_state = {"commit_verified": True, "branch_verified": True}
+                await self._set_run_publication(
+                    run, "changes_committed", evidence={"commit_sha": row.commit_sha}
+                )
                 await self.repository.flush()
                 await self.db.commit()
 
@@ -562,6 +661,10 @@ class PublicationService:
                 row.status = "needs_reconciliation"
                 row.error_code = "REMOTE_OUTCOME_UNCERTAIN"
                 row.error_message = str(error)
+                await self._set_run_publication(
+                    run, "needs_reconciliation",
+                    evidence={"approval_digest": row.approval_digest, "error_code": row.error_code},
+                )
                 await self.repository.flush()
                 return row
             row.status = "pr_created"
@@ -570,6 +673,10 @@ class PublicationService:
             row.remote_state = {**(row.remote_state or {}), "pull_request_verified": True}
             row.error_code = None
             row.error_message = None
+            await self._set_run_publication(
+                run, "published", published=True,
+                evidence={"pr_number": row.pr_number, "commit_sha": row.commit_sha},
+            )
             await self.repository.flush()
             return row
         except GitHubError as error:
@@ -580,6 +687,10 @@ class PublicationService:
             # generic failure that could later be overwritten by preparation.
             row.status = "changes_committed" if row.commit_sha else "failed"
             row.error_code, row.error_message, _ = self._safe_github_failure(error)
+            await self._set_run_publication(
+                run, row.status,
+                evidence={"error_code": row.error_code, "has_verified_commit": bool(row.commit_sha)},
+            )
             await self.repository.flush()
             return row
         finally:
@@ -634,6 +745,10 @@ class PublicationService:
             code, message, _ = self._safe_github_failure(error)
             row.error_code = code
             row.error_message = message
+            await self._set_run_publication(
+                run, "needs_reconciliation",
+                evidence={"approval_digest": row.approval_digest, "error_code": row.error_code},
+            )
             await self.repository.flush()
             return row
         finally:
@@ -642,6 +757,10 @@ class PublicationService:
             row.status = "needs_reconciliation"
             row.error_code = "MANUAL_RECONCILIATION_REQUIRED"
             row.error_message = result["reason"]
+            await self._set_run_publication(
+                run, "needs_reconciliation",
+                evidence={"approval_digest": row.approval_digest, "error_code": row.error_code},
+            )
             await self.repository.flush()
             return row
         row.commit_sha = result["commit_sha"]
@@ -652,8 +771,15 @@ class PublicationService:
             row.pr_number = result["pr_number"]
             row.pr_url = result["pr_url"]
             row.remote_state = {**row.remote_state, "pull_request_verified": True}
+            await self._set_run_publication(
+                run, "published", published=True,
+                evidence={"pr_number": row.pr_number, "commit_sha": row.commit_sha},
+            )
         else:
             row.status = "changes_committed"
+            await self._set_run_publication(
+                run, "changes_committed", evidence={"commit_sha": row.commit_sha}
+            )
             if row.approved_at is None or datetime.now(timezone.utc) - row.approved_at > APPROVAL_TTL:
                 row.error_code = "PUBLICATION_REAPPROVAL_REQUIRED"
                 row.error_message = "The commit is verified; renew final approval before creating the pull request."
@@ -662,4 +788,53 @@ class PublicationService:
                 row.error_message = None
         await self.repository.flush()
         return row
+
+    async def _set_run_publication(
+        self,
+        run: WorkflowRun,
+        status: str,
+        *,
+        published: bool = False,
+        evidence: dict[str, Any] | None = None,
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        run.lifecycle_phase = "completed" if published else "publication"
+        run.publication_status = status
+        if published:
+            run.status = "completed"
+            run.publication_completed_at = now
+            run.completed_at = now
+            run.current_stage = "publication"
+        elif run.lifecycle_phase is not None:
+            run.status = "awaiting_publication"
+            run.completed_at = None
+
+        safe_evidence = evidence or {}
+        key_payload = json.dumps(
+            {"status": status, "evidence": safe_evidence},
+            sort_keys=True, separators=(",", ":"), default=str,
+        )
+        event_key = f"publication:{status}:{hashlib.sha256(key_payload.encode()).hexdigest()[:24]}"
+        messages = {
+            "review_pending": "Human review decision saved for the bound proposal.",
+            "draft_saved": "Publication documentation draft saved.",
+            "approval_pending": "Publication prepared and awaiting explicit human approval.",
+            "approved": "Explicit publication approval saved.",
+            "approval_expired": "Publication approval expired before completion.",
+            "publishing": "Approved publication operation started.",
+            "changes_committed": "Remote commit evidence saved; pull request remains pending.",
+            "needs_reconciliation": "Remote publication outcome requires reconciliation.",
+            "failed": "Publication failed before a verified pull request was saved.",
+            "published": "Pull request creation verified and saved.",
+        }
+        await self.workflows.append_event_once(
+            run,
+            event_key=event_key,
+            event=ExecutionEvent(
+                stage="publication", agent="Publication Agent",
+                status="completed" if published else "failed" if status in {"failed", "approval_expired", "needs_reconciliation"} else "running" if status == "publishing" else "pending",
+                message=messages.get(status, "Publication state updated."),
+                data={"publication_status": status, **safe_evidence},
+            ).model_dump(mode="json"),
+        )
 

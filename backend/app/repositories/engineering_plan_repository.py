@@ -8,9 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.engineering_plan import (
     EngineeringPlan,
+    EngineeringPlanDecision,
     EngineeringPlanStatus,
     PlanApprovalStatus,
 )
+from app.models.github_account import GitHubAccount
+from app.models.issue import Issue
+from app.models.repository import Repository
 
 
 class EngineeringPlanRepository:
@@ -153,3 +157,40 @@ class EngineeringPlanRepository:
         await self.db.refresh(plan)
 
         return plan
+
+    async def get_decision(self, plan_id: uuid.UUID) -> EngineeringPlanDecision | None:
+        result = await self.db.execute(
+            select(EngineeringPlanDecision).where(EngineeringPlanDecision.plan_id == plan_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def create_decision(
+        self,
+        *,
+        plan: EngineeringPlan,
+        actor_user_id: uuid.UUID,
+        decision: PlanApprovalStatus,
+        plan_digest: str,
+        rationale: str | None,
+    ) -> EngineeringPlanDecision:
+        row = EngineeringPlanDecision(
+            plan_id=plan.id,
+            actor_user_id=actor_user_id,
+            decision=decision.value,
+            rationale=rationale.strip() if rationale and rationale.strip() else None,
+            plan_digest=plan_digest,
+            source_branch=plan.source_branch,
+            source_revision=plan.source_revision,
+        )
+        self.db.add(row)
+        await self.db.flush()
+        return row
+
+    async def owner_user_id(self, issue_id: uuid.UUID) -> uuid.UUID | None:
+        result = await self.db.execute(
+            select(GitHubAccount.user_id)
+            .join(Repository, Repository.github_account_id == GitHubAccount.id)
+            .join(Issue, Issue.repository_id == Repository.id)
+            .where(Issue.id == issue_id)
+        )
+        return result.scalar_one_or_none()

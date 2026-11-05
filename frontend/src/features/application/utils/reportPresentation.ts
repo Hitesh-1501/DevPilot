@@ -19,9 +19,9 @@ export function formatStage(stage: string | null): string {
 
 export function reportStatusTone(status: string | null): string {
   if (status === "completed" || status === "passed" || status === "success") return "completed";
-  if (status === "failed" || status === "error") return "failed";
+  if (status === "failed" || status === "validation_failed" || status === "error") return "failed";
   if (status === "running" || status === "in_progress") return "running";
-  if (status === "ready_for_execution" || status === "pending") return "ready_for_execution";
+  if (["ready_for_execution", "pending", "coding_complete", "awaiting_publication"].includes(status ?? "")) return "ready_for_execution";
   if (status === "cancelled") return "cancelled";
   return "neutral";
 }

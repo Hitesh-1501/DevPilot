@@ -10,7 +10,8 @@ interface CodeChangeViewerProps {
 }
 
 export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, branch, taskId }) => {
-  const branchIsVerified = branch && branch.status !== "legacy_unverified";
+  const branchIsRemote = branch?.status === "created_remote" || branch?.status === "existing_remote";
+  const branchIsProposed = branch?.status === "proposed_local" || branch?.status === "proposed";
   const renderDiffLines = (diffText: string | null | undefined) => {
     if (!diffText || !diffText.trim()) {
       return <div className="diff-line diff-line--ctx">(No diff available)</div>;
@@ -41,8 +42,10 @@ export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, bran
         <div className="code-change-branch">
           <GitBranch size={14} aria-hidden="true" />
           <span>
-            {branchIsVerified
+            {branchIsRemote
               ? `Remote branch: ${branch.name}`
+              : branchIsProposed
+                ? `Proposed publication branch: ${branch.name}`
               : branch
                 ? `Saved branch name: ${branch.name}`
                 : "Remote branch unavailable"}
@@ -51,8 +54,10 @@ export const CodeChangeViewer: React.FC<CodeChangeViewerProps> = ({ change, bran
         <div className="code-change-notice">
           <ShieldAlert size={14} aria-hidden="true" />
           <span>
-            {branchIsVerified
+            {branchIsRemote
               ? `${branch.status.replace("_", " ")} · proposal only · not committed`
+              : branchIsProposed
+                ? "Local proposal metadata · remote branch not created"
               : "Historical branch record · remote status unverified"}
           </span>
         </div>

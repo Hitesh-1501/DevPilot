@@ -28,7 +28,8 @@ The platform follows a layered architecture where:
 - React provides the frontend.
 - FastAPI exposes REST APIs.
 - Business Services contain the application logic.
-- LangGraph orchestrates multiple AI agents.
+- LangGraph prepares the bounded pre-coding workflow; persisted backend services
+  orchestrate coding, downstream validation, reporting and publication.
 - PostgreSQL stores application data.
 - GitHub and AI providers are integrated through secure APIs.
 
@@ -203,9 +204,15 @@ Implements the Repository Pattern for database operations.
 
 ## Overview
 
-DevPilot uses a Multi-Agent Architecture powered by LangGraph.
+DevPilot uses a hybrid, persisted multi-agent architecture. LangGraph executes
+repository understanding, task breakdown and coordinator preparation after an
+approved plan. Backend services own coding, impact analysis, controlled testing,
+review, documentation, reporting and publication. Both paths use the same
+persisted stage-transition contract and durable execution-attempt leases.
 
-The Coordinator Agent orchestrates multiple specialized agents to generate engineering plans, code suggestions, documentation, testing strategies, and reports.
+Authorization, ownership, source pinning and both human approval gates are
+service/API decisions. They are never delegated to an LLM or inferred from a
+selected frontend screen.
 
 ---
 
@@ -237,16 +244,19 @@ The Coordinator Agent orchestrates multiple specialized agents to generate engin
 ## Shared AI Components
 
 - Prompt Library
-- Knowledge Base
-- Shared Memory
-- AI State Manager
+- `DevPilotState` and deterministic stage transitions
+- Persisted execution attempts with bounded leases and replay protection
+- Account/repository-scoped solution knowledge (public repositories only)
+- Evidence-linked, versioned report artifacts
 
 ---
 
 ## AI Providers
 
-- Gemini
-- OpenAI
+- Gemini is the configured production provider.
+- Deterministic mock clients are used by automated tests.
+- Other providers shown in settings are unavailable until an implemented
+  provider adapter and configuration contract exist.
 
 ---
 
@@ -368,7 +378,7 @@ Stores:
 | Layer | Technology |
 |---------|------------|
 | Frontend | React + TypeScript |
-| Styling | Tailwind CSS |
+| Styling | Scoped CSS and shared DevPilot design tokens |
 | Routing | React Router |
 | State | Zustand |
 | Server State | TanStack Query |
@@ -377,7 +387,7 @@ Stores:
 | Database | PostgreSQL |
 | Authentication | JWT + GitHub OAuth |
 | GitHub Integration | GitHub REST API |
-| AI Provider | Gemini / OpenAI |
+| AI Provider | Gemini (mocked deterministically in tests) |
 
 ---
 
@@ -394,10 +404,15 @@ The DevPilot platform is designed around the following principles:
 - Dependency Injection Ready
 - Secure Authentication
 - Scalable Design
-- Production-Ready Structure
+- Human-controlled publication and fail-closed authorization
+- Evidence provenance and replay-safe execution
 
 ---
 
 ## Summary
 
-The DevPilot architecture combines modern frontend technologies, a scalable FastAPI backend, a LangGraph-powered multi-agent AI system, GitHub integration, and PostgreSQL into a production-ready engineering execution platform.
+The implemented architecture combines React, FastAPI, PostgreSQL, a bounded
+LangGraph pre-coding graph and service-driven persisted execution. Generated
+changes remain local proposals until a separate human publication approval and
+explicit confirmation. Private Knowledge Base ingestion remains disabled until
+the proposed retention policy is approved.

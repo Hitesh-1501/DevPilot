@@ -5,7 +5,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -160,3 +160,37 @@ class EngineeringPlan(Base):
         "IssueAnalysis",
         back_populates="engineering_plans",
     )
+
+    decisions: Mapped[list["EngineeringPlanDecision"]] = relationship(
+        "EngineeringPlanDecision",
+        back_populates="plan",
+        cascade="all, delete-orphan",
+        order_by="EngineeringPlanDecision.decided_at",
+    )
+
+
+class EngineeringPlanDecision(Base):
+    """Immutable human approval/rejection evidence for one exact plan version."""
+
+    __tablename__ = "engineering_plan_decisions"
+    __table_args__ = (
+        UniqueConstraint("plan_id", name="uq_engineering_plan_decision"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("engineering_plans.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    decision: Mapped[str] = mapped_column(String(20), nullable=False)
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    plan_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False
+    )
+
+    plan: Mapped["EngineeringPlan"] = relationship("EngineeringPlan", back_populates="decisions")

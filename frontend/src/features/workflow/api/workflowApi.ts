@@ -5,6 +5,9 @@ export type WorkflowStatus =
   | "pending"
   | "running"
   | "ready_for_execution"
+  | "coding_complete"
+  | "validation_failed"
+  | "awaiting_publication"
   | "failed"
   | "completed"
   | "cancelled";
@@ -68,7 +71,7 @@ export interface WorkflowTask {
 
 export interface WorkflowBranch {
   name: string;
-  status: "created_remote" | "existing_remote" | "legacy_unverified";
+  status: "proposed_local" | "proposed" | "created_remote" | "existing_remote" | "legacy_unverified";
   created: boolean;
   verified?: boolean;
   base_branch?: string;
@@ -287,6 +290,14 @@ export interface WorkflowRun {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  lifecycle_phase: string;
+  coding_status: string | null;
+  downstream_status: string | null;
+  publication_status: string | null;
+  coding_completed_at: string | null;
+  downstream_completed_at: string | null;
+  publication_completed_at: string | null;
+  lifecycle_legacy_derived: boolean;
 }
 
 export interface PublicationLifecycle {
@@ -379,7 +390,7 @@ export const cancelWorkflow = async (runId: string): Promise<WorkflowRun> => {
 export const executeWorkflowTask = async (runId: string, taskId: string): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>(
     `/workflows/${runId}/tasks/${encodeURIComponent(taskId)}/execute`,
-    undefined,
+    { request_id: crypto.randomUUID() },
     { timeout: 70_000 },
   );
   return data;
@@ -399,7 +410,7 @@ export const createScopeRevision = async (
 export const runPostChangeAgents = async (runId: string, executeTests: boolean): Promise<WorkflowRun> => {
   const { data } = await authenticatedClient.post<WorkflowRun>(
     `/workflows/${runId}/post-change`,
-    { execute_tests: executeTests },
+    { execute_tests: executeTests, request_id: crypto.randomUUID() },
     { timeout: 100_000 },
   );
   return data;

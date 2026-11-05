@@ -1,5 +1,6 @@
 import axios from "axios";
 import { useMemo, type CSSProperties } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle, ArrowLeft, BarChart3, CheckCircle2, CircleDot, Clock3, Code2,
@@ -10,6 +11,7 @@ import { getApiErrorMessage } from "../../../api/errorMessage";
 import type { PublicationLifecycle, WorkflowRun, WorkflowTask } from "../../workflow/api/workflowApi";
 import { usePublicationLifecycle, useWorkflowById } from "../../workflow/hooks/useWorkflows";
 import { PremiumMetricCard } from "../components/PremiumMetricCard";
+import { generateWorkflowReportArtifact, getWorkflowReportArtifact } from "../api/applicationApi";
 import { formatDuration, formatStage, formatStatus, reportStatusTone } from "../utils/reportPresentation";
 import {
   groupedTimelineEvents, isReportRunId, proposalCount, proposalFiles,
@@ -185,6 +187,40 @@ export function ReportDetailsContent({ run, publication }: { run: WorkflowRun; p
   </>;
 }
 
+function EvidenceArtifact({ runId }: { runId: string }) {
+  const queryClient = useQueryClient();
+  const artifact = useQuery({
+    queryKey: ["workflow-report-artifact", runId],
+    queryFn: () => getWorkflowReportArtifact(runId),
+    retry: false,
+  });
+  const generate = useMutation({
+    mutationFn: () => generateWorkflowReportArtifact(runId),
+    onSuccess: (value) => queryClient.setQueryData(["workflow-report-artifact", runId], value),
+  });
+  const missing = axios.isAxiosError(artifact.error) && artifact.error.response?.status === 404;
+  const stale = axios.isAxiosError(artifact.error) && artifact.error.response?.status === 409;
+  const current = artifact.data;
+  return <section className="report-artifact-banner" aria-live="polite">
+    <span><ShieldCheck /></span>
+    <div>
+      <strong>{current ? `Evidence report v${current.version}` : "Versioned evidence report"}</strong>
+      <p>{current
+        ? `Bound to source ${current.source_revision?.slice(0, 12) ?? "unavailable"} and ${current.artifact.provenance?.length ?? 0} persisted provenance records.`
+        : missing ? "No evidence artifact has been generated for this saved run yet."
+        : stale ? "Saved workflow evidence changed. Generate a new report version before using it."
+        : artifact.isError ? getApiErrorMessage(artifact.error, "Saved report provenance is unavailable.")
+        : "Checking saved report provenance…"}</p>
+      {current?.artifact.pending_steps?.length ? <small>{current.artifact.pending_steps.join(" · ")}</small> : null}
+      {generate.isError ? <small className="is-error">{getApiErrorMessage(generate.error, "The evidence report could not be generated.")}</small> : null}
+    </div>
+    <button type="button" onClick={() => generate.mutate()} disabled={generate.isPending || artifact.isPending}>
+      <RefreshCw className={generate.isPending ? "is-spinning" : ""} />
+      {generate.isPending ? "Generating…" : current ? "Refresh evidence" : "Generate evidence report"}
+    </button>
+  </section>;
+}
+
 export default function ReportDetailsPage() {
   const { runId = "" } = useParams();
   const [searchParams] = useSearchParams();
@@ -201,6 +237,6 @@ export default function ReportDetailsPage() {
     {!validRunId ? <section className="report-detail-state"><AlertCircle /><h2>Invalid report link</h2><p>The report URL does not contain a valid workflow run ID.</p><Link to={from}>Return to Reports</Link></section>
       : workflow.isPending ? <ReportDetailSkeleton />
       : workflow.isError ? <section className="report-detail-state is-error"><AlertCircle /><h2>{status === 404 ? "Report not found" : status === 403 ? "Report access denied" : "Report unavailable"}</h2><p>{status === 404 ? "This workflow report does not exist or is not available to your account." : getApiErrorMessage(workflow.error, "The saved workflow report could not be loaded.")}</p><div><button onClick={() => void workflow.refetch()}>Try again</button><Link to={from}>Back to Reports</Link></div></section>
-      : workflow.data && <ReportDetailsContent run={workflow.data} publication={publication.data} />}
+      : workflow.data && <><EvidenceArtifact runId={workflow.data.id} /><ReportDetailsContent run={workflow.data} publication={publication.data} /></>}
   </main>;
 }

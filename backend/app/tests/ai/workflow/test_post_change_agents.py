@@ -88,6 +88,40 @@ def test_impact_keeps_changed_files_when_no_cross_file_relationship_matches():
     assert "No repository-verified cross-file relationships" in result.warnings[0]
 
 
+@pytest.mark.parametrize("path,before,after,dependency", [
+    ("pyproject.toml", '[project]\ndependencies=["httpx==1"]', '[project]\ndependencies=["httpx==2"]', "httpx"),
+    ("requirements.txt", "httpx==1", "httpx==2", "httpx"),
+    ("go.mod", "module example\nrequire x.dev/lib v1.0.0", "module example\nrequire x.dev/lib v1.1.0", "x.dev/lib"),
+    ("Cargo.toml", '[dependencies]\nserde="1"', '[dependencies]\nserde="2"', "serde"),
+    ("pom.xml", "<project><dependencies><dependency><groupId>a</groupId><artifactId>b</artifactId><version>1</version></dependency></dependencies></project>", "<project><dependencies><dependency><groupId>a</groupId><artifactId>b</artifactId><version>2</version></dependency></dependencies></project>", "compile:a:b"),
+])
+def test_impact_parses_supported_manifests_with_before_after_evidence(path, before, after, dependency):
+    result = ImpactAnalyzerAgent().analyze([{"files": [{
+        "path": path, "original_content": before, "new_content": after,
+    }]}], {"relationships": []})
+
+    assert result.manifest_analyses[0].status == "parsed"
+    expected_before, expected_after = (
+        ("v1.0.0", "v1.1.0") if path == "go.mod" else
+        ("==1", "==2") if path in {"pyproject.toml", "requirements.txt"} else ("1", "2")
+    )
+    assert [(item.dependency, item.before, item.after) for item in result.dependency_changes] == [
+        (dependency, expected_before, expected_after)
+    ]
+
+
+def test_impact_labels_malformed_and_unsupported_manifests_without_inference():
+    result = ImpactAnalyzerAgent().analyze([{"files": [
+        {"path": "pyproject.toml", "original_content": "[project", "new_content": "[project"},
+        {"path": "build.gradle.kts", "original_content": "dependencies {}", "new_content": "dependencies { mystery() }"},
+    ]}], {"relationships": []})
+
+    assert {(item.path, item.status) for item in result.manifest_analyses} == {
+        ("pyproject.toml", "malformed"), ("build.gradle.kts", "unsupported")
+    }
+    assert result.dependency_changes == []
+
+
 def test_testing_agent_never_fabricates_execution_or_coverage():
     result = TestingAgent().analyze(_changes())
 
