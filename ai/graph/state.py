@@ -33,6 +33,8 @@ class StageStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    BLOCKED = "blocked"
+    CANCELLED = "cancelled"
     SKIPPED = "skipped"
 
 

@@ -16,6 +16,7 @@ from ai.graph.state import (
     WorkflowStatus,
     WorkflowTransitionError,
 )
+from ai.graph.transitions import transition_stage
 from ai.llm.base import LLMClient
 from ai.memory.context_manager import ContextManager
 from ai.tools.repository_source import RepositorySource
@@ -75,7 +76,7 @@ def _failure(stage: WorkflowStage, error: Exception) -> dict:
     return {
         "status": WorkflowStatus.FAILED.value,
         "current_stage": stage.value,
-        "stage_status": {stage.value: StageStatus.FAILED.value},
+        "stage_status": transition_stage({}, stage, StageStatus.FAILED),
         "errors": [f"{stage.value}: {message}"],
         "events": [_event(stage, "failed", message)],
     }
@@ -92,7 +93,7 @@ def build_devpilot_graph(deps: GraphDependencies):
 
         return {
             "status": WorkflowStatus.RUNNING.value,
-            "stage_status": {WorkflowStage.PLAN_APPROVAL.value: StageStatus.COMPLETED.value},
+            "stage_status": transition_stage(state.get("stage_status"), WorkflowStage.PLAN_APPROVAL, StageStatus.COMPLETED),
             "events": [
                 ExecutionEvent(
                     stage=WorkflowStage.PLAN_APPROVAL.value,
@@ -114,7 +115,7 @@ def build_devpilot_graph(deps: GraphDependencies):
             carried_events = []
 
             for stage, agent, message in CARRIED_STAGES:
-                carried_status[stage.value] = StageStatus.COMPLETED.value
+                carried_status = transition_stage(carried_status, stage, StageStatus.COMPLETED)
                 carried_events.append(
                     ExecutionEvent(stage=stage.value, agent=agent, status="completed", message=message)
                 )
@@ -163,7 +164,7 @@ def build_devpilot_graph(deps: GraphDependencies):
             return {
                 "current_stage": stage.value,
                 "repository_understanding": understanding,
-                "stage_status": {stage.value: StageStatus.COMPLETED.value},
+                "stage_status": transition_stage(state.get("stage_status"), stage, StageStatus.COMPLETED),
                 "events": events,
             }
         except Exception as error:
@@ -180,7 +181,7 @@ def build_devpilot_graph(deps: GraphDependencies):
             return {
                 "current_stage": stage.value,
                 "tasks": tasks,
-                "stage_status": {stage.value: StageStatus.COMPLETED.value},
+                "stage_status": transition_stage(state.get("stage_status"), stage, StageStatus.COMPLETED),
                 "events": [
                     _event(stage, "running", "Converting the approved plan into tasks.", plan_tasks=len(context["tasks"])),
                     _event(stage, "completed", f"{len(tasks)} executable task(s) prepared.", tasks=len(tasks)),
@@ -196,7 +197,7 @@ def build_devpilot_graph(deps: GraphDependencies):
             if not any(t.status == TaskStatus.READY and t.agent in {"coding_agent", "repository_inspection"} for t in state.get("tasks", [])):
                 return {"current_stage": stage.value, "current_task_id": None,
                         "status": WorkflowStatus.READY_FOR_EXECUTION.value,
-                        "stage_status": {stage.value: StageStatus.COMPLETED.value},
+                        "stage_status": transition_stage(state.get("stage_status"), stage, StageStatus.BLOCKED),
                         "events": [_event(stage, "blocked", "No supported task is ready. Clarify specifications and approve a new plan revision before implementation.")]}
             dispatch = coordinator.dispatch(state)
             handoff = {"next_task": dispatch["task_id"], "agent": dispatch["agent"], "context": dispatch["context"]}
@@ -205,7 +206,7 @@ def build_devpilot_graph(deps: GraphDependencies):
                 "current_task_id": dispatch["task_id"],
                 "handoff": handoff,
                 "status": WorkflowStatus.READY_FOR_EXECUTION.value,
-                "stage_status": {stage.value: StageStatus.COMPLETED.value},
+                "stage_status": transition_stage(state.get("stage_status"), stage, StageStatus.COMPLETED),
                 "results": {"dispatch": {"task_id": dispatch["task_id"], "agent": dispatch["agent"]}},
                 "events": [
                     _event(
@@ -221,6 +222,12 @@ def build_devpilot_graph(deps: GraphDependencies):
 
     def route(state: DevPilotState) -> str:
         if state.get("errors"):
+            return END
+        current = state.get("current_stage")
+        if current and state.get("stage_status", {}).get(current) in {
+            StageStatus.BLOCKED.value,
+            StageStatus.CANCELLED.value,
+        }:
             return END
 
         stage = coordinator.next_stage(state)
