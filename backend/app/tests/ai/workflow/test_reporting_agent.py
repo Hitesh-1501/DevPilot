@@ -16,6 +16,9 @@ def test_reporting_agent_preserves_not_run_failure_and_pending_truthfully():
     })
 
     assert artifact["testing"]["status"] == "not_run"
+    assert artifact["schema_version"] == 2
+    assert artifact["human_review"] is None
+    assert artifact["documentation"] is None
     assert artifact["testing"]["executed_command_count"] == 0
     assert artifact["review"]["status"] == "failed"
     assert artifact["outcome"] == "validation_failed"
