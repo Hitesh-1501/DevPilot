@@ -62,9 +62,23 @@ class SolutionKnowledge(Base):
     github_account_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("github_accounts.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    issue_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("issues.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    review_decision_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_review_decisions.id", ondelete="SET NULL"), nullable=True
+    )
+    publication_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_publications.id", ondelete="SET NULL"), nullable=True
+    )
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
     evidence_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
+    issue_context: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    solution_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lessons_learned: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, default=list)
+    provenance: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, default=list)
     keywords: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     source_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
     trust_label: Mapped[str] = mapped_column(String(40), nullable=False, default="untrusted_supplemental")
