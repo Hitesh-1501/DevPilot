@@ -3,9 +3,9 @@
 ## Working branch
 
 All stabilization work remains on `codex/final-stabilization-release`, originally
-based on reviewed `develop` commit `988ce44`. Batch B began from the existing
-Batch A revision `f01f747`. This Batch B pass performed no commit, push, merge,
-release, or deployment.
+based on reviewed `develop` commit `988ce44`. Batch C began from revision
+`50eaca3`, after the reviewed Batch B offline-gate repair. No stabilization batch
+performed a push, merge, release, or deployment.
 
 ## Batch A completed scope
 
@@ -68,8 +68,31 @@ authenticated local browser, verify:
 Record real network evidence and screenshots. Do not treat source tests as a
 substitute for this browser acceptance.
 
-## Future stabilization batches
+## Batch C completed scope
 
-Do not begin Batch C or release preparation without explicit user authorization.
-When authorized, preserve this branch and the current scoped changes, review the
-working tree first, and address only newly approved and reproduced defects.
+1. Repository-wide source, test, migration, asset, script, and documentation
+   inventory with conservative active/legacy/unused/uncertain classifications.
+2. Removal of four unreachable starter/retired assets, six empty unused feature
+   barrels, one obsolete execution marker, one empty root npm lockfile, and one
+   ineffective nonstandard pytest configuration file.
+3. Descriptive renaming of repository/issue, analysis/plan, and workflow
+   stylesheets with production, test, and QA fixture imports updated.
+4. Archival of the obsolete bootstrap completion claim with an explicit
+   historical warning rather than deletion.
+5. Consolidated documentation index plus corrected developer and API guides.
+6. Full frontend, focused deterministic AI, focused persisted backend/API,
+   compilation, OpenAPI construction, Alembic-head, and diff checks.
+
+No application behavior, API contract, schema, dependency, approval gate, or
+security boundary changed in Batch C. Ambiguous legacy modules, root test
+scaffolding, smoke scripts, migrations, screenshots, and audit records were
+retained.
+
+## Remaining stabilization work
+
+- Batch A and B authenticated multi-viewport/browser scenarios listed above
+  remain separate acceptance work where not already covered by rendered fixtures.
+- The root README remains intentionally minimal; the requested final GitHub README
+  belongs to Batch E and was not created here.
+- Do not begin Batch D, Batch E, release preparation, or broad cleanup without
+  explicit user authorization.

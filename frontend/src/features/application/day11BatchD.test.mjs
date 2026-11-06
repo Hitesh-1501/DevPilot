@@ -16,7 +16,7 @@ const reportDetails = read("./pages/ReportDetailsPage.tsx");
 const profile = read("./pages/ProfilePage.tsx");
 const profileQueries = read("./hooks/useProfileData.ts");
 const applicationCss = read("./styles/application.css");
-const section04Css = read("../../styles/section-04-target.css");
+const section04Css = read("../../styles/repository-issue-pages.css");
 
 test("dashboard uses a layout skeleton only before real data and preserves stale data on refresh failure", () => {
   assert.match(dashboard, /loading && !data \? <DashboardSkeleton/);

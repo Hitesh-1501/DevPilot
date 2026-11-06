@@ -1,4 +1,8 @@
-# DevPilot - Complete Setup Summary
+# Archived bootstrap setup summary
+
+> Historical record only. This document describes the initial project scaffold
+> and is not the current setup or implementation status. Use
+> [`docs/README.md`](../README.md) and the current source manifests instead.
 
 ## ✅ Project Initialization Complete
 

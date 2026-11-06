@@ -31,8 +31,8 @@ import { AIWorkingState } from "../../../components/AIWorkingState";
 import "../../issues/styles/issues-shared.css";
 import "../../issues/styles/ai-analysis.css";
 import "../styles/workflow.css";
-import "../styles/section-06.css";
-import "../styles/section-06-1.css";
+import "../styles/workflow-execution.css";
+import "../styles/workflow-execution-refinements.css";
 import "../styles/workflow-workspace.css";
 import "../styles/workflow-coding.css";
 

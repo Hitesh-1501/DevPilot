@@ -1,4 +1,4 @@
-/* Section 04 target composition. Imported after shared product rules. */
+/* Repository and issue page composition. Imported after shared product rules. */
 :is(.repositories-page, .issues-page, .issue-detail-page) {
   width: 100%;
   max-width: none;
