@@ -44,7 +44,7 @@ rmSync(bundleDirectory, { recursive: true, force: true });
 
 test("sidebar preserves navigation order and marks the active route", () => {
   const markup = render("/reports");
-  const labels = ["Dashboard", "Repositories", "Issues", "AI Workflow", "Reports", "Notifications", "Settings"];
+  const labels = ["Dashboard", "Repositories", "Issues", "AI Workflow", "Reports", "Knowledge Base", "Notifications", "Settings"];
   let prior = -1;
   for (const label of labels) {
     const index = markup.indexOf(`>${label}</span>`);
@@ -52,7 +52,7 @@ test("sidebar preserves navigation order and marks the active route", () => {
     prior = index;
   }
   assert.match(markup, /class="app-sidebar__link is-active"[^>]*aria-current="page"[^>]*href="\/reports"/);
-  assert.equal((markup.match(/app-sidebar__link-icon/g) ?? []).length, 7);
+  assert.equal((markup.match(/app-sidebar__link-icon/g) ?? []).length, 8);
 });
 
 test("sidebar preserves the profile destination and mobile drawer state", () => {

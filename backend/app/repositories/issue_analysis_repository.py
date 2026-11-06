@@ -60,6 +60,7 @@ class IssueAnalysisRepository:
         source_branch: str | None = None,
         source_revision: str | None = None,
         private_ai_authorization_id: uuid.UUID | None = None,
+        reusable_knowledge: list[dict] | None = None,
     ) -> IssueAnalysis:
         """Create a new (pending) analysis run.
 
@@ -78,6 +79,7 @@ class IssueAnalysisRepository:
             private_ai_authorization_id=private_ai_authorization_id,
             affected_areas=[],
             recommendations=[],
+            reusable_knowledge=reusable_knowledge or [],
         )
 
         self.db.add(analysis)

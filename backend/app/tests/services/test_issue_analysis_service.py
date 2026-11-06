@@ -104,6 +104,15 @@ async def test_analyze_issue_persists_a_completed_analysis():
                 comments=[
                     IssueComment(author_login="hubot", body="Can repro."),
                 ],
+                reusable_knowledge=[{
+                    "knowledge_id": str(uuid4()),
+                    "evidence_digest": "a" * 64,
+                    "issue": {"title": "Prior reviewed issue"},
+                    "solution_summary": "Validate current input before processing.",
+                    "lessons": [{"kind": "review", "text": "Recheck current evidence."}],
+                    "source_alignment": "different_source",
+                    "trust_label": "untrusted_supplemental",
+                }],
             )
 
             assert analysis.issue_id == issue.id
@@ -113,6 +122,8 @@ async def test_analyze_issue_persists_a_completed_analysis():
             assert analysis.severity == "high"
             assert analysis.affected_areas == ["ui"]
             assert analysis.confidence == 0.75
+            assert len(analysis.reusable_knowledge) == 1
+            assert analysis.reusable_knowledge[0]["trust_label"] == "untrusted_supplemental"
 
             await db.rollback()
         except Exception:
