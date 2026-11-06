@@ -16,7 +16,7 @@ from ai.agents.engineering_planner.validation import (
     validate_resolved_plan_scope,
 )
 from ai.context.engineering_plan_context import build_engineering_plan_context
-from ai.context.issue_context import RepositoryContext
+from ai.context.issue_context import RepositoryContext, build_reusable_knowledge_excerpts
 from ai.llm.base import LLMClient, LLMGenerationError
 from app.models.engineering_plan import (
     EngineeringPlan,
@@ -137,6 +137,7 @@ class EngineeringPlanService:
             analysis_severity=analysis.severity or "unknown",
             analysis_affected_areas=analysis.affected_areas,
             analysis_recommendations=analysis.recommendations,
+            reusable_knowledge=build_reusable_knowledge_excerpts(analysis.reusable_knowledge),
         )
 
         try:

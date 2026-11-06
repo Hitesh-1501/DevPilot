@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class IssueAnalysisResponse(BaseModel):
@@ -23,6 +23,7 @@ class IssueAnalysisResponse(BaseModel):
     severity: str | None
     affected_areas: list[str]
     recommendations: list[str]
+    reusable_knowledge: list[dict] = Field(default_factory=list)
     confidence: float | None
     error_message: str | None
     created_at: datetime
@@ -51,3 +52,4 @@ class PrivateAIDataAuthorizationResponse(BaseModel):
 
 class IssueAnalysisRequest(BaseModel):
     private_ai_authorization_id: uuid.UUID | None = None
+    reusable_knowledge_ids: list[uuid.UUID] = Field(default_factory=list, max_length=3)

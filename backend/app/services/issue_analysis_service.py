@@ -5,7 +5,11 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.agents.issue_analyzer.main import IssueAnalyzerAgent
-from ai.context.issue_context import IssueComment, build_issue_analysis_context
+from ai.context.issue_context import (
+    IssueComment,
+    build_issue_analysis_context,
+    build_reusable_knowledge_excerpts,
+)
 from ai.llm.base import LLMClient, LLMGenerationError
 from app.models.issue import Issue
 from app.models.issue_analysis import AnalysisStatus, IssueAnalysis
@@ -65,6 +69,7 @@ class IssueAnalysisService:
         source_branch: str | None = None,
         source_revision: str | None = None,
         private_ai_authorization_id: uuid.UUID | None = None,
+        reusable_knowledge: list[dict] | None = None,
     ) -> IssueAnalysis:
         """Run a new analysis for ``issue`` and persist the outcome.
 
@@ -86,6 +91,7 @@ class IssueAnalysisService:
             source_branch=source_branch,
             source_revision=source_revision,
             private_ai_authorization_id=private_ai_authorization_id,
+            reusable_knowledge=reusable_knowledge,
         )
 
         context = build_issue_analysis_context(
@@ -102,6 +108,7 @@ class IssueAnalysisService:
             issue_labels=issue.labels,
             issue_author_login=issue.author_login,
             comments=comments,
+            reusable_knowledge=build_reusable_knowledge_excerpts(reusable_knowledge),
         )
 
         try:
