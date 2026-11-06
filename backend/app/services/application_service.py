@@ -73,6 +73,18 @@ def _is_failed_report_run(row) -> bool:
     )
 
 
+def _is_terminal_report_run(row) -> bool:
+    """Return whether the persisted lifecycle has a terminal outcome.
+
+    ``validation_failed`` is the legacy/read-model status for a completed coding
+    run whose downstream validation failed. Excluding it from the terminal
+    denominator made the Reports success rate contradict the saved evidence.
+    Coding-complete and approval-pending runs remain non-terminal.
+    """
+
+    return row[0] in {"completed", "failed", "cancelled", "validation_failed"}
+
+
 class ApplicationService:
     def __init__(self, db: AsyncSession) -> None:
         self.repository = ApplicationRepository(db)
@@ -105,7 +117,7 @@ class ApplicationService:
         rows, total, status_counts, aggregate_rows = await self.repository.reports(user_id, **filters)
         page, per_page = filters["page"], filters["per_page"]
         pages = math.ceil(total / per_page) if total else 0
-        terminal_rows = [row for row in aggregate_rows if row[0] in {"completed", "failed", "cancelled"}]
+        terminal_rows = [row for row in aggregate_rows if _is_terminal_report_run(row)]
         terminal = len(terminal_rows)
         successful = sum(_is_successful_report_run(row) for row in terminal_rows)
         failed = sum(_is_failed_report_run(row) for row in aggregate_rows)
