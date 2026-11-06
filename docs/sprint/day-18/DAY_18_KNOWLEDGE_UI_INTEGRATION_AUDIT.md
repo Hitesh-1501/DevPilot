@@ -1,0 +1,119 @@
+# Day 18 Knowledge UI Integration Audit
+
+Date: 2026-11-05  
+Branch: `codex/knowledge-base-solution-reuse`  
+Scope: Day 18 / Batch C
+
+## Outcome
+
+Day 18 is **implemented and deterministically verified**. Final visual browser acceptance is
+blocked because the in-chat browser could not reach the local Vite server. Private knowledge
+remains deliberately disabled pending retention-policy approval.
+
+## Implemented UI
+
+### Repository-scoped Knowledge Base
+
+- Added the protected `/knowledge` route and a matching sidebar destination.
+- Reused the stored-repository API; opening the page performs no GitHub synchronization.
+- Added bounded repository-scoped search (maximum 10 records) with loading skeleton, initial,
+  empty, no-match, unavailable, policy-blocked, permission/session, timeout/network and retry
+  behavior.
+- Added a two-pane result/detail workspace with reviewed solution summary, issue context,
+  lessons, workflow report link, source issue link, evidence provenance, digest and source
+  revision.
+- Every result is labelled `Untrusted supplemental context`. The UI does not imply that
+  knowledge grants file scope, execution, approval or publication authority.
+- Private repositories are blocked before a search request. The backend repository query now
+  also restricts knowledge retrieval to public repositories, preventing a direct-client bypass.
+
+### Similar solutions and explicit reuse
+
+- Added `Find Similar Solutions` to the existing AI Analysis page.
+- Lookup is an explicit read-only GET and is labelled `No AI call`.
+- Candidates show deterministic score, explanations, repository/source alignment and evidence
+  digest.
+- Native checkboxes allow up to three selections. A separate `Use selected context` action
+  calls the Day 17 validation endpoint without running AI.
+- Only the validated IDs are supplied to `Analyze` after a later explicit user action.
+- Lookup/application requests are duplicate guarded. Context counters discard late responses
+  after issue/repository navigation, and refresh remounts the selection panel.
+- A saved analysis displays the exact reused issue/evidence citations returned by the API.
+- No plan generation, approval, workflow start or publication is triggered by lookup or selection.
+
+## Files changed for Day 18
+
+Backend:
+
+- `backend/app/repositories/reporting_repository.py`
+- `backend/app/tests/api/test_reporting_knowledge_api.py`
+
+Frontend:
+
+- `frontend/src/app/App.tsx`
+- `frontend/src/components/AppSidebar.tsx`
+- `frontend/src/components/AppSidebar.test.mjs`
+- `frontend/src/features/issues/api/analysisApi.ts`
+- `frontend/src/features/issues/components/SimilarSolutionsPanel.tsx`
+- `frontend/src/features/issues/pages/AIAnalysisPage.tsx`
+- `frontend/src/features/issues/styles/section-05.css`
+- `frontend/src/features/issues/day18SolutionReuse.test.mjs`
+- `frontend/src/features/knowledge/api/knowledgeApi.ts`
+- `frontend/src/features/knowledge/pages/KnowledgeBasePage.tsx`
+- `frontend/src/features/knowledge/styles/knowledge.css`
+- `frontend/src/features/knowledge/day18KnowledgeUi.test.mjs`
+
+Documentation:
+
+- the four Day 18/final audit documents
+- `docs/sprint/day-16/DAYS_16_18_UNIFIED_IMPLEMENTATION_PLAN.md`
+
+No new dependency or Day 18 migration was added.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| Day 18 focused frontend + sidebar/private disclosure | 13 passed |
+| Full frontend Node suite | 187 passed, 0 failed |
+| Frontend production build | PASS; existing bundle-size warning only |
+| ESLint | PASS |
+| Focused AI/prompt/reporting | 16 passed |
+| Focused persisted API/service/migration | 25 passed |
+| Full deterministic backend (`not docker_runner and not live_github`) | 755 passed, 24 skipped, 19 deselected |
+| Python compilation | PASS |
+| Alembic heads | one head: `e8f9a0b1c2d3` |
+| `git diff --check` | PASS |
+| In-chat browser | BLOCKED: `ERR_CONNECTION_TIMED_OUT` reaching local Vite |
+
+The backend suite used the guarded `devpilot_db_pytest_test` database and isolated Redis
+database. No live provider, live GitHub or Docker-runner check ran.
+
+An initial standalone invocation of the entire read-only AI directory stopped producing output
+after 24 progress markers and was interrupted rather than reported as a pass. The focused AI
+set then passed 16/16, and the guarded full backend run subsequently completed all included AI
+tests as part of its 755 passing tests.
+
+## Accessibility and responsive implementation
+
+- Semantic headings, status/alert regions, native select and checkbox controls.
+- Keyboard-visible focus on candidates and existing shared controls.
+- Long titles, solution text, provenance and digests wrap without page-level overflow.
+- Layout breakpoints cover small desktop/tablet (`1050px`), tablet (`760px`) and mobile
+  (`430px`); the desktop layout is bounded for 1440px.
+- Skeleton motion is disabled under `prefers-reduced-motion`.
+
+Source/build tests passed, but actual authenticated screenshots and accessibility-tree checks at
+1440/1024/768/390 are not claimed because browser localhost access was unavailable.
+
+## Limitations
+
+- Private knowledge ingestion, search and reuse remain blocked until policy approval.
+- Candidate matching remains deterministic lexical/metadata matching, not semantic embeddings.
+- Browser visual acceptance and real provider behavior remain unverified.
+
+## Verdict
+
+**PARTIAL** overall: feature implementation, persisted contracts and deterministic regressions
+pass; authenticated browser and policy acceptance remain outstanding.
+
