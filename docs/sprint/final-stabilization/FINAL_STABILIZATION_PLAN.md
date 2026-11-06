@@ -46,21 +46,24 @@ the only outstanding Batch A acceptance work:
 6. Knowledge Base/repository read refresh after secure recovery.
 7. Abort/stale response handling for repository request lifecycles.
 8. Deterministic auth/provider/publication safety regression coverage.
+9. Active dual-endpoint internet reachability checks for browsers that keep
+   `navigator.onLine` true after external connectivity is lost.
+10. Browser-verified protected offline startup, mid-session blocking and
+    session-validated recovery using a removed deterministic fixture.
 
 ### Pending Batch B browser acceptance
 
 The in-chat browser still cannot connect to the host Vite server. In an approved
 authenticated local browser, verify:
 
-1. offline startup at a protected route;
-2. disconnect while a read-only page is open;
-3. automatic reconnect, session validation and current-page read refresh;
-4. backend stopped while browser connectivity remains online;
-5. request timeout, 401 expiry, 403 denial and 429 provider limit messages;
-6. logout/account switching with no prior-account content flash;
-7. Knowledge Base and two-character repository suggestions after recovery;
-8. publication uncertainty still offers reconciliation and never auto-publishes;
-9. keyboard focus, mobile layout and reduced motion for the connectivity state.
+1. physical Wi-Fi loss as an additional confirmation of the deterministic
+   rendered-browser offline acceptance;
+2. backend stopped while browser connectivity remains online;
+3. request timeout, 401 expiry, 403 denial and 429 provider limit messages;
+4. logout/account switching with no prior-account content flash;
+5. Knowledge Base and two-character repository suggestions after recovery;
+6. publication uncertainty still offers reconciliation and never auto-publishes;
+7. keyboard focus, mobile layout and reduced motion for the connectivity state.
 
 Record real network evidence and screenshots. Do not treat source tests as a
 substitute for this browser acceptance.

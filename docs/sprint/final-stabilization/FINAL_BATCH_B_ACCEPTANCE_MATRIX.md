@@ -3,9 +3,10 @@
 | Requirement | Status | Evidence / remaining action |
 |---|---:|---|
 | Continue on stabilization branch | PASS | `codex/final-stabilization-release` |
-| Offline protected-app startup | PASS | gate prevents protected app mount until connection/session check |
-| Disconnect during use | PASS | browser event produces full-page inert overlay without logout |
-| Reconnect session revalidation | PASS | `/auth/me`, session-version guard, then active-read refresh |
+| Offline protected-app startup | PASS | rendered browser gate blocks protected app when both independent reachability probes fail |
+| Disconnect during use | PASS | rendered browser heartbeat produces full-page inert overlay without logout even without an offline event |
+| Reconnect session revalidation | PASS | rendered browser restores only after reachability and `/auth/me`, then refreshes active reads |
+| False-positive connectivity probe | PASS | fallback success keeps connection online when only the primary probe is blocked |
 | Backend unreachable distinction | PASS | online no-response maps to backend-unavailable state |
 | Timeout distinction | PASS | Axios/408/504 timeout classification and safe Retry |
 | GitHub/Gemini upstream distinction | PASS | sanitized backend codes/messages preserved by shared classifier |
@@ -26,12 +27,13 @@
 | Publication ambiguous outcome safety | PASS | 3 persisted API safety tests; reconciliation unchanged |
 | HTTP 402 billing preservation | PASS | frontend regression retained in 196-test suite |
 | HTTP 403 and 429 behavior | PASS | 403 uses access-denied recovery; 429 preserves bounded safe-read behavior |
-| Full frontend tests | PASS | 196 passed |
+| Full frontend tests | PASS | 197 passed |
 | Focused backend tests | PASS | 24 passed |
 | Production build | PASS | completed successfully |
 | ESLint | PASS | completed successfully |
 | Python compilation | PASS | completed successfully |
-| Authenticated browser acceptance | BLOCKED | in-chat browser could not reach host Vite server |
+| Offline gate browser acceptance | PASS | actual Vite `/dashboard` rendered offline startup, mid-session blocking and recovery with a deterministic auth fixture |
+| Wider authenticated browser matrix | BLOCKED | physical Wi-Fi toggle, real provider limits, account switching and ambiguous publication remain pending |
 
-Overall verdict: **PARTIAL ACCEPTANCE**. No automated or persisted safety test is
-failing; real browser network-transition evidence remains unavailable.
+Overall verdict: **PARTIAL ACCEPTANCE**. The reported offline-gate regression is
+fixed and browser-verified; unrelated wider Batch B browser scenarios remain.

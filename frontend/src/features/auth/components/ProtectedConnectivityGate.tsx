@@ -19,7 +19,14 @@ import {
   initialConnectivityPhase,
   type ConnectivityPhase,
 } from "../utils/connectivityState";
+import { probeInternetReachability } from "../utils/connectivityProbe";
 import "../styles/connectivity.css";
+
+const CONNECTIVITY_HEARTBEAT_MS = 10_000;
+const CONFIGURED_PROBE_URLS = (import.meta.env.VITE_CONNECTIVITY_PROBE_URLS as string | undefined)
+  ?.split(",")
+  .map((url) => url.trim())
+  .filter(Boolean);
 
 function browserIsOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine;
@@ -67,7 +74,14 @@ function ConnectivityState({
     tabIndex={-1}
   >
     <div className="connectivity-state__card">
-      <span className="connectivity-state__icon" aria-hidden="true"><Icon className={working ? "is-spinning" : undefined} /></span>
+      <div className="connectivity-state__visual" aria-hidden="true">
+        <i className="connectivity-state__orbit connectivity-state__orbit--outer" />
+        <i className="connectivity-state__orbit connectivity-state__orbit--inner" />
+        <i className="connectivity-state__node connectivity-state__node--one" />
+        <i className="connectivity-state__node connectivity-state__node--two" />
+        <i className="connectivity-state__node connectivity-state__node--three" />
+        <span className="connectivity-state__icon"><Icon className={working ? "is-spinning" : undefined} /></span>
+      </div>
       <span className="connectivity-state__eyebrow">Network &amp; session safety</span>
       <h1>{title}</h1>
       <p>{description}</p>
@@ -90,7 +104,9 @@ export function ProtectedConnectivityGate({ children }: PropsWithChildren) {
   const [hasConnected, setHasConnected] = useState(profileStatus === "ready");
   const requestId = useRef(0);
   const validationPromise = useRef<Promise<void> | null>(null);
+  const probeController = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  const phaseRef = useRef(phase);
   const contentRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef<HTMLElement>(null);
 
@@ -102,9 +118,12 @@ export function ProtectedConnectivityGate({ children }: PropsWithChildren) {
     window.location.assign("/login?reason=session-expired");
   }, []);
 
-  const validateConnection = useCallback((recovery: boolean) => {
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
+
+  const validateConnection = useCallback((recovery: boolean, silent = false) => {
     if (!browserIsOnline()) {
       requestId.current += 1;
+      probeController.current?.abort();
       validationPromise.current = null;
       setPhase("offline");
       setMessage(null);
@@ -114,11 +133,30 @@ export function ProtectedConnectivityGate({ children }: PropsWithChildren) {
 
     const context = ++requestId.current;
     const sessionVersion = useAuthStore.getState().sessionVersion;
-    setPhase(recovery ? "reconnecting" : "checking");
-    setMessage(null);
+    const controller = new AbortController();
+    probeController.current?.abort();
+    probeController.current = controller;
+    if (!silent) {
+      setPhase(recovery ? "reconnecting" : "checking");
+      setMessage(null);
+    }
 
-    const validation = getCurrentUser()
+    const validation = probeInternetReachability({
+      browserOnline: browserIsOnline(),
+      signal: controller.signal,
+      urls: CONFIGURED_PROBE_URLS?.length ? CONFIGURED_PROBE_URLS : undefined,
+    })
+      .then(async (internetReachable) => {
+        if (!mounted.current || context !== requestId.current) return null;
+        if (!internetReachable) {
+          setPhase("offline");
+          setMessage(null);
+          return null;
+        }
+        return getCurrentUser();
+      })
       .then(async (profile) => {
+        if (!profile) return;
         if (!mounted.current || context !== requestId.current) return;
         const auth = useAuthStore.getState();
         if (!auth.isAuthenticated || auth.sessionVersion !== sessionVersion) return;
@@ -143,7 +181,10 @@ export function ProtectedConnectivityGate({ children }: PropsWithChildren) {
         setMessage(classification.message);
       })
       .finally(() => {
-        if (context === requestId.current) validationPromise.current = null;
+        if (context === requestId.current) {
+          validationPromise.current = null;
+          if (probeController.current === controller) probeController.current = null;
+        }
       });
     validationPromise.current = validation;
     return validation;
@@ -151,23 +192,39 @@ export function ProtectedConnectivityGate({ children }: PropsWithChildren) {
 
   useEffect(() => {
     mounted.current = true;
-    if (phase !== "online") void validateConnection(false);
+    void validateConnection(false);
 
     const handleOffline = () => {
       requestId.current += 1;
+      probeController.current?.abort();
       validationPromise.current = null;
       setPhase("offline");
       setMessage(null);
     };
     const handleOnline = () => { void validateConnection(true); };
+    const validateVisibleConnection = () => {
+      if (document.visibilityState === "visible") {
+        void validateConnection(phaseRef.current !== "online", phaseRef.current === "online");
+      }
+    };
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
+    window.addEventListener("focus", validateVisibleConnection);
+    document.addEventListener("visibilitychange", validateVisibleConnection);
+    const heartbeat = window.setInterval(
+      () => void validateConnection(phaseRef.current !== "online", phaseRef.current === "online"),
+      CONNECTIVITY_HEARTBEAT_MS,
+    );
     return () => {
       mounted.current = false;
       requestId.current += 1;
+      probeController.current?.abort();
       validationPromise.current = null;
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("focus", validateVisibleConnection);
+      document.removeEventListener("visibilitychange", validateVisibleConnection);
+      window.clearInterval(heartbeat);
     };
     // The gate intentionally validates once per protected-shell mount. Later
     // validation is driven by browser connectivity events or explicit Retry.
