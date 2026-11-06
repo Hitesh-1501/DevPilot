@@ -30,6 +30,19 @@ class RepositoryContext:
 
 
 @dataclass(frozen=True)
+class ReusableKnowledgeExcerpt:
+    """Explicitly selected, bounded and untrusted reviewed evidence."""
+
+    knowledge_id: str
+    citation: str
+    issue_title: str
+    solution_summary: str
+    lessons: tuple[str, ...] = ()
+    source_alignment: str = "unavailable"
+    source_revision: str | None = None
+
+
+@dataclass(frozen=True)
 class IssueAnalysisContext:
     """Everything the Issue Analyzer agent needs to analyze one issue.
 
@@ -50,6 +63,7 @@ class IssueAnalysisContext:
     issue_author_login: str | None
 
     comments: list[IssueComment] = field(default_factory=list)
+    reusable_knowledge: list[ReusableKnowledgeExcerpt] = field(default_factory=list)
 
 
 def build_issue_analysis_context(
@@ -67,6 +81,7 @@ def build_issue_analysis_context(
     issue_labels: list[str],
     issue_author_login: str | None,
     comments: list[IssueComment] | None = None,
+    reusable_knowledge: list[ReusableKnowledgeExcerpt] | None = None,
 ) -> IssueAnalysisContext:
     """Assemble an ``IssueAnalysisContext`` from plain field values.
 
@@ -94,4 +109,37 @@ def build_issue_analysis_context(
         issue_labels=issue_labels,
         issue_author_login=issue_author_login,
         comments=comments or [],
+        reusable_knowledge=reusable_knowledge or [],
     )
+
+
+def build_reusable_knowledge_excerpts(
+    values: list[dict] | None,
+) -> list[ReusableKnowledgeExcerpt]:
+    """Re-validate persisted/API reuse payloads at the AI boundary."""
+
+    excerpts: list[ReusableKnowledgeExcerpt] = []
+    for value in (values or [])[:3]:
+        if not isinstance(value, dict):
+            continue
+        knowledge_id = str(value.get("knowledge_id") or "")[:36]
+        evidence_digest = str(value.get("evidence_digest") or "")[:64]
+        issue = value.get("issue") if isinstance(value.get("issue"), dict) else {}
+        solution = str(value.get("solution_summary") or "").strip()[:800]
+        if not knowledge_id or not evidence_digest or not solution:
+            continue
+        lessons = tuple(
+            str(item.get("text") or "").strip()[:200]
+            for item in (value.get("lessons") or [])[:2]
+            if isinstance(item, dict) and str(item.get("text") or "").strip()
+        )
+        excerpts.append(ReusableKnowledgeExcerpt(
+            knowledge_id=knowledge_id,
+            citation=f"knowledge:{knowledge_id}@{evidence_digest[:12]}",
+            issue_title=str(issue.get("title") or "Prior reviewed issue")[:200],
+            solution_summary=solution,
+            lessons=lessons,
+            source_alignment=str(value.get("source_alignment") or "unavailable")[:32],
+            source_revision=(str(value.get("source_revision"))[:64] if value.get("source_revision") else None),
+        ))
+    return excerpts

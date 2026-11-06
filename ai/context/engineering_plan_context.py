@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ai.context.issue_context import RepositoryContext
+from ai.context.issue_context import RepositoryContext, ReusableKnowledgeExcerpt
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ class EngineeringPlanContext:
     analysis_severity: str
     analysis_affected_areas: list[str] = field(default_factory=list)
     analysis_recommendations: list[str] = field(default_factory=list)
+    reusable_knowledge: list[ReusableKnowledgeExcerpt] = field(default_factory=list)
 
 
 def build_engineering_plan_context(
@@ -39,6 +40,7 @@ def build_engineering_plan_context(
     analysis_severity: str,
     analysis_affected_areas: list[str] | None = None,
     analysis_recommendations: list[str] | None = None,
+    reusable_knowledge: list[ReusableKnowledgeExcerpt] | None = None,
 ) -> EngineeringPlanContext:
     """Assemble an ``EngineeringPlanContext`` from plain field values.
 
@@ -58,4 +60,5 @@ def build_engineering_plan_context(
         analysis_severity=analysis_severity,
         analysis_affected_areas=analysis_affected_areas or [],
         analysis_recommendations=analysis_recommendations or [],
+        reusable_knowledge=reusable_knowledge or [],
     )

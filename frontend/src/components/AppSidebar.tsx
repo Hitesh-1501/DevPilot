@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { BarChart3, Bell, CircleAlert, FolderOpen, House, MoreVertical, Settings, Workflow } from "lucide-react";
+import { BarChart3, Bell, BookOpenCheck, CircleAlert, FolderOpen, House, MoreVertical, Settings, Workflow } from "lucide-react";
 import logoSrc from "../assets/devpilot-logo.png";
 import { useProfileStore } from "../features/auth/store/profileStore";
 
@@ -9,6 +9,7 @@ const navigation = [
   { label: "Issues", to: "/issues", icon: CircleAlert },
   { label: "AI Workflow", to: "/engineering-plan", icon: Workflow },
   { label: "Reports", to: "/reports", icon: BarChart3 },
+  { label: "Knowledge Base", to: "/knowledge", icon: BookOpenCheck },
   { label: "Notifications", to: "/notifications", icon: Bell },
   { label: "Settings", to: "/settings", icon: Settings },
 ];

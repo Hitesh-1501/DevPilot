@@ -111,6 +111,14 @@ class IssueAnalysis(Base):
         default=list,
     )
 
+    # Explicitly selected, bounded public knowledge. This contains citations and
+    # redacted summaries only; it is untrusted context, never authorization.
+    reusable_knowledge: Mapped[list[dict]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+    )
+
     confidence: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,

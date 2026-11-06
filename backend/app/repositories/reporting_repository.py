@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.models.github_account import GitHubAccount
-from app.models.publication import WorkflowReviewDecision
+from app.models.publication import WorkflowDocumentationDraft, WorkflowReviewDecision
 from app.models.reporting import SolutionKnowledge, WorkflowReportArtifact
 from app.models.repository import Repository
 from app.models.workflow import WorkflowRun
@@ -56,10 +56,14 @@ class ReportingRepository:
                 raise
             return existing
 
-    async def approved_review(self, workflow_id: uuid.UUID) -> WorkflowReviewDecision | None:
+    async def review_decision(self, workflow_id: uuid.UUID) -> WorkflowReviewDecision | None:
         return (await self.db.execute(select(WorkflowReviewDecision).where(
             WorkflowReviewDecision.workflow_id == workflow_id,
-            WorkflowReviewDecision.decision == "approved",
+        ))).scalar_one_or_none()
+
+    async def documentation_draft(self, workflow_id: uuid.UUID) -> WorkflowDocumentationDraft | None:
+        return (await self.db.execute(select(WorkflowDocumentationDraft).where(
+            WorkflowDocumentationDraft.workflow_id == workflow_id,
         ))).scalar_one_or_none()
 
     async def knowledge_for_report(self, report_id: uuid.UUID) -> SolutionKnowledge | None:
@@ -86,10 +90,13 @@ class ReportingRepository:
             SolutionKnowledge.repository_id == repository_id,
             GitHubAccount.user_id == user_id,
             Repository.availability_status == "available",
+            func.lower(Repository.visibility) == "public",
         ]
         if terms:
             filters.append(or_(*[
-                func.lower(SolutionKnowledge.title + " " + SolutionKnowledge.summary).contains(term)
+                func.lower(SolutionKnowledge.title + " " + SolutionKnowledge.summary).contains(
+                    term, autoescape=True
+                )
                 for term in terms
             ]))
         result = await self.db.execute(

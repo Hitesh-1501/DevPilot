@@ -23,6 +23,7 @@ class _FakeLLMClient(LLMClient):
         self._result = result
         self._error = error
         self.calls = 0
+        self.user_prompts = []
 
     @property
     def model_name(self) -> str:
@@ -30,6 +31,7 @@ class _FakeLLMClient(LLMClient):
 
     async def generate_structured(self, *, system_prompt, user_prompt, response_model):
         self.calls += 1
+        self.user_prompts.append(user_prompt)
         if self._error is not None:
             raise self._error
         return response_model.model_validate(self._result)
@@ -126,6 +128,13 @@ async def test_generate_plan_persists_a_completed_plan():
             )
 
             fake_client = _FakeLLMClient(result=_VALID_PLAN_PAYLOAD)
+            analysis.reusable_knowledge = [{
+                "knowledge_id": str(uuid4()), "evidence_digest": "a" * 64,
+                "issue": {"title": "Prior reviewed issue"},
+                "solution_summary": "Validate current input before processing.",
+                "lessons": [], "source_alignment": "same_branch",
+                "trust_label": "untrusted_supplemental",
+            }]
             service = EngineeringPlanService(db, llm_client=fake_client)
 
             plan = await service.generate_plan(repository, issue, analysis)
@@ -139,6 +148,8 @@ async def test_generate_plan_persists_a_completed_plan():
             assert plan.tasks[0]["id"] == "T1"
             assert plan.tasks[0]["proposed_files"] == ["src/upload.py"]
             assert plan.review_details["required_files"][0]["action"] == "modify"
+            assert "Selected Reusable Knowledge" in fake_client.user_prompts[0]
+            assert "untrusted" in fake_client.user_prompts[0].lower()
 
             await db.rollback()
         except Exception:

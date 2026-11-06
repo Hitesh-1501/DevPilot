@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowRight, BrainCircuit, ChevronRight, ClipboardList, Eye, FileSearch, Layers, Lightbulb, ListChecks, LockKeyhole, Play, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpenCheck, BrainCircuit, ChevronRight, ClipboardList, Eye, FileSearch, Layers, Lightbulb, ListChecks, LockKeyhole, Play, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { getIssue, type Issue } from "../api/issuesApi";
 import { acceptPrivateAIDataAuthorization, analyzeIssue, getPrivateAIDataAuthorization, listAnalyses, type IssueAnalysis, type PrivateAIDataAuthorization } from "../api/analysisApi";
 import { generateEngineeringPlan, listEngineeringPlans, type EngineeringPlan } from "../api/engineeringPlanApi";
@@ -11,6 +11,7 @@ import { IssueMarkdown } from "../components/IssueMarkdown";
 import { PlanGenerationState } from "../components/PlanGenerationState";
 import { AIWorkingState } from "../../../components/AIWorkingState";
 import { PlanningWorkspaceSkeleton } from "../components/PlanningWorkspaceSkeleton";
+import { SimilarSolutionsPanel } from "../components/SimilarSolutionsPanel";
 import "../styles/issues-shared.css";
 import "../styles/section-05.css";
 
@@ -36,6 +37,8 @@ export default function AIAnalysisPage() {
   const [planError, setPlanError] = useState<string | null>(null);
   const [privateAuthorization, setPrivateAuthorization] = useState<PrivateAIDataAuthorization | null>(null);
   const [authorizingPrivateData, setAuthorizingPrivateData] = useState(false);
+  const [reusableKnowledgeIds, setReusableKnowledgeIds] = useState<string[]>([]);
+  const applyReusableKnowledge = useCallback((knowledgeIds: string[]) => setReusableKnowledgeIds(knowledgeIds), []);
 
   useEffect(() => {
     let mounted = true;
@@ -46,6 +49,7 @@ export default function AIAnalysisPage() {
     setPlanError(null);
     setPrivateAuthorization(null);
     setAuthorizingPrivateData(false);
+    setReusableKnowledgeIds([]);
     Promise.all([
       getIssue(repositoryId, Number(issueNumber)),
       listAnalyses(repositoryId, Number(issueNumber)),
@@ -79,7 +83,7 @@ export default function AIAnalysisPage() {
         setAnalyzeError("Review and accept the private AI data disclosure before running analysis.");
         return;
       }
-      const result = await analyzeIssue(repositoryId, Number(issueNumber), privateAuthorization?.authorization_id ?? null);
+      const result = await analyzeIssue(repositoryId, Number(issueNumber), privateAuthorization?.authorization_id ?? null, reusableKnowledgeIds);
       if (context !== requestContext.current) return;
       setHistory((previous) => [result, ...previous.filter((item) => item.id !== result.id)]);
       setParams({ analysis: result.id });
@@ -180,6 +184,7 @@ export default function AIAnalysisPage() {
         {privateAuthorization.accepted ? <small>Authorization is bound to this DevPilot user, GitHub account, repository and configured provider{privateAuthorization.accepted_at ? ` · ${new Date(privateAuthorization.accepted_at).toLocaleString()}` : ""}.</small> : <button type="button" className="section05-button section05-button--primary" onClick={acceptPrivateDisclosure} disabled={authorizingPrivateData || analyzing || planning}><ShieldCheck size={17} />{authorizingPrivateData ? "Saving authorization…" : "I understand and authorize"}</button>}
       </div>
     </section>}
+    {!planning && !running && <SimilarSolutionsPanel key={`${repositoryId}:${issueNumber}:${reload}`} repositoryId={repositoryId} issueNumber={Number(issueNumber)} disabled={analyzing || planning || (privateAuthorization?.required && !privateAuthorization.accepted)} onApplied={applyReusableKnowledge} />}
     {planning && <PlanGenerationState source="analysis" />}
     {!planning && running && <AIWorkingState heading="Analyzing repository issue" description="The AI request is processing the synchronized issue context." detail={fixtureMode === "loading" ? "Deterministic development fixture; no AI provider was called." : "No completion percentage is supplied. Refresh can check the persisted result."} />}
     {failed && <div className="section05-error" role="alert"><AlertCircle size={34} /><div><h2>Analysis failed</h2><p>{failureMessage}</p><small>{fixtureMode === "error" ? "Deterministic development fixture; no AI provider was called." : analyzeError ? "Refresh to check for a newly saved run." : `Model: ${analysis?.model_used ?? "Unavailable"} · ${analysis?.created_at ? new Date(analysis.created_at).toLocaleString() : "No saved run time"}`}</small></div></div>}
@@ -197,6 +202,7 @@ export default function AIAnalysisPage() {
           <div className="section05-signals"><div className="section05-inset"><h3>Severity</h3><SeverityBadge severity={analysis.severity} /></div><div className="section05-inset"><h3>Confidence · AI self-assessment</h3><strong>{analysis.confidence == null ? "Not recorded" : `${Math.round(analysis.confidence * 100)}%`}</strong>{analysis.confidence != null && <progress max="1" value={analysis.confidence} aria-label="AI self-assessed confidence" />}</div></div>
           <div className="section05-inset"><h3><Lightbulb size={16} /> Possible Cause</h3><p>{analysis.possible_cause ?? "No cause returned."}</p><h3><Layers size={16} /> Affected Areas</h3><p className="section05-muted">AI suggestions only. Paths here have not been checked against the repository.</p><div className="section05-chips">{analysis.affected_areas.length ? analysis.affected_areas.map((area) => <span key={area}>{area}</span>) : <span>None identified</span>}</div></div>
           <div className="section05-inset"><h3><ListChecks size={16} /> Recommendations</h3>{analysis.recommendations.length ? <ol>{analysis.recommendations.map((item, index) => <li key={index}>{item}</li>)}</ol> : <p>No recommendations returned.</p>}</div>
+          {analysis.reusable_knowledge?.length > 0 && <div className="section05-inset section05-reused-knowledge"><h3><BookOpenCheck size={16} /> Reused solution evidence</h3><p className="section05-muted">Explicitly selected, untrusted supplemental context used by this saved analysis.</p><ul>{analysis.reusable_knowledge.map((item, index) => <li key={item.knowledge_id ?? index}><strong>{item.issue_number ? `#${item.issue_number} ` : ""}{item.issue_title ?? "Reviewed solution"}</strong><span>{item.score != null ? `${item.score}% deterministic match` : "Reviewed repository evidence"}</span><code>{item.evidence_digest?.slice(0, 12) ?? "evidence digest unavailable"}</code></li>)}</ul></div>}
           <p className="section05-source">Source: {analysis.model_used === "mock" ? "Deterministic mock; no AI provider called" : analysis.model_used}. Repository base: {analysis.source_branch ? `${analysis.source_branch} @ ${analysis.source_revision?.slice(0, 8) ?? "unverified"}` : "legacy record — not pinned"}. Confidence is not a measured probability or guarantee.</p>
         </> : null}
       </section>

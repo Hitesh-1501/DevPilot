@@ -33,6 +33,7 @@ import ReportDetailsPage from "../features/application/pages/ReportDetailsPage";
 import NotificationsPage from "../features/application/pages/NotificationsPage";
 import SettingsPage from "../features/application/pages/SettingsPage";
 import ProfilePage from "../features/application/pages/ProfilePage";
+import KnowledgeBasePage from "../features/knowledge/pages/KnowledgeBasePage";
 
 import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
@@ -283,6 +284,15 @@ function AppRoutes() {
           element={
             <ProtectedShell>
               <ReportDetailsPage />
+            </ProtectedShell>
+          }
+        />
+
+        <Route
+          path="/knowledge"
+          element={
+            <ProtectedShell>
+              <KnowledgeBasePage />
             </ProtectedShell>
           }
         />

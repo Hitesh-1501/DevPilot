@@ -18,6 +18,13 @@ export interface IssueAnalysis {
   recommendations: string[];
   confidence: number | null;
   error_message: string | null;
+  reusable_knowledge: Array<{
+    knowledge_id?: string;
+    issue_number?: number | null;
+    issue_title?: string;
+    score?: number;
+    evidence_digest?: string;
+  }>;
   created_at: string;
 }
 
@@ -59,10 +66,14 @@ export const analyzeIssue = async (
   repositoryId: string,
   issueNumber: number,
   privateAIAuthorizationId: string | null = null,
+  reusableKnowledgeIds: string[] = [],
 ): Promise<IssueAnalysis> => {
   const { data } = await authenticatedClient.post<IssueAnalysis>(
     `/github/repositories/${repositoryId}/issues/${issueNumber}/analyze`,
-    { private_ai_authorization_id: privateAIAuthorizationId },
+    {
+      private_ai_authorization_id: privateAIAuthorizationId,
+      reusable_knowledge_ids: reusableKnowledgeIds,
+    },
     { timeout: 70000 },
   );
   return data;

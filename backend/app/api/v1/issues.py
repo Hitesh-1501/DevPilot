@@ -52,6 +52,11 @@ from app.schemas.issue_analysis import (
     PrivateAIDataAuthorizationRequest,
     PrivateAIDataAuthorizationResponse,
 )
+from app.schemas.reporting import (
+    ReusableKnowledgeContextResponse,
+    ReusableKnowledgeSelectionRequest,
+    SimilarSolutionListResponse,
+)
 from app.services.private_ai_authorization_service import (
     PRIVATE_AI_DATA_CATEGORIES,
     PrivateAIDataAuthorizationService,
@@ -59,6 +64,7 @@ from app.services.private_ai_authorization_service import (
     configured_ai_provider_is_external,
 )
 from app.services.private_repository_access_service import PrivateRepositoryAccessService
+from app.services.knowledge_reuse_service import KnowledgeReuseService
 from github.issues.fetcher import IssueFetcher
 from github.repositories.tree import RepositoryTreeFetcher
 from github.utils.exceptions import (
@@ -493,6 +499,72 @@ async def get_private_ai_disclosure(
     )
 
 
+@router.get(
+    "/repositories/{repository_id}/issues/{issue_number}/similar-solutions",
+    response_model=SimilarSolutionListResponse,
+    summary="Find deterministic reviewed solutions for similar issues",
+)
+async def find_similar_issue_solutions(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(default=5, ge=1, le=10),
+) -> SimilarSolutionListResponse:
+    repository, github_account = await _get_owned_repository(db, current_user, repository_id)
+    _require_repository_available(repository, github_account)
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+    latest = await IssueAnalysisService(db).get_latest_analysis(issue.id)
+    candidates = await KnowledgeReuseService(db).similar(
+        user_id=current_user.id,
+        repository=repository,
+        issue=issue,
+        source_branch=latest.source_branch if latest else None,
+        source_revision=latest.source_revision if latest else None,
+        limit=limit,
+    )
+    return SimilarSolutionListResponse(
+        issue_id=issue.id,
+        repository_id=repository.id,
+        candidates=candidates,
+        limit=limit,
+        minimum_semantic_score=KnowledgeReuseService.MIN_SEMANTIC_SCORE,
+    )
+
+
+@router.post(
+    "/repositories/{repository_id}/issues/{issue_number}/reusable-context",
+    response_model=ReusableKnowledgeContextResponse,
+    summary="Explicitly select reviewed solution context without running AI",
+)
+async def select_reusable_issue_context(
+    repository_id: uuid.UUID,
+    issue_number: int,
+    request: ReusableKnowledgeSelectionRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> ReusableKnowledgeContextResponse:
+    repository, github_account = await _get_owned_repository(db, current_user, repository_id)
+    _require_repository_available(repository, github_account)
+    issue = await _get_synced_issue(db, repository_id, issue_number)
+    latest = await IssueAnalysisService(db).get_latest_analysis(issue.id)
+    selected, reusable, characters = await KnowledgeReuseService(db).select(
+        user_id=current_user.id,
+        repository=repository,
+        issue=issue,
+        knowledge_ids=request.knowledge_ids,
+        source_branch=latest.source_branch if latest else None,
+        source_revision=latest.source_revision if latest else None,
+    )
+    return ReusableKnowledgeContextResponse(
+        issue_id=issue.id,
+        repository_id=repository.id,
+        selected=selected,
+        reusable_knowledge=reusable,
+        context_characters=characters,
+    )
+
+
 @router.post(
     "/repositories/{repository_id}/issues/{issue_number}/analyze",
     response_model=IssueAnalysisResponse,
@@ -554,6 +626,16 @@ async def analyze_repository_issue(
         ) from error
 
     comments: list[IssueComment] = []
+    reusable_knowledge: list[dict] = []
+    if request and request.reusable_knowledge_ids:
+        _, reusable_knowledge, _ = await KnowledgeReuseService(db).select(
+            user_id=current_user.id,
+            repository=repository,
+            issue=issue,
+            knowledge_ids=request.reusable_knowledge_ids,
+            source_branch=source_identity.branch,
+            source_revision=source_identity.revision,
+        )
     try:
         fetcher = IssueFetcher(github_client)
 
@@ -598,6 +680,7 @@ async def analyze_repository_issue(
         source_branch=source_identity.branch,
         source_revision=source_identity.revision,
         private_ai_authorization_id=authorization.id if authorization else None,
+        reusable_knowledge=reusable_knowledge,
     )
 
     await db.commit()
