@@ -2,9 +2,10 @@
 
 ## Working branch
 
-All stabilization work remains on `codex/final-stabilization-release`, based on
-the reviewed `develop` commit `988ce44`. No commit, push, merge, release, or
-deployment has been performed.
+All stabilization work remains on `codex/final-stabilization-release`, originally
+based on reviewed `develop` commit `988ce44`. Batch B began from the existing
+Batch A revision `f01f747`. This Batch B pass performed no commit, push, merge,
+release, or deployment.
 
 ## Batch A completed scope
 
@@ -35,8 +36,37 @@ the only outstanding Batch A acceptance work:
 4. Record real screenshots and network evidence. Do not count source inspection
    or production build output as browser evidence.
 
+## Batch B completed scope
+
+1. Protected application offline/reconnecting/backend-unavailable/access-denied gate.
+2. Ordered session revalidation before reconnect read refresh.
+3. Non-replaying mutation defaults and bounded safe-query retry behavior.
+4. OAuth callback recovery without incorrect onboarding fallback.
+5. Login offline prevention and existing session-expiry preservation.
+6. Knowledge Base/repository read refresh after secure recovery.
+7. Abort/stale response handling for repository request lifecycles.
+8. Deterministic auth/provider/publication safety regression coverage.
+
+### Pending Batch B browser acceptance
+
+The in-chat browser still cannot connect to the host Vite server. In an approved
+authenticated local browser, verify:
+
+1. offline startup at a protected route;
+2. disconnect while a read-only page is open;
+3. automatic reconnect, session validation and current-page read refresh;
+4. backend stopped while browser connectivity remains online;
+5. request timeout, 401 expiry, 403 denial and 429 provider limit messages;
+6. logout/account switching with no prior-account content flash;
+7. Knowledge Base and two-character repository suggestions after recovery;
+8. publication uncertainty still offers reconciliation and never auto-publishes;
+9. keyboard focus, mobile layout and reduced motion for the connectivity state.
+
+Record real network evidence and screenshots. Do not treat source tests as a
+substitute for this browser acceptance.
+
 ## Future stabilization batches
 
-Do not begin Batch B or release preparation without explicit user authorization.
+Do not begin Batch C or release preparation without explicit user authorization.
 When authorized, preserve this branch and the current scoped changes, review the
 working tree first, and address only newly approved and reproduced defects.

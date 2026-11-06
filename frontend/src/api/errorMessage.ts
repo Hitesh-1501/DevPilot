@@ -6,7 +6,7 @@ interface ApiErrorBody {
   detail?: string;
 }
 
-export type ApiErrorKind = "offline" | "network" | "timeout" | "unauthorized" | "forbidden" | "billing" | "rate_limit" | "server" | "domain" | "unknown";
+export type ApiErrorKind = "offline" | "aborted" | "network" | "timeout" | "unauthorized" | "forbidden" | "billing" | "rate_limit" | "server" | "domain" | "unknown";
 
 export interface ApiErrorClassification {
   kind: ApiErrorKind;
@@ -24,6 +24,7 @@ export function classifyApiError(error: unknown, fallback: string, options: { on
   const online = options.online ?? (typeof navigator === "undefined" || typeof navigator.onLine !== "boolean" || navigator.onLine);
   if (!online) return { kind: "offline", message: "You are offline. Reconnect, then try again.", status: null, retryable: true };
   if (!axios.isAxiosError<ApiErrorBody>(error)) return { kind: "unknown", message: fallback, status: null, retryable: false };
+  if (error.code === "ERR_CANCELED") return { kind: "aborted", message: "The request was cancelled.", status: error.response?.status ?? null, retryable: false };
   if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") return { kind: "timeout", message: "The request timed out. Check the saved state before trying again.", status: error.response?.status ?? null, retryable: true };
   if (!error.response) return { kind: "network", message: "DevPilot could not reach the server. Check your connection and try again.", status: null, retryable: true };
 
