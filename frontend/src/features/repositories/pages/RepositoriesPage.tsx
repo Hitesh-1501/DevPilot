@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown, Code2, FolderGit2, GitBranch, LockKeyhole, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Code2, FolderGit2, GitBranch, LockKeyhole, RefreshCw } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -14,6 +14,7 @@ import {
 } from "../../onboarding/api/githubApi";
 import { EmptyState, ErrorState } from "../../issues/components/AsyncState";
 import { formatTimeAgo } from "../../issues/utils/formatTime";
+import { RepositorySearchBox } from "../components/RepositorySearchBox";
 import "../styles/repositories.css";
 
 const PAGE_SIZE = 12;
@@ -242,20 +243,18 @@ export default function RepositoriesPage() {
       </header>
 
       <div className="repositories-toolbar">
-      <form
+      <RepositorySearchBox
         className="repositories-search"
-        onSubmit={(event) => {
-          event.preventDefault();
+        value={searchInput}
+        onValueChange={setSearchInput}
+        onSubmit={(nextSearch) => {
           setPage(1);
-          const nextSearch = searchInput.trim();
           setSearch(nextSearch);
           setSearchParams(nextSearch ? { search: nextSearch } : {});
         }}
-      >
-        <Search size={18} aria-hidden="true" />
-        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search repositories..." aria-label="Search repositories" />
-        <button type="submit">Search</button>
-      </form>
+        onSelect={(repository) => navigate(`/repositories/${repository.id}`)}
+        placeholder="Search repositories..."
+      />
       <RepositoryFilterMenu icon={<LockKeyhole size={16} />} label="Filter by visibility" value={visibility} options={[{ value: "", label: "All visibility" }, { value: "public", label: "Public" }, { value: "private", label: "Private" }]} onChange={(nextValue) => { setVisibility(nextValue); setPage(1); }} />
       <RepositoryFilterMenu icon={<Code2 size={16} />} label="Filter by language" value={language} options={[{ value: "", label: "All languages" }, ...languages.map((item) => ({ value: item, label: item }))]} onChange={(nextValue) => { setLanguage(nextValue); setPage(1); }} />
       </div>
