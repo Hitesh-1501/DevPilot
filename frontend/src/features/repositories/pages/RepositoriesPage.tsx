@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { classifyApiError, getApiErrorCode, getApiErrorMessage } from "../../../api/errorMessage";
 import { queryClient } from "../../../app/queryClient";
 import { profileQueryKeys } from "../../application/hooks/useProfileData";
+import { CONNECTION_RESTORED_EVENT } from "../../auth/utils/connectivityState";
 import {
   getRepositories,
   getAllStoredRepositories,
@@ -148,6 +149,8 @@ function RepositoryListSkeleton() {
 
 export default function RepositoriesPage() {
   const navigate = useNavigate();
+  const loadRequestId = useRef(0);
+  const loadController = useRef<AbortController | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const querySearch = searchParams.get("search") ?? "";
   const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
@@ -180,21 +183,43 @@ export default function RepositoriesPage() {
   }, [querySearch]);
 
   const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const context = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await getRepositories(page, PAGE_SIZE, search, { visibility: visibility || undefined, language: language || undefined });
+      const response = await getRepositories(
+        page,
+        PAGE_SIZE,
+        search,
+        { visibility: visibility || undefined, language: language || undefined },
+        { signal: controller.signal },
+      );
+      if (context !== loadRequestId.current) return;
       setRepositories(response.repositories);
       setPagination({ has_next: response.pagination.has_next, has_previous: response.pagination.has_previous, total_count: response.pagination.total_count ?? 0 });
     } catch (loadError) {
+      if (context !== loadRequestId.current || controller.signal.aborted) return;
       setError(getApiErrorMessage(loadError, "Unable to load repositories."));
     } finally {
-      setLoading(false);
+      if (context === loadRequestId.current) setLoading(false);
     }
   }, [page, search, visibility, language]);
 
   useEffect(() => {
     void load();
+    return () => {
+      loadRequestId.current += 1;
+      loadController.current?.abort();
+    };
+  }, [load]);
+
+  useEffect(() => {
+    const handleRecovery = () => { void load(); };
+    window.addEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
+    return () => window.removeEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
   }, [load]);
 
   const handleSync = async () => {

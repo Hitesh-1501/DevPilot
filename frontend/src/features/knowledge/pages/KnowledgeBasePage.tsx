@@ -19,6 +19,7 @@ import {
 
 import { classifyApiError, getApiErrorCode } from "../../../api/errorMessage";
 import { getAllStoredRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
+import { CONNECTION_RESTORED_EVENT } from "../../auth/utils/connectivityState";
 import { searchKnowledge, type KnowledgeItem, type KnowledgeLesson, type KnowledgeProvenance } from "../api/knowledgeApi";
 import "../styles/knowledge.css";
 
@@ -177,6 +178,16 @@ export default function KnowledgeBasePage() {
     setQueryInput(urlQuery);
     void runSearch(urlQuery, false);
   }, [privateBlocked, repositoriesState, repositoryId, runSearch, selectedRepository, unavailable, urlQuery]);
+
+  useEffect(() => {
+    const handleRecovery = () => {
+      autoLoadedKey.current = null;
+      void loadRepositories();
+      if (repositoryId && !privateBlocked && !unavailable) void runSearch(urlQuery, false);
+    };
+    window.addEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
+    return () => window.removeEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
+  }, [loadRepositories, privateBlocked, repositoryId, runSearch, unavailable, urlQuery]);
 
   useEffect(() => () => {
     knowledgeRequestId.current += 1;

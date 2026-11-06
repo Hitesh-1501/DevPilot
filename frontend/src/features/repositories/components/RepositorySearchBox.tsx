@@ -10,6 +10,7 @@ import { AlertCircle, FolderGit2, LoaderCircle, Search } from "lucide-react";
 
 import { classifyApiError } from "../../../api/errorMessage";
 import { useProfileStore } from "../../auth/store/profileStore";
+import { CONNECTION_RESTORED_EVENT } from "../../auth/utils/connectivityState";
 import { getRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
 import {
   nextRepositorySuggestionIndex,
@@ -49,6 +50,7 @@ export function RepositorySearchBox({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [recoveryVersion, setRecoveryVersion] = useState(0);
   const normalized = value.trim();
 
   useEffect(() => {
@@ -105,12 +107,18 @@ export function RepositorySearchBox({
       if (debounceTimer.current !== null) window.clearTimeout(debounceTimer.current);
       debounceTimer.current = null;
     };
-  }, [accountId, normalized]);
+  }, [accountId, normalized, recoveryVersion]);
 
   useEffect(() => () => {
     requestId.current += 1;
     if (debounceTimer.current !== null) window.clearTimeout(debounceTimer.current);
     controller.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    const handleRecovery = () => setRecoveryVersion((current) => current + 1);
+    window.addEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
+    return () => window.removeEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
   }, []);
 
   useEffect(() => {
