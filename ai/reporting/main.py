@@ -10,7 +10,7 @@ from typing import Any
 
 
 class ReportingAgent:
-    schema_version = 1
+    schema_version = 2
 
     def render(self, evidence: dict[str, Any]) -> dict[str, Any]:
         tasks = evidence.get("tasks") or []
@@ -72,6 +72,8 @@ class ReportingAgent:
                 "status": publication.get("status", evidence.get("publication_status") or "pending"),
                 "pr_number": publication.get("pr_number"), "pr_url": publication.get("pr_url"),
             },
+            "human_review": evidence.get("human_review"),
+            "documentation": evidence.get("documentation"),
             "errors": evidence.get("errors") or [],
             "pending_steps": pending_steps,
             "provenance": evidence.get("provenance") or [],
