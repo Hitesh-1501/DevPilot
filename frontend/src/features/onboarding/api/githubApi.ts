@@ -143,10 +143,15 @@ export const getRepositories = async (
   perPage = 100,
   search?: string,
   filters?: { visibility?: string; language?: string },
+  request?: { signal?: AbortSignal; timeout?: number },
 ): Promise<RepositoriesResponse> => {
   const { data } = await authenticatedClient.get<RepositoriesResponse>(
     "/github/repositories",
-    { params: { page, per_page: perPage, search: search || undefined, visibility: filters?.visibility, language: filters?.language } },
+    {
+      params: { page, per_page: perPage, search: search || undefined, visibility: filters?.visibility, language: filters?.language },
+      signal: request?.signal,
+      timeout: request?.timeout,
+    },
   );
   return data;
 };
@@ -162,12 +167,13 @@ export const getRepository = async (
 
 export const getAllStoredRepositories = async (
   search?: string,
+  request?: { signal?: AbortSignal; timeout?: number },
 ): Promise<GitHubRepository[]> => {
   const repositories: GitHubRepository[] = [];
   let page = 1;
 
   while (true) {
-    const response = await getRepositories(page, 100, search);
+    const response = await getRepositories(page, 100, search, undefined, request);
     repositories.push(...response.repositories);
     if (!response.pagination?.has_next) break;
     page += 1;

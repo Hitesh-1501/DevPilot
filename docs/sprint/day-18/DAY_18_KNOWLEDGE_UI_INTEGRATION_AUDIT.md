@@ -117,3 +117,49 @@ Source/build tests passed, but actual authenticated screenshots and accessibilit
 **PARTIAL** overall: feature implementation, persisted contracts and deterministic regressions
 pass; authenticated browser and policy acceptance remain outstanding.
 
+## Post-acceptance repair: Knowledge loading lifecycle (2026-11-06)
+
+The `/knowledge` page could remain on its initial skeleton indefinitely. The repository lookup
+and knowledge search shared one request sequence guard. The knowledge effect incremented that
+guard immediately after mount, causing the repository response to be treated as stale; its
+guarded cleanup therefore never settled the repository-loading flag.
+
+The page now uses two independent, abortable request lifecycles and an explicit state model:
+
+- repository lookup: `loading`, `success`, `empty`, `error`, or `timeout`;
+- knowledge lookup: `loading`, `success`, `empty`, `error`, or `timeout`;
+- successful responses are filtered for usable knowledge records before selecting `success`;
+- an empty result renders a Knowledge Base illustration, explanation, and Refresh, Reports, and
+  Analyze Issue actions;
+- failures render a distinct error illustration and Retry action;
+- requests exceeding 12 seconds render a distinct timeout state and Retry action;
+- changing repositories or retrying aborts the superseded request, and late responses cannot
+  overwrite the current repository's state;
+- the skeleton is limited to the active initial request and cannot survive a settled outcome.
+
+The illustration is code-native and uses existing DevPilot icons/tokens, so no new raster asset
+or dependency was required.
+
+Additional files changed by this repair:
+
+- `frontend/src/features/onboarding/api/githubApi.ts`
+- `frontend/src/features/knowledge/api/knowledgeApi.ts`
+- `frontend/src/features/knowledge/pages/KnowledgeBasePage.tsx`
+- `frontend/src/features/knowledge/styles/knowledge.css`
+- `frontend/src/features/knowledge/day18KnowledgeUi.test.mjs`
+
+Repair verification:
+
+| Check | Result |
+|---|---|
+| Focused Knowledge lifecycle tests | 6 passed, 0 failed |
+| Full frontend Node suite | 189 passed, 0 failed |
+| Frontend production build | PASS; existing bundle-size warning only |
+| ESLint | PASS |
+| In-chat browser | BLOCKED: `ERR_CONNECTION_TIMED_OUT` reaching local Vite |
+
+Empty, error, timeout, valid-data, retry, request cancellation, and late-response behavior are
+covered by the deterministic frontend contracts and TypeScript build. Rendered authenticated
+browser acceptance remains pending because the in-chat browser cannot reach the workspace host;
+no desktop browser was controlled and no screenshot is claimed.
+

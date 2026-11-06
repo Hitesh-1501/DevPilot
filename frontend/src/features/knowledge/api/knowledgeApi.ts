@@ -82,10 +82,12 @@ export const searchKnowledge = async (
   repositoryId: string,
   query: string,
   limit = 10,
+  signal?: AbortSignal,
 ): Promise<KnowledgeSearchResponse> => {
   const { data } = await authenticatedClient.get<KnowledgeSearchResponse>("/knowledge", {
     params: { repository_id: repositoryId, query: query.trim(), limit },
-    timeout: 15000,
+    signal,
+    timeout: 12000,
   });
   return data;
 };
