@@ -41,24 +41,45 @@ never starts an agent or remote write.
 These are current authenticated application captures. More representative
 screens are available in [Current UI Screenshots](#current-ui-screenshots).
 
-## Why DevPilot?
+## Project vision and objectives
+
+The original vision for DevPilot is an **AI Engineering Execution Platform**:
+an engineering-first assistant that helps developers move from a GitHub issue to
+a reviewable, evidence-backed change while retaining human decision-making
+authority. The project is intended for software developers, student teams, and
+small engineering teams that need structured assistance without handing an AI
+unrestricted control of their repositories.
+
+The project objectives are to:
+
+- unify repository understanding, issue analysis, planning, implementation,
+  validation, documentation, and reporting in one traceable workflow;
+- make AI output explainable through source evidence, persisted decisions,
+  bounded task scope, and reviewable diffs;
+- preserve developer control through separate plan and publication approvals;
+- coordinate specialized agents without allowing an LLM to make authorization
+  or publication decisions; and
+- demonstrate a practical, secure multi-agent software-engineering system as a
+  final-year academic project.
+
+The [original Project Vision](docs/project/DevPilot_Project_Vision.pdf) describes
+the proposed platform and academic goals. Some original goals remain subject to
+the verification and policy limitations documented below; the
+[Implemented capabilities](#implemented-capabilities) table describes what is
+present in the current repository.
+
+## Problem statement
 
 AI coding tools often begin with code generation, while much of software
 engineering happens before and after code is written: understanding an unfamiliar
 repository, evaluating risk, coordinating dependent tasks, validating evidence,
 reviewing changes, and documenting decisions.
 
-DevPilot brings those activities into one persisted workflow:
-
-1. connect an authorized GitHub repository;
-2. synchronize and select an issue;
-3. create structured issue analysis and a versioned engineering plan;
-4. review and approve the exact plan and source revision;
-5. prepare repository evidence, tasks, and dependency-aware coordination;
-6. generate local, reviewable code proposals or inspection findings;
-7. run bounded impact, testing, review, and documentation stages;
-8. separately review and approve publication;
-9. inspect reports and reusable public-repository solution knowledge.
+That fragmentation forces developers to move context and evidence between tools,
+repeat manual checks, and distinguish trustworthy engineering results from
+plausible-looking generated output. DevPilot addresses this gap by treating code
+generation as one controlled stage inside a broader persisted engineering
+workflow.
 
 ## Implemented capabilities
 
@@ -77,7 +98,27 @@ DevPilot brings those activities into one persisted workflow:
 
 Private Knowledge Base ingestion and reuse remain disabled until a retention and
 deletion policy is explicitly approved. Live provider and remote-publication
-acceptance are also still pending; see [Verification status](#verification-status).
+acceptance are also still pending; see
+[Known limitations and verification status](#known-limitations-and-verification-status).
+
+## Engineering workflow
+
+DevPilot connects the implemented capabilities through the following
+human-controlled flow:
+
+1. connect an authorized GitHub repository;
+2. synchronize and select an issue;
+3. create structured issue analysis and a versioned engineering plan;
+4. review and approve the exact plan and pinned source revision;
+5. prepare repository evidence, tasks, and dependency-aware coordination;
+6. generate local, reviewable code proposals or inspection findings;
+7. record bounded impact, testing, review, and documentation evidence;
+8. separately review and explicitly approve publication; and
+9. inspect versioned reports and eligible public-repository solution knowledge.
+
+Navigation alone never starts an agent or remote write. Unavailable runners,
+blocked stages, failed providers, and tests that were not run remain visible as
+such instead of being represented as successful execution.
 
 ## Architecture
 
@@ -311,7 +352,7 @@ Diff Viewer, Notifications, Profile, and Knowledge Base—will be added only whe
 equivalent verified captures are available. Historical sprint screenshots remain
 in their audit folders and are not presented here as current release UI.
 
-## Verification status
+## Known limitations and verification status
 
 The implemented deterministic and persisted scope has broad automated coverage,
 but DevPilot is **not claimed production-ready**.
@@ -332,6 +373,12 @@ but DevPilot is **not claimed production-ready**.
 Read the [final release-readiness checklist](docs/sprint/final-stabilization/FINAL_RELEASE_READINESS_CHECKLIST.md)
 before any public deployment or live demonstration.
 
+Future work is intentionally bounded to the unresolved verification and policy
+items above: authenticated multi-viewport browser acceptance, explicitly
+authorized live-provider and GitHub-publication checks, remaining resource-heavy
+runner verification, private Knowledge Base retention policy, and dependency
+readiness reporting. These are not presented as completed features.
+
 ## Demonstration
 
 Use the [final demonstration guide](docs/sprint/final-stabilization/FINAL_DEMO_GUIDE.md)
@@ -341,12 +388,14 @@ publication unless separately authorized.
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
-- [Developer guide](docs/developer-guide/README.md)
-- [Final stabilization plan](docs/sprint/final-stabilization/FINAL_STABILIZATION_PLAN.md)
-- [Batch E2 README and demo audit](docs/sprint/final-stabilization/FINAL_BATCH_E2_README_DEMO_AUDIT.md)
-- [Final-year project report](docs/report/final/DevPilot_Final_Year_Project_Report.pdf)
-- [License](LICENSE)
+- [Project Vision](docs/project/DevPilot_Project_Vision.pdf)
+- [Final-Year Project Report (2026–2027)](docs/report/final/DevPilot_Final_Year_Project_Report_2026-2027.pdf)
+- [System Architecture](docs/architecture/README.md)
+- [Developer and Installation Guide](docs/developer-guide/README.md)
+- [Technical Documentation Index](docs/README.md)
+- [API Guide](docs/api/README.md)
+- [Database Guide](docs/database/README.md)
+- [AI Orchestration and Evidence](docs/ai/README.md)
 
 ## Academic context
 
