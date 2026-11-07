@@ -13,8 +13,8 @@ import "../src/features/dashboard/styles/dashboard-shell.css";
 import "../src/features/issues/styles/issues-shared.css";
 import "../src/features/issues/styles/ai-analysis.css";
 import "../src/features/workflow/styles/workflow.css";
-import "../src/features/workflow/styles/section-06.css";
-import "../src/features/workflow/styles/section-06-1.css";
+import "../src/features/workflow/styles/workflow-execution.css";
+import "../src/features/workflow/styles/workflow-execution-refinements.css";
 import "../src/features/workflow/styles/workflow-workspace.css";
 import "../src/features/workflow/styles/workflow-coding.css";
 

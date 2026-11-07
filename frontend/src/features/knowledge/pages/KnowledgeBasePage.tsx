@@ -19,6 +19,7 @@ import {
 
 import { classifyApiError, getApiErrorCode } from "../../../api/errorMessage";
 import { getAllStoredRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
+import { CONNECTION_RESTORED_EVENT } from "../../auth/utils/connectivityState";
 import { searchKnowledge, type KnowledgeItem, type KnowledgeLesson, type KnowledgeProvenance } from "../api/knowledgeApi";
 import "../styles/knowledge.css";
 
@@ -178,6 +179,16 @@ export default function KnowledgeBasePage() {
     void runSearch(urlQuery, false);
   }, [privateBlocked, repositoriesState, repositoryId, runSearch, selectedRepository, unavailable, urlQuery]);
 
+  useEffect(() => {
+    const handleRecovery = () => {
+      autoLoadedKey.current = null;
+      void loadRepositories();
+      if (repositoryId && !privateBlocked && !unavailable) void runSearch(urlQuery, false);
+    };
+    window.addEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
+    return () => window.removeEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
+  }, [loadRepositories, privateBlocked, repositoryId, runSearch, unavailable, urlQuery]);
+
   useEffect(() => () => {
     knowledgeRequestId.current += 1;
     knowledgeController.current?.abort();
@@ -204,16 +215,16 @@ export default function KnowledgeBasePage() {
       title={repositoriesState === "timeout" ? "Request timed out" : "Unable to load knowledge base"}
       description={repositoriesState === "timeout" ? "The repository and knowledge service took too long to respond." : repositoriesError ?? "Something went wrong while preparing the knowledge base."}
     >
-      <button type="button" className="section05-button section05-button--primary" onClick={() => void loadRepositories()}><RefreshCw size={16} /> Retry</button>
-      <Link className="section05-button" to="/dashboard">Back to Dashboard</Link>
+      <button type="button" className="knowledge-action knowledge-action--primary" onClick={() => void loadRepositories()}><RefreshCw size={16} /> Retry</button>
+      <Link className="knowledge-action" to="/dashboard">Back to Dashboard</Link>
     </KnowledgeStateCard>
   </div>;
   if (repositoriesState === "empty") return <div className="knowledge-page">
     <KnowledgePageHeader />
     <KnowledgeStateCard tone="empty" icon={<BrainCircuit />} title="No knowledge records found" description="Connect a repository and complete an approved workflow to create reusable solution knowledge.">
-      <button type="button" className="section05-button" onClick={() => void loadRepositories()}><RefreshCw size={16} /> Refresh</button>
-      <Link className="section05-button" to="/reports">Go to Reports</Link>
-      <Link className="section05-button section05-button--primary" to="/issues">Analyze Issue <ArrowRight size={16} /></Link>
+      <button type="button" className="knowledge-action" onClick={() => void loadRepositories()}><RefreshCw size={16} /> Refresh</button>
+      <Link className="knowledge-action" to="/reports">Go to Reports</Link>
+      <Link className="knowledge-action knowledge-action--primary" to="/issues">Analyze Issue <ArrowRight size={16} /></Link>
     </KnowledgeStateCard>
   </div>;
 
@@ -246,18 +257,18 @@ export default function KnowledgeBasePage() {
     {privateBlocked && <section className="knowledge-policy-state" role="status"><ShieldAlert aria-hidden="true" /><div><h2>Private knowledge is disabled</h2><p>DevPilot will not ingest, search or reuse private repository knowledge until an explicit retention policy is approved.</p></div></section>}
     {unavailable && !privateBlocked && <section className="knowledge-policy-state" role="alert"><AlertTriangle aria-hidden="true" /><div><h2>Repository access is unavailable</h2><p>Reverify this GitHub repository before searching or reusing saved knowledge.</p><Link to="/repositories">Review repository access <ChevronRight size={15} /></Link></div></section>}
     {knowledgeState === "error" && <KnowledgeStateCard tone="error" icon={<DatabaseZap />} title="Unable to load knowledge base" description={errorCode === "PRIVATE_KNOWLEDGE_POLICY_REQUIRED" ? "Private knowledge cannot be loaded until its retention policy is approved." : error ?? "Something went wrong while fetching knowledge records."}>
-      <button type="button" className="section05-button section05-button--primary" onClick={() => void runSearch(queryInput)} disabled={loading}><RefreshCw size={16} /> Retry</button>
-      <Link className="section05-button" to="/dashboard">Back to Dashboard</Link>
+      <button type="button" className="knowledge-action knowledge-action--primary" onClick={() => void runSearch(queryInput)} disabled={loading}><RefreshCw size={16} /> Retry</button>
+      <Link className="knowledge-action" to="/dashboard">Back to Dashboard</Link>
     </KnowledgeStateCard>}
     {knowledgeState === "timeout" && <KnowledgeStateCard tone="timeout" icon={<Clock3 />} title="Request timed out" description="The knowledge service took too long to respond. No partial result was displayed.">
-      <button type="button" className="section05-button section05-button--primary" onClick={() => void runSearch(queryInput)} disabled={loading}><RefreshCw size={16} /> Retry</button>
+      <button type="button" className="knowledge-action knowledge-action--primary" onClick={() => void runSearch(queryInput)} disabled={loading}><RefreshCw size={16} /> Retry</button>
     </KnowledgeStateCard>}
     {loading && !privateBlocked && !unavailable && <KnowledgeSkeleton />}
 
     {knowledgeState === "empty" && !privateBlocked && !unavailable && <KnowledgeStateCard tone="empty" icon={<BrainCircuit />} title="No knowledge records found" description={queryInput.trim() ? "No current reviewed solution matched this search. Try another term or browse completed workflow reports." : "Approved reusable solutions will appear here after successful workflow completion."}>
-      <button type="button" className="section05-button" onClick={() => void runSearch(queryInput)}><RefreshCw size={16} /> Refresh</button>
-      <Link className="section05-button" to="/reports">Go to Reports</Link>
-      <Link className="section05-button section05-button--primary" to="/issues">Analyze Issue <ArrowRight size={16} /></Link>
+      <button type="button" className="knowledge-action" onClick={() => void runSearch(queryInput)}><RefreshCw size={16} /> Refresh</button>
+      <Link className="knowledge-action" to="/reports">Go to Reports</Link>
+      <Link className="knowledge-action knowledge-action--primary" to="/issues">Analyze Issue <ArrowRight size={16} /></Link>
     </KnowledgeStateCard>}
 
     {knowledgeState === "success" && items.length > 0 && <div className="knowledge-workspace">

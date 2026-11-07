@@ -37,7 +37,7 @@ test("blocked failed and cancelled states do not use running motion", async () =
 });
 
 test("Batch B motion has reduced-motion alternatives", async () => {
-  for (const stylesheet of ["../../styles/ai-working-state.css", "../issues/styles/section-05.css", "./styles/workflow-workspace.css", "./styles/workflow-coding.css"]) {
+  for (const stylesheet of ["../../styles/ai-working-state.css", "../issues/styles/analysis-plan-workspace.css", "./styles/workflow-workspace.css", "./styles/workflow-coding.css"]) {
     assert.match(await source(stylesheet), /prefers-reduced-motion\s*:\s*reduce/);
   }
 });

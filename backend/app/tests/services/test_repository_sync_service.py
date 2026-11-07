@@ -200,3 +200,57 @@ async def test_repository_sync_updates_existing_repository():
         except Exception:
             await db.rollback()
             raise
+
+
+@pytest.mark.asyncio
+async def test_repository_sync_clears_optional_metadata_removed_by_github():
+    async with AsyncSessionLocal() as db:
+        user = User(
+            email=f"sync-clear-{uuid4()}@example.com",
+            username=f"sync_clear_{uuid4().hex[:8]}",
+        )
+        db.add(user)
+        await db.flush()
+        github_account = GitHubAccount(
+            user_id=user.id,
+            github_id=uuid4().int % 2_000_000_000,
+            github_username=f"github_clear_{uuid4().hex[:8]}",
+            access_token=f"sync-token-{uuid4()}",
+            avatar_url="https://github.com/test.png",
+        )
+        db.add(github_account)
+        await db.flush()
+
+        github_repository = {
+            "id": uuid4().int % 2_000_000_000,
+            "name": "metadata-test",
+            "full_name": "test-user/metadata-test",
+            "description": "Description that GitHub later removes",
+            "private": False,
+            "owner": {"login": "test-user"},
+            "default_branch": "main",
+            "html_url": "https://github.com/test-user/metadata-test",
+            "language": "Python",
+            "updated_at": "2026-10-13T09:45:00Z",
+        }
+        service = RepositorySyncService(db)
+        repository = await service.sync_repository(
+            github_account_id=github_account.id,
+            github_repository=github_repository,
+        )
+        assert repository.description is not None
+        assert repository.language == "Python"
+
+        refreshed = await service.sync_repository(
+            github_account_id=github_account.id,
+            github_repository={
+                **github_repository,
+                "description": None,
+                "language": None,
+            },
+        )
+
+        assert refreshed.id == repository.id
+        assert refreshed.description is None
+        assert refreshed.language is None
+        await db.rollback()

@@ -60,12 +60,7 @@
   border-bottom: 1px solid var(--border); background:color-mix(in srgb,var(--background-secondary) 94%,transparent); box-shadow:0 8px 28px rgba(0,0,0,.08); backdrop-filter:blur(14px);
 }
 .app-header__menu { display: none; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-primary); cursor: pointer; }
-.app-header__search { display: flex; align-items: center; gap: 10px; width: min(510px, 48%); height: 40px; min-width: 0; padding: 0 10px 0 13px; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--text-muted); }
-.app-header__search:focus-within { border-color: var(--border-focus); box-shadow:0 0 0 3px rgba(124,92,255,.1); }
-.app-header__search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font-size: var(--text-sm); }
-.app-header__search input::placeholder { color: var(--text-placeholder); }
-.app-header__search button { flex: none; padding: 6px 10px; border: 0; border-radius: var(--radius-xs); background: var(--surface); color: var(--text-secondary); cursor: pointer; font-size: var(--text-xs); }
-.app-header__search button:hover { background: var(--hover); color: var(--text-primary); }
+.app-header__search { width: min(510px, 48%); height: 40px; min-width: 0; }
 .app-header__actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .app-header__primary-action { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px; border: 1px solid #7161f4; border-radius: var(--radius-sm); background:linear-gradient(125deg,#6647e8,#4b5ff1); color: #fff; cursor: pointer; font-size: var(--text-sm); font-weight: 600; box-shadow:0 7px 18px rgba(76,70,220,.18); transition:background .16s ease,box-shadow .16s ease,transform .16s ease; }
 .app-header__primary-action:hover { background:linear-gradient(125deg,#7657f2,#526af8);box-shadow:0 9px 22px rgba(76,70,220,.25);transform:translateY(-1px); }

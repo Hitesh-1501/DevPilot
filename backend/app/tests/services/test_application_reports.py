@@ -1,6 +1,10 @@
 from datetime import datetime, timezone
 
-from app.services.application_service import _is_failed_report_run, _is_successful_report_run
+from app.services.application_service import (
+    _is_failed_report_run,
+    _is_successful_report_run,
+    _is_terminal_report_run,
+)
 
 
 def _row(*, status="completed", task_status="completed", post_change="completed", code=True):
@@ -24,3 +28,12 @@ def test_report_failure_includes_run_task_and_post_change_failures_but_not_cance
     assert _is_failed_report_run(_row(task_status="failed")) is True
     assert _is_failed_report_run(_row(post_change="failed")) is True
     assert _is_failed_report_run(_row(status="cancelled")) is False
+
+
+def test_report_terminal_denominator_includes_validation_failure_not_pending_milestones():
+    assert _is_terminal_report_run(_row(status="completed")) is True
+    assert _is_terminal_report_run(_row(status="failed")) is True
+    assert _is_terminal_report_run(_row(status="cancelled")) is True
+    assert _is_terminal_report_run(_row(status="validation_failed")) is True
+    assert _is_terminal_report_run(_row(status="coding_complete")) is False
+    assert _is_terminal_report_run(_row(status="awaiting_publication")) is False

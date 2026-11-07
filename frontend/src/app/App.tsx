@@ -1,60 +1,53 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import LandingPage from "../features/landing/pages/LandingPage";
-import LoginPage from "../features/auth/pages/LoginPage";
-import GitHubCallbackPage from "../features/auth/pages/GitHubCallbackPage";
-
-import ConfigurationPage from "../features/onboarding/pages/ConfigurationPage";
-import RepositoryAccessPage from "../features/onboarding/pages/RepositoryAccessPage";
-import PermissionsPage from "../features/onboarding/pages/PermissionsPage";
-import ProjectConfigurationPage from "../features/onboarding/pages/ProjectConfigurationPage";
-import ReadyPage from "../features/onboarding/pages/ReadyPage";
-
-import DashboardPage from "../features/dashboard/pages/DashboardPage";
+const LandingPage = lazy(() => import("../features/landing/pages/LandingPage"));
+const LoginPage = lazy(() => import("../features/auth/pages/LoginPage"));
+const GitHubCallbackPage = lazy(() => import("../features/auth/pages/GitHubCallbackPage"));
+const ConfigurationPage = lazy(() => import("../features/onboarding/pages/ConfigurationPage"));
+const RepositoryAccessPage = lazy(() => import("../features/onboarding/pages/RepositoryAccessPage"));
+const PermissionsPage = lazy(() => import("../features/onboarding/pages/PermissionsPage"));
+const ProjectConfigurationPage = lazy(() => import("../features/onboarding/pages/ProjectConfigurationPage"));
+const ReadyPage = lazy(() => import("../features/onboarding/pages/ReadyPage"));
+const DashboardPage = lazy(() => import("../features/dashboard/pages/DashboardPage"));
 import { SplashScreen } from "../features/splash/pages/SplashScreen";
 import {
   hasSeenSplash,
   markSplashSeen,
 } from "../features/splash/utils/splashSession";
 
-import IssuesListPage from "../features/issues/pages/IssuesListPage";
-import IssueDetailPage from "../features/issues/pages/IssueDetailPage";
-import AIAnalysisPage from "../features/issues/pages/AIAnalysisPage";
-import EngineeringPlanPage from "../features/issues/pages/EngineeringPlanPage";
-import RepositoriesPage from "../features/repositories/pages/RepositoriesPage";
-import RepositoryDetailsPage from "../features/repositories/pages/RepositoryDetailsPage";
-
-import WorkflowPage from "../features/workflow/pages/WorkflowPage";
-import WorkflowsListPage from "../features/workflow/pages/WorkflowsListPage";
-import ReportsPage from "../features/application/pages/ReportsPage";
-import ReportDetailsPage from "../features/application/pages/ReportDetailsPage";
-import NotificationsPage from "../features/application/pages/NotificationsPage";
-import SettingsPage from "../features/application/pages/SettingsPage";
-import ProfilePage from "../features/application/pages/ProfilePage";
-import KnowledgeBasePage from "../features/knowledge/pages/KnowledgeBasePage";
+const IssuesListPage = lazy(() => import("../features/issues/pages/IssuesListPage"));
+const IssueDetailPage = lazy(() => import("../features/issues/pages/IssueDetailPage"));
+const AIAnalysisPage = lazy(() => import("../features/issues/pages/AIAnalysisPage"));
+const EngineeringPlanPage = lazy(() => import("../features/issues/pages/EngineeringPlanPage"));
+const RepositoriesPage = lazy(() => import("../features/repositories/pages/RepositoriesPage"));
+const RepositoryDetailsPage = lazy(() => import("../features/repositories/pages/RepositoryDetailsPage"));
+const WorkflowPage = lazy(() => import("../features/workflow/pages/WorkflowPage"));
+const WorkflowsListPage = lazy(() => import("../features/workflow/pages/WorkflowsListPage"));
+const ReportsPage = lazy(() => import("../features/application/pages/ReportsPage"));
+const ReportDetailsPage = lazy(() => import("../features/application/pages/ReportDetailsPage"));
+const NotificationsPage = lazy(() => import("../features/application/pages/NotificationsPage"));
+const SettingsPage = lazy(() => import("../features/application/pages/SettingsPage"));
+const ProfilePage = lazy(() => import("../features/application/pages/ProfilePage"));
+const KnowledgeBasePage = lazy(() => import("../features/knowledge/pages/KnowledgeBasePage"));
 
 import AppLayout from "../layouts/AppLayout";
 import { ProtectedRoute } from "../routes";
 import { useAuthStore } from "../features/auth/store/authStore";
 import { Sparkles } from "lucide-react";
 import "../styles/product-ui.css";
-import "../styles/section-04-target.css";
+import "../styles/repository-issue-pages.css";
 
 // How long the splash screen stays up on initial app load, in ms.
 const SPLASH_DURATION = 2200;
 // How long before the end of SPLASH_DURATION the fade-out starts.
 const SPLASH_FADE_OUT = 320;
 
-function ProtectedShell({
-  children,
-  showAnalyzeAction = false,
-}: {
-  children: ReactNode;
-  showAnalyzeAction?: boolean;
-}) {
+function ProtectedAppShell() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const showAnalyzeAction = /^\/issues\/[^/]+\/[^/]+\/(analysis|engineering-plan|workflow)$/.test(pathname);
 
   return (
     <ProtectedRoute>
@@ -69,7 +62,9 @@ function ProtectedShell({
             : undefined
         }
       >
-        {children}
+        <Suspense fallback={<RouteLoadingFallback withinShell />}>
+          <Outlet />
+        </Suspense>
       </AppLayout>
     </ProtectedRoute>
   );
@@ -118,7 +113,8 @@ function AppRoutes() {
   return (
     <BrowserRouter>
       <RouteScrollTop />
-      <Routes>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
         {/* Public */}
         <Route path="/" element={<HomeRoute />} />
 
@@ -172,162 +168,45 @@ function AppRoutes() {
           }
         />
 
-        {/* Application */}
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedShell>
-              <DashboardPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/repositories"
-          element={
-            <ProtectedShell>
-              <RepositoriesPage />
-            </ProtectedShell>
-          }
-        />
-
-        {[
-          "/repositories/:repositoryId",
-          "/repositories/:repositoryId/branches",
-          "/repositories/:repositoryId/settings",
-        ].map((path) => (
-          <Route
-            key={path}
-            path={path}
-            element={
-              <ProtectedShell>
-                <RepositoryDetailsPage />
-              </ProtectedShell>
-            }
-          />
-        ))}
-
-        <Route
-          path="/repositories/:repositoryId/issues"
-          element={
-            <ProtectedShell>
-              <IssuesListPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/issues"
-          element={
-            <ProtectedShell>
-              <IssuesListPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/issues/:repositoryId/:issueNumber"
-          element={
-            <ProtectedShell>
-              <IssueDetailPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/issues/:repositoryId/:issueNumber/analysis"
-          element={
-            <ProtectedShell showAnalyzeAction>
-              <AIAnalysisPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/issues/:repositoryId/:issueNumber/engineering-plan"
-          element={
-            <ProtectedShell showAnalyzeAction>
-              <EngineeringPlanPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/issues/:repositoryId/:issueNumber/workflow"
-          element={
-            <ProtectedShell showAnalyzeAction>
-              <WorkflowPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/engineering-plan"
-          element={
-            <ProtectedShell>
-              <WorkflowsListPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/reports"
-          element={
-            <ProtectedShell>
-              <ReportsPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/reports/:runId"
-          element={
-            <ProtectedShell>
-              <ReportDetailsPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/knowledge"
-          element={
-            <ProtectedShell>
-              <KnowledgeBasePage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/notifications"
-          element={
-            <ProtectedShell>
-              <NotificationsPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/settings"
-          element={
-            <ProtectedShell>
-              <SettingsPage />
-            </ProtectedShell>
-          }
-        />
-
-        <Route
-          path="/profile"
-          element={
-            <ProtectedShell>
-              <ProfilePage />
-            </ProtectedShell>
-          }
-        />
+        {/* Application: one persistent protected shell owns session/connectivity
+            validation while lazy destination chunks use an in-shell fallback. */}
+        <Route element={<ProtectedAppShell />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/repositories" element={<RepositoriesPage />} />
+          {[
+            "/repositories/:repositoryId",
+            "/repositories/:repositoryId/branches",
+            "/repositories/:repositoryId/settings",
+          ].map((path) => <Route key={path} path={path} element={<RepositoryDetailsPage />} />)}
+          <Route path="/repositories/:repositoryId/issues" element={<IssuesListPage />} />
+          <Route path="/issues" element={<IssuesListPage />} />
+          <Route path="/issues/:repositoryId/:issueNumber" element={<IssueDetailPage />} />
+          <Route path="/issues/:repositoryId/:issueNumber/analysis" element={<AIAnalysisPage />} />
+          <Route path="/issues/:repositoryId/:issueNumber/engineering-plan" element={<EngineeringPlanPage />} />
+          <Route path="/issues/:repositoryId/:issueNumber/workflow" element={<WorkflowPage />} />
+          <Route path="/engineering-plan" element={<WorkflowsListPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/reports/:runId" element={<ReportDetailsPage />} />
+          <Route path="/knowledge" element={<KnowledgeBasePage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+        </Route>
 
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
+  );
+}
+
+function RouteLoadingFallback({ withinShell = false }: { withinShell?: boolean }) {
+  return (
+    <main className={`route-loading${withinShell ? " route-loading--page" : ""}`} role="status" aria-live="polite">
+      <span className="route-loading__mark" aria-hidden="true" />
+      <span>Loading DevPilot…</span>
+    </main>
   );
 }
 

@@ -14,6 +14,7 @@ export default function GitHubCallbackPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const setTokens = useAuthStore((state) => state.setTokens);
+  const clearAuth = useAuthStore((state) => state.clearAuth);
   const setProfile = useProfileStore((state) => state.setProfile);
   const clearProfile = useProfileStore((state) => state.clearProfile);
   const resetOnboarding = useOnboardingStore((state) => state.resetOnboarding);
@@ -23,10 +24,13 @@ export default function GitHubCallbackPage() {
   const exchangePromiseRef = useRef<
     ReturnType<typeof exchangeGitHubHandoffCode> | null
   >(null);
+  const sessionEstablishedRef = useRef(false);
 
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    setError(null);
     const privateResult = getPrivateOAuthResult(location.search);
     if (privateResult === "authorized") {
       clearServerState();
@@ -38,7 +42,7 @@ export default function GitHubCallbackPage() {
     const code = getOAuthCallbackCode(location.search);
 
     if (callbackProblem || !code) {
-      setError(callbackProblem ?? "GitHub authorization could not be completed.");
+      setError({ message: callbackProblem ?? "GitHub authorization could not be completed.", retryable: false });
       return;
     }
 
@@ -50,27 +54,32 @@ export default function GitHubCallbackPage() {
 
     const completeOAuth = async () => {
       try {
-        const tokens = await exchangePromiseRef.current!;
+        if (!sessionEstablishedRef.current) {
+          const tokens = await exchangePromiseRef.current!;
 
-        // The first StrictMode effect may have been cleaned up while the
-        // request was in flight. The second effect reuses this same promise.
-        if (!active) return;
+          // The first StrictMode effect may have been cleaned up while the
+          // request was in flight. The second effect reuses this same promise.
+          if (!active) return;
 
-        // Onboarding state is stored per browser, not per account. Drop
-        // whatever a previous sign-in left behind before deciding where
-        // this user belongs.
-        resetOnboarding();
-        clearProfile();
-        clearServerState();
-        setTokens(tokens);
+          // Onboarding state is stored per browser, not per account. Drop
+          // whatever a previous sign-in left behind before deciding where
+          // this user belongs.
+          resetOnboarding();
+          clearProfile();
+          clearServerState();
+          clearAuth();
+          setTokens(tokens);
+          sessionEstablishedRef.current = true;
 
-        // The handoff code is one-time. Remove it from browser history
-        // before moving into onboarding.
-        window.history.replaceState(
-          null,
-          "",
-          window.location.pathname,
-        );
+          // The handoff code is one-time. Remove it from browser history as
+          // soon as the exchange succeeds. A later profile retry must reuse
+          // the established session, never replay this exchange mutation.
+          window.history.replaceState(
+            null,
+            "",
+            window.location.pathname,
+          );
+        }
 
         // Ask the server (the source of truth) whether this user has
         // already finished onboarding. Returning users go straight to
@@ -81,23 +90,23 @@ export default function GitHubCallbackPage() {
 
         try {
           const profile = await getCurrentUser();
-
           if (!active) return;
-
           setProfile(profile);
-
-          if (profile.onboarding_completed) {
-            destination = "/dashboard";
-          }
-        } catch {
-          // Fall back to onboarding; it is safe for a returning user
-          // to see it, just redundant.
+          if (profile.onboarding_completed) destination = "/dashboard";
+        } catch (profileError) {
+          if (!active) return;
+          const classification = classifyApiError(profileError, "Unable to validate the signed-in account.");
+          setError({ message: classification.message, retryable: classification.retryable });
+          return;
         }
 
         navigate(destination, { replace: true });
       } catch (requestError) {
         if (!active) return;
-        setError(classifyApiError(requestError, "Unable to complete GitHub sign in.").message);
+        const classification = classifyApiError(requestError, "Unable to complete GitHub sign in.");
+        // A failed exchange can have an uncertain server outcome. Start a new
+        // sign-in instead of replaying the one-time handoff mutation.
+        setError({ message: classification.message, retryable: false });
       }
     };
 
@@ -112,7 +121,9 @@ export default function GitHubCallbackPage() {
     setTokens,
     setProfile,
     clearProfile,
+    clearAuth,
     resetOnboarding,
+    retryKey,
   ]);
 
   if (error) {
@@ -122,12 +133,14 @@ export default function GitHubCallbackPage() {
         <section className="devpilot-oauth-callback__card is-error" role="alert">
           <div className="devpilot-oauth-callback__icon">!</div>
           <h1>GitHub connection failed</h1>
-          <p>{error}</p>
+          <p>{error.message}</p>
           <button
             type="button"
-            onClick={() => navigate(privateResult ? "/onboarding/repository-access" : "/login", { replace: true })}
+            onClick={() => error.retryable
+              ? setRetryKey((current) => current + 1)
+              : navigate(privateResult ? "/onboarding/repository-access" : "/login", { replace: true })}
           >
-            {privateResult ? "Return to repositories" : "Try GitHub sign in again"}
+            {error.retryable ? "Retry secure connection" : privateResult ? "Return to repositories" : "Try GitHub sign in again"}
           </button>
         </section>
       </main>

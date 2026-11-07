@@ -1,11 +1,12 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, ChevronDown, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Settings, UserRound } from "lucide-react";
 import { useProfileStore } from "../features/auth/store/profileStore";
 import { signOut } from "../features/auth/utils/signOut";
 import { getNotifications } from "../features/application/api/applicationApi";
 import { rovingIndexForKey } from "../utils/keyboard";
+import { RepositorySearchBox } from "../features/repositories/components/RepositorySearchBox";
 
 interface AppHeaderProps {
   onToggleNavigation?: () => void;
@@ -90,11 +91,13 @@ export function AppHeader({ primaryAction, onToggleNavigation, navigationOpen = 
       <button type="button" className="app-header__menu" aria-label={navigationOpen ? "Close navigation" : "Open navigation"} aria-controls="app-navigation" aria-expanded={navigationOpen} onClick={onToggleNavigation}>
         <Menu size={20} aria-hidden="true" />
       </button>
-      <form className="app-header__search" role="search" onSubmit={(event) => { event.preventDefault(); navigate(search.trim() ? `/repositories?search=${encodeURIComponent(search.trim())}` : "/repositories"); }}>
-        <Search size={18} aria-hidden="true" />
-        <input aria-label="Search repositories" placeholder="Search repositories" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button type="submit" aria-label="Submit repository search">Search</button>
-      </form>
+      <RepositorySearchBox
+        className="app-header__search"
+        value={search}
+        onValueChange={setSearch}
+        onSubmit={(query) => navigate(query ? `/repositories?search=${encodeURIComponent(query)}` : "/repositories")}
+        onSelect={(repository) => navigate(`/repositories/${repository.id}`)}
+      />
 
       <div className="app-header__actions">
         {primaryAction && (

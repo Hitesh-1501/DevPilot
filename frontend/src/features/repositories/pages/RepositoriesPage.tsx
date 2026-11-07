@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown, Code2, FolderGit2, GitBranch, LockKeyhole, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Code2, FolderGit2, GitBranch, LockKeyhole, RefreshCw } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { classifyApiError, getApiErrorCode, getApiErrorMessage } from "../../../api/errorMessage";
 import { queryClient } from "../../../app/queryClient";
 import { profileQueryKeys } from "../../application/hooks/useProfileData";
+import { CONNECTION_RESTORED_EVENT } from "../../auth/utils/connectivityState";
 import {
   getRepositories,
   getAllStoredRepositories,
@@ -14,6 +15,7 @@ import {
 } from "../../onboarding/api/githubApi";
 import { EmptyState, ErrorState } from "../../issues/components/AsyncState";
 import { formatTimeAgo } from "../../issues/utils/formatTime";
+import { RepositorySearchBox } from "../components/RepositorySearchBox";
 import "../styles/repositories.css";
 
 const PAGE_SIZE = 12;
@@ -147,6 +149,8 @@ function RepositoryListSkeleton() {
 
 export default function RepositoriesPage() {
   const navigate = useNavigate();
+  const loadRequestId = useRef(0);
+  const loadController = useRef<AbortController | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const querySearch = searchParams.get("search") ?? "";
   const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
@@ -179,21 +183,43 @@ export default function RepositoriesPage() {
   }, [querySearch]);
 
   const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const context = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await getRepositories(page, PAGE_SIZE, search, { visibility: visibility || undefined, language: language || undefined });
+      const response = await getRepositories(
+        page,
+        PAGE_SIZE,
+        search,
+        { visibility: visibility || undefined, language: language || undefined },
+        { signal: controller.signal },
+      );
+      if (context !== loadRequestId.current) return;
       setRepositories(response.repositories);
       setPagination({ has_next: response.pagination.has_next, has_previous: response.pagination.has_previous, total_count: response.pagination.total_count ?? 0 });
     } catch (loadError) {
+      if (context !== loadRequestId.current || controller.signal.aborted) return;
       setError(getApiErrorMessage(loadError, "Unable to load repositories."));
     } finally {
-      setLoading(false);
+      if (context === loadRequestId.current) setLoading(false);
     }
   }, [page, search, visibility, language]);
 
   useEffect(() => {
     void load();
+    return () => {
+      loadRequestId.current += 1;
+      loadController.current?.abort();
+    };
+  }, [load]);
+
+  useEffect(() => {
+    const handleRecovery = () => { void load(); };
+    window.addEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
+    return () => window.removeEventListener(CONNECTION_RESTORED_EVENT, handleRecovery);
   }, [load]);
 
   const handleSync = async () => {
@@ -242,20 +268,18 @@ export default function RepositoriesPage() {
       </header>
 
       <div className="repositories-toolbar">
-      <form
+      <RepositorySearchBox
         className="repositories-search"
-        onSubmit={(event) => {
-          event.preventDefault();
+        value={searchInput}
+        onValueChange={setSearchInput}
+        onSubmit={(nextSearch) => {
           setPage(1);
-          const nextSearch = searchInput.trim();
           setSearch(nextSearch);
           setSearchParams(nextSearch ? { search: nextSearch } : {});
         }}
-      >
-        <Search size={18} aria-hidden="true" />
-        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search repositories..." aria-label="Search repositories" />
-        <button type="submit">Search</button>
-      </form>
+        onSelect={(repository) => navigate(`/repositories/${repository.id}`)}
+        placeholder="Search repositories..."
+      />
       <RepositoryFilterMenu icon={<LockKeyhole size={16} />} label="Filter by visibility" value={visibility} options={[{ value: "", label: "All visibility" }, { value: "public", label: "Public" }, { value: "private", label: "Private" }]} onChange={(nextValue) => { setVisibility(nextValue); setPage(1); }} />
       <RepositoryFilterMenu icon={<Code2 size={16} />} label="Filter by language" value={language} options={[{ value: "", label: "All languages" }, ...languages.map((item) => ({ value: item, label: item }))]} onChange={(nextValue) => { setLanguage(nextValue); setPage(1); }} />
       </div>

@@ -11,6 +11,7 @@ import reportsEmptyIllustration from "../../../assets/reports-empty.svg";
 import { getAllStoredRepositories, type GitHubRepository } from "../../onboarding/api/githubApi";
 import { getReports, type ReportsResponse } from "../api/applicationApi";
 import { PremiumMetricCard } from "../components/PremiumMetricCard";
+import { ThemedDatePicker } from "../../../components/ThemedDatePicker";
 import {
   formatDuration, formatStage, formatStatus, reportStatusTone, trendPath,
 } from "../utils/reportPresentation";
@@ -139,8 +140,8 @@ export default function ReportsPage() {
       <div className="reports-filters__label"><SlidersHorizontal size={17} /><span><strong>Filter reports</strong><small>Metrics and charts update from the same saved runs.</small></span></div>
       <label>Status<select value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })}><option value="">All statuses</option><option value="running">Running</option><option value="ready_for_execution">Ready for coding</option><option value="coding_complete">Coding complete</option><option value="validation_failed">Validation failed</option><option value="awaiting_publication">Awaiting publication</option><option value="completed">Published</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option></select></label>
       <label>Repository<select value={draft.repositoryId} onChange={(e) => setDraft({ ...draft, repositoryId: e.target.value })}><option value="">All repositories</option>{repositories.map((repository) => <option value={repository.id} key={repository.id}>{repository.full_name}</option>)}</select></label>
-      <label>From<input type="date" value={draft.dateFrom} onChange={(e) => setDraft({ ...draft, dateFrom: e.target.value })} aria-invalid={Boolean(dateError)} /></label>
-      <label>To<input type="date" value={draft.dateTo} onChange={(e) => setDraft({ ...draft, dateTo: e.target.value })} aria-invalid={Boolean(dateError)} /></label>
+      <label>From<ThemedDatePicker ariaLabel="From date" value={draft.dateFrom} onChange={(dateFrom) => setDraft({ ...draft, dateFrom })} invalid={Boolean(dateError)} /></label>
+      <label>To<ThemedDatePicker ariaLabel="To date" value={draft.dateTo} onChange={(dateTo) => setDraft({ ...draft, dateTo })} invalid={Boolean(dateError)} /></label>
       <button type="submit" disabled={Boolean(dateError) || loading}><Filter size={15} />Apply</button>
       {dateError && <p className="reports-filters__error" role="alert">{dateError}</p>}
     </form>

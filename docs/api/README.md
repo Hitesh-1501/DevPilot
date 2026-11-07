@@ -1,44 +1,43 @@
-# API Documentation
+# DevPilot API guide
 
-## Base URL
-`http://localhost:8000/api`
+The FastAPI application defines the authoritative contract. With the backend
+running locally, use:
 
-## Authentication
-All endpoints require a valid GitHub OAuth token in the Authorization header.
+- OpenAPI UI: `http://localhost:8000/docs`
+- ReDoc: `http://localhost:8000/redoc`
+- OpenAPI JSON: `http://localhost:8000/openapi.json`
+- Versioned API prefix: `/api/v1`
 
-```
-Authorization: Bearer <github_token>
-```
+Do not maintain a second hand-written list of every operation here; inspect the
+generated contract or the routers under `backend/app/api/v1/`.
 
-## Endpoints
+## Route groups
 
-### Repositories
-- `GET /repositories` - List user repositories
-- `GET /repositories/{id}` - Get repository details
-- `GET /repositories/{id}/issues` - Get issues for repository
-- `GET /repositories/{id}/engineering-plan` - Get AI-generated engineering plan
+| Group | Router | Responsibility |
+|---|---|---|
+| Health | `health.py` | Service availability |
+| Authentication | `auth.py` | GitHub OAuth, session exchange/refresh, current user |
+| GitHub/repositories | `github.py` | Authorized repository discovery, sync, configuration |
+| Issues and planning | `issues.py` | Issue sync, analysis, engineering plans, decisions |
+| Workflows/publication | `workflows.py` | Runs, tasks, agents, cancellation, approval, publication |
+| Application | `application.py` | Dashboard, profile, reports, knowledge, notifications, settings |
 
-### Issues
-- `GET /issues` - List all issues across repositories
-- `GET /issues/{id}` - Get issue details
-- `POST /issues/{id}/analyze` - Analyze issue with AI
+## Authentication and errors
 
-### Engineering Plan
-- `GET /engineering-plan` - List all engineering plans
-- `GET /engineering-plan/{id}` - Get specific plan
+Protected operations use DevPilot access tokens issued by the application's
+GitHub OAuth/session flow. A raw GitHub token is not the API bearer credential.
+Ownership and permission checks are enforced by backend dependencies and
+services, not by frontend visibility.
 
-### Reports
-- `GET /reports` - List all reports
-- `GET /reports/{id}` - Get report details
+Errors use FastAPI/application exception responses. Clients must branch on HTTP
+status and stable error codes where present rather than assuming one legacy JSON
+shape. Preserve saved workflow/provider diagnostics, but never expose credentials
+or private repository content.
 
-## Error Handling
+## Mutation safety
 
-All errors follow this format:
-
-```json
-{
-  "detail": "Error message",
-  "status": 400,
-  "type": "validation_error"
-}
-```
+Coding, workflow execution, report generation, knowledge ingestion, and
+publication are explicit mutations. They must not be triggered by page
+navigation or automatically replayed after network recovery. Coding requires an
+approved plan and bounded source scope; GitHub publication requires its separate
+human approval and explicit confirmation.

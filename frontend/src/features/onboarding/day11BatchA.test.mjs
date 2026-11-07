@@ -7,10 +7,10 @@ const source = (relativePath) => readFile(new URL(relativePath, import.meta.url)
 
 test("login redirect is immediate and duplicate-safe without an artificial timer", async () => {
   const login = await source("../auth/pages/LoginPage.tsx");
-  assert.match(login, /if \(isConnecting\) return/);
+  assert.match(login, /if \(isConnecting \|\| !online\) return/);
   assert.match(login, /window\.location\.assign\(getGitHubLoginUrl\(\)\)/);
   assert.doesNotMatch(login, /setTimeout/);
-  assert.match(login, /disabled=\{isConnecting\}/);
+  assert.match(login, /disabled=\{isConnecting \|\| !online\}/);
 });
 
 test("configuration save shows honest indeterminate progress", async () => {

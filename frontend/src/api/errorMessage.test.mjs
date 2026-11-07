@@ -9,6 +9,7 @@ test("classifies offline, connectivity, timeout and permission errors independen
   assert.equal(classifyApiError(new Error("ignored"), "fallback", { online: false }).kind, "offline");
   assert.equal(classifyApiError(new axios.AxiosError("network"), "fallback", { online: true }).kind, "network");
   assert.equal(classifyApiError(new axios.AxiosError("timeout", "ECONNABORTED"), "fallback", { online: true }).kind, "timeout");
+  assert.equal(classifyApiError(new axios.AxiosError("cancelled", "ERR_CANCELED"), "fallback", { online: true }).kind, "aborted");
   assert.equal(classifyApiError(responseError(403), "fallback", { online: true }).message, "You do not have permission to perform this action.");
 });
 
@@ -22,6 +23,7 @@ test("preserves HTTP 402 provider billing detail", () => {
 test("automatic query retry is bounded to safe transient reads", () => {
   assert.equal(shouldRetryQuery(0, new axios.AxiosError("timeout", "ECONNABORTED")), true);
   assert.equal(shouldRetryQuery(1, new axios.AxiosError("timeout", "ECONNABORTED")), false);
+  assert.equal(shouldRetryQuery(0, new axios.AxiosError("cancelled", "ERR_CANCELED")), false);
   assert.equal(shouldRetryQuery(0, responseError(403)), false);
   assert.equal(shouldRetryQuery(0, responseError(422, { detail: "Invalid state" })), false);
 });
