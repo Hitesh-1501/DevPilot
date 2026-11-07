@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { ProtectedConnectivityGate } from "../features/auth/components/ProtectedConnectivityGate";
 import { useAuthStore } from "../features/auth/store/authStore";
 
 export default function ProtectedRoute({ children }: PropsWithChildren) {
@@ -17,5 +18,5 @@ export default function ProtectedRoute({ children }: PropsWithChildren) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  return <>{children}</>;
+  return <ProtectedConnectivityGate>{children}</ProtectedConnectivityGate>;
 }

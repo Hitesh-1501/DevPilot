@@ -13,7 +13,7 @@ import { AIWorkingState } from "../../../components/AIWorkingState";
 import { PlanningWorkspaceSkeleton } from "../components/PlanningWorkspaceSkeleton";
 import { SimilarSolutionsPanel } from "../components/SimilarSolutionsPanel";
 import "../styles/issues-shared.css";
-import "../styles/section-05.css";
+import "../styles/analysis-plan-workspace.css";
 
 export default function AIAnalysisPage() {
   const { repositoryId = "", issueNumber = "" } = useParams();

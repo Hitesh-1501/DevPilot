@@ -2,7 +2,6 @@ import type { PropsWithChildren, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { AppHeader, AppSidebar } from "../components/layout";
-import { useProfileStore } from "../features/auth/store/profileStore";
 import "../features/dashboard/styles/dashboard-shell.css";
 import { trapTabKey } from "../utils/keyboard";
 
@@ -15,16 +14,9 @@ interface AppLayoutProps extends PropsWithChildren {
 }
 
 export default function AppLayout({ children, headerAction }: AppLayoutProps) {
-  const ensureProfile = useProfileStore((state) => state.ensureProfile);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const navigationOpenerRef = useRef<HTMLElement | null>(null);
   const location = useLocation();
-
-  // The header and sidebar show who is signed in; load that once for
-  // the whole shell instead of hardcoding a name.
-  useEffect(() => {
-    void ensureProfile();
-  }, [ensureProfile]);
 
   useEffect(() => { setNavigationOpen(false); }, [location.pathname]);
   useEffect(() => {

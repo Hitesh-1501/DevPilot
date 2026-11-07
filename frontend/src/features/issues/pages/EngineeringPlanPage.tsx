@@ -12,7 +12,7 @@ import { PlanningWorkspaceSkeleton } from "../components/PlanningWorkspaceSkelet
 import { aiError } from "../utils/aiError";
 import { workflowLaunchSearch } from "../../workflow/utils/workflowBinding";
 import "../styles/issues-shared.css";
-import "../styles/section-05.css";
+import "../styles/analysis-plan-workspace.css";
 
 type PlanView = "overview" | "tasks" | "dependencies" | "testing" | "implementation" | "review" | "approved";
 const views: PlanView[] = ["overview", "tasks", "dependencies", "testing", "implementation", "review", "approved"];

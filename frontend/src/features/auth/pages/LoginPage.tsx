@@ -1,5 +1,5 @@
 import { ArrowRight, Database, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FaGithub } from "react-icons/fa";
 import logoSrc from "../../../assets/devpilot-logo.png";
 import loginIllustration from "../../../assets/login-github-ai-illustration.png";
@@ -15,10 +15,22 @@ const assurances = [
 
 export default function LoginPage() {
   const [isConnecting, setIsConnecting] = useState(false);
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [sessionNotice] = useState(() => consumeSessionNotice());
 
+  useEffect(() => {
+    const handleOnline = () => setOnline(true);
+    const handleOffline = () => { setOnline(false); setIsConnecting(false); };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
   const handleGitHubLogin = () => {
-    if (isConnecting) return;
+    if (isConnecting || !online) return;
     setIsConnecting(true);
     window.location.assign(getGitHubLoginUrl());
   };
@@ -42,8 +54,9 @@ export default function LoginPage() {
             </header>
 
             {sessionNotice && <p className="devpilot-login__session-notice" role="alert">{sessionNotice}</p>}
+            {!online && <p className="devpilot-login__session-notice" role="alert">No internet connection. Reconnect before continuing with GitHub.</p>}
 
-            <button type="button" className={`devpilot-login__github-button${isConnecting ? " is-connecting" : ""}`} onClick={handleGitHubLogin} disabled={isConnecting} aria-busy={isConnecting}>
+            <button type="button" className={`devpilot-login__github-button${isConnecting ? " is-connecting" : ""}`} onClick={handleGitHubLogin} disabled={isConnecting || !online} aria-busy={isConnecting}>
               {isConnecting ? <Loader2 className="devpilot-login__spinner" size={23} aria-hidden="true" /> : <FaGithub size={24} aria-hidden="true" />}
               <span>{isConnecting ? "Connecting to GitHub…" : "Continue with GitHub"}</span>
               {!isConnecting && <ArrowRight size={19} aria-hidden="true" />}

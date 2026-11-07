@@ -117,7 +117,7 @@ export default function RepositoryAccessPage() {
   const filteredRepositories = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
-    if (!normalizedQuery) {
+    if (normalizedQuery.length < 2) {
       return repositories;
     }
 
@@ -140,7 +140,7 @@ export default function RepositoryAccessPage() {
    *   inside its own scrollable area.
    */
   const visibleRepositories = useMemo(() => {
-    const searching = query.trim().length > 0;
+    const searching = query.trim().length >= 2;
 
     if (showAll || searching) {
       return filteredRepositories;
@@ -150,7 +150,7 @@ export default function RepositoryAccessPage() {
   }, [filteredRepositories, showAll, query]);
 
   const hasMoreRepositories =
-    !query.trim() && filteredRepositories.length > INITIAL_REPOSITORY_COUNT;
+    query.trim().length < 2 && filteredRepositories.length > INITIAL_REPOSITORY_COUNT;
 
   const handleRepositorySelect = (repo: GitHubRepository) => {
     if (repo.availability_status === "unavailable") return;
@@ -230,10 +230,12 @@ export default function RepositoryAccessPage() {
             placeholder="Search repositories..."
             type="search"
             disabled={loading}
+            aria-describedby="repository-search-hint"
           />
 
           <Search size={18} aria-hidden="true" />
           </label>
+          <span id="repository-search-hint" className="sr-only">Type at least two characters to filter authorized repositories.</span>
           {!loading && !error && <><span className="repository-count">
             {filteredRepositories.length} {filteredRepositories.length === 1 ? "repository" : "repositories"}
           </span><button type="button" className="repository-sync-button" disabled={syncing} onClick={() => void syncAndReload()}><RefreshCw className={syncing ? "is-spinning" : ""} size={15} aria-hidden="true" />{syncing ? "Syncing…" : continuationPage ? "Continue sync" : "Sync GitHub"}</button></>}

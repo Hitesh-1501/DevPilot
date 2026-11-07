@@ -1,85 +1,91 @@
-# Developer Guide
+# DevPilot developer guide
+
+DevPilot is a React/TypeScript frontend with a FastAPI, PostgreSQL, Redis, GitHub,
+and LangGraph-backed application layer. Read [`AGENTS.md`](../../AGENTS.md) before
+changing the project; it defines the safety, architecture, and verification
+boundaries.
 
 ## Prerequisites
-- Python 3.9+
-- Node.js 18+
-- PostgreSQL 12+
-- Redis 6+
 
-## Getting Started
+- Node.js and npm compatible with `frontend/package-lock.json`
+- Python compatible with `backend/requirements.txt`
+- PostgreSQL and Redis for persisted API/integration checks
+- GitHub OAuth and an AI provider only for explicitly authorized live testing
 
-### 1. Clone & Setup
+## Local setup
 
-```bash
-git clone https://github.com/yourusername/DevPilot.git
-cd DevPilot
+Use the checked-in examples as templates and never commit real credentials.
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
+
+python -m venv backend/.venv
+backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+
+Set-Location frontend
+npm.cmd install
 ```
 
-### 2. Backend Setup
+Review every environment value before starting services. In particular, use a
+dedicated `_test` PostgreSQL database and isolated Redis when running persisted
+tests. Never point tests at a developer or production database.
 
-```bash
-cd backend
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
+## Development servers
+
+From separate terminals:
+
+```powershell
+backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --reload
+
+Set-Location frontend
+npm.cmd run dev
 ```
 
-### 3. Frontend Setup
+The backend exposes its generated OpenAPI UI at `/docs`; the frontend defaults to
+Vite's configured development origin.
 
-```bash
-cd frontend
-npm install
+## Verification
+
+Frontend commands run from `frontend/`:
+
+```powershell
+node --test
+npm.cmd run build
+npm.cmd run lint
 ```
 
-### 4. Environment Variables
+For read-only deterministic AI checks from the repository root:
 
-Copy `.env.example` to `.env` and fill in your values:
-
-```bash
-cp .env.example .env
+```powershell
+$env:PYTHONPATH = "$PWD;$PWD/backend"
+backend/.venv/Scripts/python.exe -m pytest backend/app/tests/ai --confcutdir=backend/app/tests/ai -q
 ```
 
-### 5. Run Development Servers
+The persisted backend suite is `backend/app/tests`. Inspect its fixtures before
+running it: collection creates/writes a `_test` database, Redis must be isolated,
+and live-provider tests must remain opt-in. Root `tests/` contains historical
+scaffolding and is not the authoritative backend suite.
 
-#### Backend
-```bash
-cd backend
-python -m app.dev_server
+Useful non-mutating checks:
+
+```powershell
+$env:PYTHONPATH = "$PWD;$PWD/backend"
+backend/.venv/Scripts/python.exe -m compileall backend/app ai github shared
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini heads
+git diff --check
 ```
 
-#### Frontend
-```bash
-cd frontend
-npm run dev
-```
+## Project layout
 
-## Project Structure
+- `frontend/src/` — React routes, features, shared layout, state, and styles
+- `backend/app/` — FastAPI routers, services, repositories, schemas, and models
+- `ai/` — agents, prompts, controlled execution, graph, and evidence tooling
+- `github/` — GitHub read/publication client boundaries
+- `backend/alembic/` — ordered schema migration history
+- `backend/app/tests/` — authoritative backend/AI regression tests
+- `docs/` — current guides plus historical verification evidence
 
-- `/backend` - FastAPI application
-- `/frontend` - React/TypeScript application
-- `/ai` - LangGraph agents and LLM workflows
-- `/github` - GitHub API integration
-- `/shared` - Shared utilities and models
-- `/infrastructure` - Docker, K8s, deployment configs
-- `/docs` - Documentation
-- `/tests` - Test suites
-
-## Code Style
-
-- Python: Black, isort, flake8
-- TypeScript: ESLint, Prettier
-- Pre-commit hooks are configured
-
-## Testing
-
-```bash
-# Backend tests
-cd backend && pytest
-
-# Frontend tests
-cd frontend && npm run test
-```
-
-## Deployment
-
-See `/docs/deployment/` for production deployment guides.
+See the [documentation index](../README.md) for architecture, API, database, and
+current stabilization evidence.

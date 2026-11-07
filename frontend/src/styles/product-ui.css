@@ -8,6 +8,7 @@ html { color-scheme: dark; }
 body { font-size: var(--text-sm); line-height: var(--leading-normal); }
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+.app-shell select{color-scheme:dark}.app-shell select option{background:#0b1522;color:var(--text-primary)}
 :is(button, a, input, select, textarea):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -19,6 +20,31 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 :is(.app-shell__content, .devpilot-onboarding, .devpilot-login) :is(h1, h2, h3) {
   letter-spacing: -.02em;
 }
+
+/* Search controls own the visible focus treatment on their outer shell. This
+   prevents Chromium's inner input ring from creating a second cyan rectangle. */
+:is(form[role="search"],.repositories-search,.repository-search,.issues-search,.workflow-index__search,.settings-repository-search,.repository-branch-search,.reports-table-panel>header form,.knowledge-search,.workflow-diff-search) input:focus,
+:is(form[role="search"],.repositories-search,.repository-search,.issues-search,.workflow-index__search,.settings-repository-search,.repository-branch-search,.reports-table-panel>header form,.knowledge-search,.workflow-diff-search) input:focus-visible {
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+:is(form[role="search"],.repositories-search,.repository-search,.issues-search,.workflow-index__search,.settings-repository-search,.repository-branch-search,.reports-table-panel>header form,.knowledge-search,.workflow-diff-search):focus-within {
+  border-color: color-mix(in srgb,var(--primary) 58%,var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb,var(--primary) 15%,transparent);
+}
+
+/* Browser-independent dark select used where a native popup leaked a white UI. */
+.themed-select{position:relative;min-width:0;color:var(--text-primary)}.themed-select__trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:34px;padding:0 7px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}.themed-select__trigger>svg{flex:none;transition:transform .16s ease}.themed-select.is-open .themed-select__trigger>svg{transform:rotate(180deg)}.themed-select__menu{position:absolute;z-index:90;top:calc(100% + 7px);right:0;display:grid;min-width:max(100%,150px);padding:5px;border:1px solid #3b4e68;border-radius:8px;background:#0b1625;box-shadow:0 16px 38px rgba(0,0,0,.46)}.themed-select__menu>button{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;padding:7px 9px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;text-align:left;cursor:pointer}.themed-select__menu>button:hover,.themed-select__menu>button.is-active{border-color:rgba(139,92,246,.3);background:rgba(99,70,205,.18);color:var(--text-primary)}.themed-select__menu>button[aria-selected=true]{color:#ddd6fe;background:rgba(79,70,229,.24)}.themed-select__menu>button:focus-visible{outline:1px solid #a78bfa;outline-offset:-2px}.themed-select__menu svg{color:#a78bfa}
+
+/* DevPilot calendar replaces the unthemeable browser date popup in Reports. */
+.themed-date{position:relative;min-width:0}.themed-date__trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:38px;padding:0 10px;border:1px solid #344257;border-radius:var(--radius-sm);background:#09131f;color:var(--text-primary);font:inherit;font-size:11px;cursor:pointer}.themed-date__trigger .is-placeholder{color:var(--text-muted)}.themed-date__trigger>svg{flex:none;color:#aebbd0}.themed-date__trigger[aria-invalid=true]{border-color:var(--error)}.themed-date__popover{position:absolute;z-index:100;top:calc(100% + 7px);right:0;width:min(286px,calc(100vw - 32px));padding:13px;border:1px solid #40536f;border-radius:10px;background:linear-gradient(145deg,#111d2d,#0a1422);box-shadow:0 18px 48px rgba(0,0,0,.5);color:var(--text-primary)}.themed-date__popover>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.themed-date__popover>header strong{font-size:12px}.themed-date__popover>header>div{display:flex;gap:5px}.themed-date__popover>header button{display:grid;place-items:center;width:29px;height:29px;border:1px solid #344963;border-radius:6px;background:#101e31;color:var(--text-secondary);cursor:pointer}.themed-date__week,.themed-date__grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.themed-date__week span{padding:5px 0;color:#8798af;font-size:9px;font-weight:650;text-align:center}.themed-date__grid button{display:grid;place-items:center;aspect-ratio:1;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;font-size:10px;cursor:pointer}.themed-date__grid button:hover,.themed-date__grid button:focus-visible{border-color:#6659d9;background:#211c4a;color:#fff;outline:0}.themed-date__grid button.is-outside{color:#4f6078}.themed-date__grid button.is-today{border-color:#365f86}.themed-date__grid button.is-selected{border-color:#7d63ff;background:linear-gradient(145deg,#6241df,#315ce0);color:#fff;font-weight:700;box-shadow:0 5px 13px rgba(67,65,210,.28)}.themed-date__popover>footer{display:flex;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid #2d3c50}.themed-date__popover>footer button{padding:5px 7px;border:0;background:transparent;color:#9f8cff;font:inherit;font-size:10px;font-weight:650;cursor:pointer}.themed-date__popover button:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
+
+@media(prefers-reduced-motion:reduce){.themed-select__trigger>svg{transition:none}}
+
+/* Shared summary cards must be present before any lazy route renders. Keeping
+   this component in the application-route stylesheet caused a cold Dashboard
+   to render unbounded SVG waves until Reports or Settings had been visited. */
+.premium-metric-card,.reports-metric-grid .premium-metric-card,.report-detail-metrics .premium-metric-card{position:relative;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:start;gap:12px;min-width:0;min-height:104px;padding:17px 18px;box-sizing:border-box;overflow:hidden;border:1px solid currentColor;border-radius:13px;background:var(--background-secondary)}.premium-metric-card::after{content:"";position:absolute;right:-30px;bottom:-48px;width:150px;height:100px;border-radius:50%;background:currentColor;opacity:.07;filter:blur(4px)}.reports-metric-grid .premium-metric-card::before{display:none}.premium-metric-card__icon,.reports-metric-grid .premium-metric-card>.premium-metric-card__icon,.report-detail-metrics .premium-metric-card>.premium-metric-card__icon{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid currentColor;border-radius:11px;color:currentColor;background:color-mix(in srgb,currentColor 14%,transparent);box-shadow:0 0 22px color-mix(in srgb,currentColor 22%,transparent)}.premium-metric-card__icon>svg,.reports-metric-grid .premium-metric-card__icon>svg,.report-detail-metrics .premium-metric-card__icon>svg{width:19px;height:19px;padding:0;color:inherit;background:transparent}.premium-metric-card__copy{display:grid;align-content:start;gap:3px;min-width:0}.premium-metric-card__copy small,.reports-metric-grid .premium-metric-card__copy small,.report-detail-metrics .premium-metric-card__copy small{overflow:visible;color:var(--text-secondary);font-size:10px;font-weight:650;line-height:1.35;white-space:normal}.premium-metric-card__copy strong,.reports-metric-grid .premium-metric-card__copy strong,.report-detail-metrics .premium-metric-card__copy strong{display:block;max-width:calc(100% - 45px);margin:0;overflow:visible;color:var(--text-primary);font-size:25px;line-height:1.08;text-overflow:clip;white-space:normal}.premium-metric-card__copy>span,.reports-metric-grid .premium-metric-card__copy>span,.report-detail-metrics .premium-metric-card__copy>span{overflow:visible;color:var(--text-muted);font-size:9px;font-style:normal;line-height:1.35;text-overflow:clip;white-space:normal}.premium-metric-card__wave,.report-detail-metrics .premium-metric-card>.premium-metric-card__wave{position:absolute;right:14px;bottom:13px;width:102px;height:28px;padding:0;opacity:.72;background:transparent}.premium-metric-card__wave path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}.premium-metric-card.is-blue{color:#38bdf8;border-color:#155e75;background:linear-gradient(135deg,#0c2638,#0b1727 70%)}.premium-metric-card.is-violet{color:#a78bfa;border-color:#5b3db7;background:linear-gradient(135deg,#241750,#12162d 70%)}.premium-metric-card.is-red{color:#fb7185;border-color:#7f1d3a;background:linear-gradient(135deg,#351321,#1b1422 70%)}.premium-metric-card.is-green{color:#34d399;border-color:#126943;background:linear-gradient(135deg,#0b3028,#0b1e25 70%)}.premium-metric-card.is-amber{color:#fbbf24;border-color:#7c5b13;background:linear-gradient(135deg,#30230b,#1d1a19 70%)}
 
 /* Shared page rhythm, controls and surfaces. */
 :is(.repositories-page, .issues-page, .issue-detail-page, .ai-analysis-page, .application-page) {
@@ -100,6 +126,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .issue-detail-body, .ai-analysis-card, .engineering-plan-tasks { overflow-wrap: anywhere; }
 
 @media (max-width: 1100px) {
+  .premium-metric-card__wave,.report-detail-metrics .premium-metric-card>.premium-metric-card__wave { width: 82px; }
   .workflow-layout { grid-template-columns: 1fr; }
   .workflow-card--timeline { position: static; }
 }
@@ -120,6 +147,12 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   .repository-card dl, .repository-metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .application-filters { grid-template-columns: 1fr; }
 }
+@media (max-width: 600px) {
+  .premium-metric-card,.reports-metric-grid .premium-metric-card,.report-detail-metrics .premium-metric-card{grid-template-columns:34px minmax(0,1fr);gap:9px;min-height:98px;padding:13px}
+  .premium-metric-card__icon,.reports-metric-grid .premium-metric-card>.premium-metric-card__icon,.report-detail-metrics .premium-metric-card>.premium-metric-card__icon{width:33px;height:33px}
+  .premium-metric-card__copy strong,.reports-metric-grid .premium-metric-card__copy strong,.report-detail-metrics .premium-metric-card__copy strong{max-width:100%;font-size:21px}
+  .premium-metric-card__wave,.report-detail-metrics .premium-metric-card>.premium-metric-card__wave{right:7px;bottom:9px;width:56px;opacity:.5}
+}
 @media (max-width: 430px) {
   :is(.repository-tabs, .issues-toolbar, .ai-analysis-header__actions) { gap: 8px; }
   .repository-card dl, .repository-metadata { grid-template-columns: 1fr; }
@@ -127,3 +160,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 }
 
 
+/* Route chunks load independently so infrequently visited workspaces are not
+   part of the initial application bundle. */
+.route-loading{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:#080d14;color:#aebbd0;font-size:14px}.route-loading--page{min-height:calc(100vh - var(--app-header-height,66px));background:var(--background)}.route-loading__mark{width:34px;height:34px;border:2px solid rgba(124,92,255,.24);border-top-color:#7c5cff;border-right-color:#22b8f0;border-radius:50%;animation:route-loading-spin .72s linear infinite}@keyframes route-loading-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.route-loading__mark{animation:none;border-color:#7c5cff}}
