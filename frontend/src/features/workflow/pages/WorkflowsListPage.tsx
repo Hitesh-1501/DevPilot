@@ -4,6 +4,7 @@ import { ArrowRight, Ban, Bot, Check, CheckCircle2, CircleAlert, Clock3, GitBran
 
 import { Badge } from "../../issues/components/Badge";
 import { ErrorState, LoadingState } from "../../issues/components/AsyncState";
+import { ThemedSelect } from "../../../components/ThemedSelect";
 import type { WorkflowRun } from "../api/workflowApi";
 import { useMyWorkflows } from "../hooks/useWorkflows";
 import { RUN_LABEL, RUN_TONE } from "../utils/runStatus";
@@ -64,7 +65,7 @@ export default function WorkflowsListPage() {
       <section className="workflow-index__toolbar" aria-label="Workflow filters">
         <label className="workflow-index__search"><Search size={17} /><span className="sr-only">Search workflows</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search issues, repositories, or stages…" /></label>
         <div className="workflow-index__filters" role="group" aria-label="Status filter">{(["all", "active", "completed", "attention", "cancelled"] as RunFilter[]).map((value) => <button type="button" key={value} className={filter === value ? "is-active" : ""} onClick={() => setFilter(value)}>{value === "all" ? "All runs" : value === "attention" ? "Needs attention" : value}</button>)}</div>
-        <label className="workflow-index__sort"><span>Sort</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="newest">Last updated</option><option value="oldest">Oldest updated</option></select></label>
+        <div className="workflow-index__sort"><span>Sort</span><ThemedSelect ariaLabel="Sort workflows" value={sort} options={[{ value: "newest", label: "Last updated" }, { value: "oldest", label: "Oldest updated" }]} onChange={(next) => setSort(next as typeof sort)} /></div>
       </section>
     {runs.length === 0 ? <>
       <section className="workflow-index-empty" aria-labelledby="workflow-empty-title">
