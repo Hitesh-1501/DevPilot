@@ -10,6 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.repository import Repository
 
 
+class _UnsetType:
+    __slots__ = ()
+
+
+_UNSET = _UnsetType()
+
+
 class RepositoryRepository:
     """Database operations for Repository records."""
 
@@ -163,13 +170,13 @@ class RepositoryRepository:
         *,
         name: str | None = None,
         full_name: str | None = None,
-        description: str | None = None,
+        description: str | None | _UnsetType = _UNSET,
         owner: str | None = None,
         visibility: str | None = None,
         default_branch: str | None = None,
         html_url: str | None = None,
-        language: str | None = None,
-        github_updated_at: Any = None,
+        language: str | None | _UnsetType = _UNSET,
+        github_updated_at: Any = _UNSET,
         availability_status: str | None = None,
         last_access_verified_at: Any = None,
         unavailable_at: Any = None,
@@ -180,7 +187,7 @@ class RepositoryRepository:
         if full_name is not None:
             repository.full_name = full_name
 
-        if description is not None:
+        if not isinstance(description, _UnsetType):
             repository.description = description
 
         if owner is not None:
@@ -195,10 +202,10 @@ class RepositoryRepository:
         if html_url is not None:
             repository.html_url = html_url
 
-        if language is not None:
+        if not isinstance(language, _UnsetType):
             repository.language = language
 
-        if github_updated_at is not None:
+        if not isinstance(github_updated_at, _UnsetType):
             repository.github_updated_at = github_updated_at
 
         if availability_status is not None:
