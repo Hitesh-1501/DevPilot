@@ -46,7 +46,19 @@ router = APIRouter(
     tags=["Authentication"],
 )
 
-OAUTH_BROWSER_COOKIE = "devpilot_oauth_browser"
+OAUTH_BROWSER_COOKIE = "devpilot_oauth_browser_v2"
+LEGACY_OAUTH_BROWSER_COOKIE = "devpilot_oauth_browser"
+OAUTH_COOKIE_PATH = f"{settings.API_V1_PREFIX}/auth"
+
+
+def _oauth_cookie_is_secure() -> bool:
+    """Use secure cookies outside explicit local/test environments."""
+
+    return settings.APP_ENV.strip().lower() not in {
+        "development",
+        "dev",
+        "test",
+    }
 
 
 def _frontend_oauth_redirect(error_code: str, *, purpose: str = "identity") -> RedirectResponse:
@@ -57,7 +69,7 @@ def _frontend_oauth_redirect(error_code: str, *, purpose: str = "identity") -> R
     )
     response.delete_cookie(
         OAUTH_BROWSER_COOKIE,
-        path=f"{settings.API_V1_PREFIX}/auth",
+        path=OAUTH_COOKIE_PATH,
     )
     return response
 
@@ -136,20 +148,28 @@ async def github_login() -> RedirectResponse:
 
     authorization_url = build_github_authorization_url(
         state=state,
+        scopes=settings.GITHUB_PRIVATE_OAUTH_SCOPES,
     )
 
     response = RedirectResponse(
         url=authorization_url,
         status_code=302,
     )
+    # A versioned cookie prevents a stale cookie created by an older DevPilot
+    # checkout from being selected during the OAuth callback. The legacy name
+    # is removed on the same narrow backend-only path.
+    response.delete_cookie(
+        LEGACY_OAUTH_BROWSER_COOKIE,
+        path=OAUTH_COOKIE_PATH,
+    )
     response.set_cookie(
         OAUTH_BROWSER_COOKIE,
         browser_binding,
         max_age=OAuthStateService.STATE_TTL_SECONDS,
         httponly=True,
-        secure=settings.APP_ENV != "development",
+        secure=_oauth_cookie_is_secure(),
         samesite="lax",
-        path=f"{settings.API_V1_PREFIX}/auth",
+        path=OAUTH_COOKIE_PATH,
     )
     return response
 
@@ -185,14 +205,18 @@ async def github_private_authorization(
         state, scopes=settings.GITHUB_PRIVATE_OAUTH_SCOPES
     )
     response = JSONResponse(content={"authorization_url": authorization_url})
+    response.delete_cookie(
+        LEGACY_OAUTH_BROWSER_COOKIE,
+        path=OAUTH_COOKIE_PATH,
+    )
     response.set_cookie(
         OAUTH_BROWSER_COOKIE,
         browser_binding,
         max_age=OAuthStateService.STATE_TTL_SECONDS,
         httponly=True,
-        secure=settings.APP_ENV != "development",
+        secure=_oauth_cookie_is_secure(),
         samesite="lax",
-        path=f"{settings.API_V1_PREFIX}/auth",
+        path=OAUTH_COOKIE_PATH,
     )
     return response
 
@@ -317,7 +341,7 @@ async def github_callback(
                 url=f"{settings.FRONTEND_OAUTH_CALLBACK_URL}?{urlencode({'private': 'authorized'})}",
                 status_code=302,
             )
-            response.delete_cookie(OAUTH_BROWSER_COOKIE, path=f"{settings.API_V1_PREFIX}/auth")
+            response.delete_cookie(OAUTH_BROWSER_COOKIE, path=OAUTH_COOKIE_PATH)
             return response
 
     # 5. Synchronize User + GitHubAccount
@@ -359,7 +383,7 @@ async def github_callback(
     )
     response.delete_cookie(
         OAUTH_BROWSER_COOKIE,
-        path=f"{settings.API_V1_PREFIX}/auth",
+        path=OAUTH_COOKIE_PATH,
     )
     return response
     

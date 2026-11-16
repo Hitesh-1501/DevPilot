@@ -25,7 +25,7 @@ async def test_github_login_sets_http_only_browser_binding(
         patch(
             "app.api.v1.auth.build_github_authorization_url",
             return_value="https://github.com/login/oauth/authorize",
-        ),
+        ) as build_url,
         patch("app.api.v1.auth.OAuthStateService") as mock_state,
     ):
         mock_state.STATE_TTL_SECONDS = 600
@@ -37,9 +37,10 @@ async def test_github_login_sets_http_only_browser_binding(
 
     assert response.status_code == 302
     cookie = response.headers["set-cookie"]
-    assert "devpilot_oauth_browser=" in cookie
+    assert "devpilot_oauth_browser_v2=" in cookie
     assert "HttpOnly" in cookie
     assert "SameSite=lax" in cookie
+    assert "repo" in build_url.call_args.kwargs["scopes"].split(",")
     mock_state.return_value.store_state.assert_awaited_once()
     assert mock_state.return_value.store_state.await_args.args[0] == (
         "generated-state"
@@ -89,7 +90,7 @@ async def test_github_callback_invalid_state(
             return_value=None
         )
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )
@@ -116,7 +117,7 @@ async def test_github_authorization_denied(
             return_value={"purpose": "identity"}
         )
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )
@@ -179,7 +180,7 @@ async def test_github_callback_success(
             AsyncMock(
                 return_value=GitHubOAuthToken(
                     access_token="github-token",
-                    granted_scopes=["read:user", "user:email"],
+                    granted_scopes=["read:user", "repo", "user:email"],
                 )
             )
         )
@@ -212,7 +213,7 @@ async def test_github_callback_success(
         )
 
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )
@@ -230,6 +231,12 @@ async def test_github_callback_success(
     assert response.headers["location"] == (
         "http://localhost:5173/auth/github/callback"
         "?code=test-handoff-code"
+    )
+    mock_account.return_value.synchronize.assert_awaited_once_with(
+        github_user=mock_github.return_value.get_github_user.return_value,
+        access_token="github-token",
+        email="test@example.com",
+        granted_scopes=["read:user", "repo", "user:email"],
     )
 
 
@@ -277,6 +284,10 @@ async def test_private_authorization_requires_explicit_authenticated_action(
     assert response.json()["authorization_url"] == (
         "https://github.test/authorize-private"
     )
+    cookie = response.headers["set-cookie"]
+    assert "devpilot_oauth_browser_v2=" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=lax" in cookie
     state_service.return_value.store_state.assert_awaited_once()
     _, stored_binding = state_service.return_value.store_state.await_args.args
     assert stored_binding
@@ -331,7 +342,7 @@ async def test_private_callback_rejects_missing_granted_repo_scope(
             return_value=account
         )
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )
