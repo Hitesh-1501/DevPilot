@@ -10,6 +10,10 @@ import { rememberSessionExpired } from "../utils/sessionNotice";
 export const authenticatedClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15_000,
+  // Private-repository authorization begins with an authenticated cross-origin
+  // request to the API. Credentials are required so the browser accepts the
+  // short-lived HttpOnly OAuth binding cookie returned by that endpoint.
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },

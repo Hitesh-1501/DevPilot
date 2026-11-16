@@ -6,9 +6,12 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from app.core.security import create_access_token
+from app.core.config import settings
 from app.database.session import AsyncSessionLocal
 from app.models.github_account import GitHubAccount
 from app.models.user import User
+from app.repositories.github_account_repository import GitHubAccountRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.github import GitHubUser
 from app.services.github_oauth_service import GitHubOAuthToken
 
@@ -25,7 +28,7 @@ async def test_github_login_sets_http_only_browser_binding(
         patch(
             "app.api.v1.auth.build_github_authorization_url",
             return_value="https://github.com/login/oauth/authorize",
-        ),
+        ) as build_url,
         patch("app.api.v1.auth.OAuthStateService") as mock_state,
     ):
         mock_state.STATE_TTL_SECONDS = 600
@@ -37,9 +40,10 @@ async def test_github_login_sets_http_only_browser_binding(
 
     assert response.status_code == 302
     cookie = response.headers["set-cookie"]
-    assert "devpilot_oauth_browser=" in cookie
+    assert "devpilot_oauth_browser_v2=" in cookie
     assert "HttpOnly" in cookie
     assert "SameSite=lax" in cookie
+    assert "repo" in build_url.call_args.kwargs["scopes"].split(",")
     mock_state.return_value.store_state.assert_awaited_once()
     assert mock_state.return_value.store_state.await_args.args[0] == (
         "generated-state"
@@ -89,7 +93,7 @@ async def test_github_callback_invalid_state(
             return_value=None
         )
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )
@@ -116,7 +120,7 @@ async def test_github_authorization_denied(
             return_value={"purpose": "identity"}
         )
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )
@@ -179,7 +183,7 @@ async def test_github_callback_success(
             AsyncMock(
                 return_value=GitHubOAuthToken(
                     access_token="github-token",
-                    granted_scopes=["read:user", "user:email"],
+                    granted_scopes=["read:user", "repo", "user:email"],
                 )
             )
         )
@@ -212,7 +216,7 @@ async def test_github_callback_success(
         )
 
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )
@@ -231,6 +235,90 @@ async def test_github_callback_success(
         "http://localhost:5173/auth/github/callback"
         "?code=test-handoff-code"
     )
+    mock_account.return_value.synchronize.assert_awaited_once_with(
+        github_user=mock_github.return_value.get_github_user.return_value,
+        access_token="github-token",
+        email="test@example.com",
+        granted_scopes=["read:user", "repo", "user:email"],
+    )
+
+
+@pytest.mark.asyncio
+async def test_github_callback_persists_a_new_user_and_linked_account(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """A completed OAuth callback must persist both account-owned records."""
+
+    suffix = uuid4().hex
+    github_id = uuid4().int % 2_000_000_000
+    email = f"oauth-{suffix}@example.test"
+    username = f"oauth_{suffix[:12]}"
+    github_user = GitHubUser(
+        id=github_id,
+        login=username,
+        avatar_url="https://avatars.example.test/user.png",
+        html_url=f"https://github.com/{username}",
+    )
+    monkeypatch.setattr(
+        settings,
+        "GITHUB_TOKEN_ENCRYPTION_KEYS",
+        "test-v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    )
+    monkeypatch.setattr(settings, "GITHUB_TOKEN_ACTIVE_KEY_ID", "test-v1")
+
+    with (
+        patch("app.api.v1.auth.OAuthStateService") as mock_state,
+        patch("app.api.v1.auth.GitHubOAuthService") as mock_github,
+        patch("app.api.v1.auth.OAuthHandoffService") as mock_handoff,
+    ):
+        mock_state.return_value.consume_state = AsyncMock(
+            return_value={"purpose": "identity"}
+        )
+        mock_github.return_value.exchange_code_for_token = AsyncMock(
+            return_value=GitHubOAuthToken(
+                access_token="synthetic-oauth-token",
+                granted_scopes=["read:user", "user:email", "repo"],
+            )
+        )
+        mock_github.return_value.get_github_user = AsyncMock(
+            return_value=github_user
+        )
+        mock_github.return_value.get_primary_github_email = AsyncMock(
+            return_value=email
+        )
+        mock_handoff.return_value.create_handoff = AsyncMock(
+            return_value="persisted-account-handoff"
+        )
+        client.cookies.set(
+            "devpilot_oauth_browser_v2",
+            "browser-binding",
+            path="/api/v1/auth",
+        )
+
+        response = await client.get(
+            "/api/v1/auth/github/callback",
+            params={"code": "new-user-code", "state": "new-user-state"},
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 302
+    assert response.headers["location"].endswith(
+        "?code=persisted-account-handoff"
+    )
+
+    async with AsyncSessionLocal() as db:
+        user = await UserRepository.get_by_email(db, email)
+        account = await GitHubAccountRepository(db).get_by_github_id(github_id)
+        assert user is not None
+        assert account is not None
+        assert account.user_id == user.id
+        assert account.github_username == username
+        assert account.access_token is None
+        assert account.access_token_ciphertext
+        assert account.access_token_key_id == "test-v1"
+        await db.delete(user)
+        await db.commit()
 
 
 @pytest.mark.asyncio
@@ -277,6 +365,10 @@ async def test_private_authorization_requires_explicit_authenticated_action(
     assert response.json()["authorization_url"] == (
         "https://github.test/authorize-private"
     )
+    cookie = response.headers["set-cookie"]
+    assert "devpilot_oauth_browser_v2=" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=lax" in cookie
     state_service.return_value.store_state.assert_awaited_once()
     _, stored_binding = state_service.return_value.store_state.await_args.args
     assert stored_binding
@@ -331,7 +423,7 @@ async def test_private_callback_rejects_missing_granted_repo_scope(
             return_value=account
         )
         client.cookies.set(
-            "devpilot_oauth_browser",
+            "devpilot_oauth_browser_v2",
             "browser-binding",
             path="/api/v1/auth",
         )

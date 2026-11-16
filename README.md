@@ -223,10 +223,13 @@ For OAuth-backed use, configure:
   `GITHUB_TOKEN_ENCRYPTION_KEYS` and its ID in
   `GITHUB_TOKEN_ACTIVE_KEY_ID`.
 
-The standard scope is `read:user,user:email`. Private repository access is a
-separate, explicit authorization path using `GITHUB_PRIVATE_OAUTH_SCOPES`; do not
-silently broaden the standard scope. See the comments in
-[`backend/.env.example`](backend/.env.example).
+The login screen explicitly discloses and requests
+`GITHUB_PRIVATE_OAUTH_SCOPES` (`read:user,user:email,repo`) so a newly connected
+account can discover both public and private repositories. GitHub's classic
+`repo` scope is broad; DevPilot still enforces repository permissions and keeps
+publication behind separate human approval plus the explicit `PUBLISH`
+confirmation. The authenticated repository-access screen retains the same
+authorization action as a recovery path for older identity-only connections.
 
 ### 2. Start PostgreSQL and Redis
 

@@ -6,7 +6,6 @@ import { getDashboard, type DashboardData } from "../../application/api/applicat
 import { formatTimeAgo } from "../../issues/utils/formatTime";
 import { PremiumMetricCard } from "../../application/components/PremiumMetricCard";
 import { RepositoryCard } from "../components/RepositoryCard";
-import activityEmptyIllustration from "../../../assets/dashboard-activity-empty.svg";
 import workflowEmptyIllustration from "../../../assets/dashboard-workflow-empty.svg";
 import "../styles/dashboard.css";
 
@@ -44,10 +43,7 @@ export default function DashboardPage() {
   );
   const openRun = (run: { repository_id: string; issue_number: number; id: string }) =>
     navigate(`/issues/${run.repository_id}/${run.issue_number}/workflow?runId=${encodeURIComponent(run.id)}`);
-  const isWorkspaceEmpty = Boolean(data
-    && data.repository_count === 0
-    && data.open_issue_count === 0
-    && data.workflow_count === 0);
+  const hasNoWorkflowHistory = Boolean(data && data.workflow_count === 0);
 
   return (
     <div className="dashboard-page">
@@ -74,21 +70,19 @@ export default function DashboardPage() {
         <button type="button" aria-label="View completed workflows" onClick={() => navigate("/reports")}><PremiumMetricCard icon={CircleCheck} label="Completed workflows" value={count(data?.workflow_status_counts.completed)} helper="Completed saved runs" tone="amber" /></button>
       </section>
 
-      {isWorkspaceEmpty ? <section className="dashboard-zero-grid" aria-label="Get started with DevPilot">
-        <article className="dashboard-zero-card">
-          <div className="dashboard-zero-card__heading"><span><FileSearch size={19} /></span><div><h2>Recent Activity</h2><p>Your latest engineering activity will appear here.</p></div></div>
-          <img src={activityEmptyIllustration} alt="" />
-          <h3>No engineering activity yet</h3>
-          <p>Connect a repository and analyze your first issue to begin a saved engineering workflow.</p>
-          <div className="dashboard-zero-card__actions"><button onClick={() => navigate("/repositories")}><FolderOpen size={16} />Connect repository</button><button className="is-secondary" onClick={() => navigate("/issues")}><Sparkles size={16} />Analyze first issue</button></div>
-        </article>
-        <article className="dashboard-zero-card">
-          <div className="dashboard-zero-card__heading"><span><GitBranch size={19} /></span><div><h2>Workflow Overview</h2><p>Track approved plans from analysis through publication.</p></div></div>
+      {hasNoWorkflowHistory ? <section className="dashboard-first-workflow" aria-labelledby="dashboard-first-workflow-title">
+        <div className="dashboard-first-workflow__visual" aria-hidden="true">
           <img src={workflowEmptyIllustration} alt="" />
-          <h3>No workflows yet</h3>
-          <p>Approved engineering plans become human-controlled workflow runs with saved stages and results.</p>
-          <div className="dashboard-zero-card__actions"><button onClick={() => navigate("/issues")}><Sparkles size={16} />Analyze first issue</button><button className="is-secondary" onClick={() => navigate("/repositories")}><FolderOpen size={16} />Connect repository</button></div>
-        </article>
+        </div>
+        <div className="dashboard-first-workflow__copy">
+          <span><Sparkles size={14} aria-hidden="true" /> AI engineering workspace</span>
+          <h2 id="dashboard-first-workflow-title">No AI workflows yet</h2>
+          <p>Analyze a synchronized GitHub issue, approve its engineering plan, and run your first human-controlled workflow. Saved repository, issue, and workflow activity will appear here afterward.</p>
+          <div className="dashboard-first-workflow__actions">
+            <button type="button" onClick={() => navigate("/issues")}><Sparkles size={16} aria-hidden="true" /> Analyze an issue</button>
+            <button type="button" className="is-secondary" onClick={() => navigate("/repositories")}><FolderOpen size={16} aria-hidden="true" /> Browse repositories</button>
+          </div>
+        </div>
       </section> : <div className="dashboard-content-grid">
         <div className="dashboard-column">
           <section className="dashboard-panel dashboard-panel--repositories" aria-labelledby="dashboard-repositories">

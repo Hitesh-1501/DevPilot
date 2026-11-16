@@ -1,4 +1,5 @@
 import { authenticatedClient } from "../../auth/api/authenticatedClient";
+import { getApiErrorCode } from "../../../api/errorMessage";
 
 export interface GitHubRepositoryPermissions {
   admin?: boolean;
@@ -229,12 +230,20 @@ export const getRepositoryPermissions = async (
 
 export const getRepositoryConfiguration = async (
   repositoryId: string,
-): Promise<GitHubConfigurationResponse> => {
-  const { data } =
-    await authenticatedClient.get<GitHubConfigurationResponse>(
-      `/github/repositories/${repositoryId}/configuration`,
-    );
-  return data;
+): Promise<GitHubConfigurationResponse | null> => {
+  try {
+    const { data } =
+      await authenticatedClient.get<GitHubConfigurationResponse>(
+        `/github/repositories/${repositoryId}/configuration`,
+      );
+    return data;
+  } catch (error) {
+    // A repository selected during first-time onboarding has no saved
+    // configuration yet. Preserve every other error (ownership, session,
+    // connectivity, and backend failures) for the page to report.
+    if (getApiErrorCode(error) === "CONFIGURATION_NOT_FOUND") return null;
+    throw error;
+  }
 };
 
 export const validateRepositoryConfiguration = async (

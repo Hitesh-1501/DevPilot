@@ -72,11 +72,11 @@ export default function ProjectConfigurationPage() {
       ]);
       setBranches(branchItems);
       setConfiguration({
-        defaultBranch: savedConfiguration.configured_branch ?? selectedRepository.default_branch ?? branchItems[0]?.name ?? "",
-        aiAnalysis: savedConfiguration.ai_analysis_enabled,
-        automaticIssueAnalysis: savedConfiguration.automatic_issue_analysis_enabled,
-        draftPullRequests: savedConfiguration.draft_pull_requests_enabled,
-        workflowNotifications: savedConfiguration.workflow_notifications_enabled,
+        defaultBranch: savedConfiguration?.configured_branch ?? selectedRepository.default_branch ?? branchItems[0]?.name ?? "",
+        aiAnalysis: savedConfiguration?.ai_analysis_enabled ?? false,
+        automaticIssueAnalysis: savedConfiguration?.automatic_issue_analysis_enabled ?? false,
+        draftPullRequests: savedConfiguration?.draft_pull_requests_enabled ?? false,
+        workflowNotifications: savedConfiguration?.workflow_notifications_enabled ?? true,
       });
     } catch (requestError) {
       setBranches([]);
