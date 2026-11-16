@@ -275,7 +275,7 @@ PostgreSQL or Redis readiness.
 Frontend checks run from `frontend/`:
 
 ```powershell
-node --test
+npm.cmd test
 npm.cmd run build
 npm.cmd run lint
 ```
@@ -299,9 +299,58 @@ $env:PYTHONPATH = "$PWD;$PWD/backend"
 backend/.venv/Scripts/python.exe -m pytest backend/app/tests -m "not live_github and not docker_runner" -q
 ```
 
+At the current baseline this backend command collects **809 tests**: 766 pass,
+24 are skipped by their explicit conditions, and 19 Docker/live-provider tests
+are deselected by the marker expression. A plain `pytest` from the repository
+root is not the authoritative command: it also discovers the small legacy
+`tests/` tree and can therefore report a different total.
+
+To run the guarded backend suite, the legacy repository contract checks, and all
+frontend checks with one command:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify-all.ps1
+```
+
+If VS Code underlines `pydantic` or `pydantic_settings` in `config.py`, select
+`backend/.venv/Scripts/python.exe` as the Python interpreter. If that environment
+is incomplete, rebuild it rather than installing packages into an unrelated
+global interpreter:
+
+```powershell
+python -m venv --clear backend/.venv
+backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+backend/.venv/Scripts/python.exe -m pip check
+```
+
 The `live_github` and `docker_runner` markers are opt-in. Do not run generated
 code on the host, use live provider calls in normal regression tests, or enable
 remote GitHub writes merely to obtain a green test result.
+
+### Teammate checkout shows an old UI
+
+First prove that VS Code and the running Vite process use the same current
+`develop` checkout:
+
+```powershell
+git fetch origin
+git switch develop
+git pull --ff-only origin develop
+git status --short
+git rev-parse HEAD
+git rev-parse origin/develop
+
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev -- --force
+```
+
+The two revisions must match and `git status --short` should be empty before
+comparing screens. Stop any older Vite process, use the URL printed by the new
+process, and perform one browser hard refresh. DevPilot does not register a
+service worker, so an old interface after these checks normally means the wrong
+branch/worktree or an older still-running Vite/preview process—not a hidden UI
+cache committed by this repository.
 
 ## Current UI Screenshots
 

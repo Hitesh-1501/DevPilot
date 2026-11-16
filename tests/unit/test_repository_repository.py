@@ -28,6 +28,7 @@ async def test_get_by_id():
 
 @pytest.mark.asyncio
 async def test_get_by_github_id():
+    github_account_id = uuid.uuid4()
     github_id = 123456789
 
     db = AsyncMock()
@@ -39,7 +40,10 @@ async def test_get_by_github_id():
 
     repository_repository = RepositoryRepository(db)
 
-    found = await repository_repository.get_by_github_id(github_id)
+    found = await repository_repository.get_by_github_id(
+        github_account_id,
+        github_id,
+    )
 
     assert found is repository
     db.execute.assert_awaited_once()
@@ -47,6 +51,7 @@ async def test_get_by_github_id():
 
 @pytest.mark.asyncio
 async def test_get_by_full_name():
+    github_account_id = uuid.uuid4()
     full_name = "dwarkadhish/devpilot"
 
     db = AsyncMock()
@@ -58,7 +63,10 @@ async def test_get_by_full_name():
 
     repository_repository = RepositoryRepository(db)
 
-    found = await repository_repository.get_by_full_name(full_name)
+    found = await repository_repository.get_by_full_name(
+        github_account_id,
+        full_name,
+    )
 
     assert found is repository
     db.execute.assert_awaited_once()
