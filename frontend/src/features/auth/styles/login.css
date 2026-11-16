@@ -37,6 +37,8 @@
 .devpilot-login__spinner { animation: devpilot-login-spin .85s linear infinite; }
 @keyframes devpilot-login-spin { to { transform: rotate(360deg); } }
 .devpilot-login__redirect-note { margin: 9px 0 0; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
+.devpilot-login__scope-disclosure { margin: 12px 0 0; padding: 11px 13px; border: 1px solid rgba(139,148,158,.24); border-radius: 9px; background: rgba(13,17,23,.48); color: var(--text-muted); font-size: var(--text-xs); line-height: 1.55; }
+.devpilot-login__scope-disclosure code { color: #c4b5fd; font: inherit; font-weight: 700; }
 
 .devpilot-login__assurances { display: grid; margin-top: 24px; }
 .devpilot-login__assurance { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--border); }

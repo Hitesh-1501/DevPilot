@@ -7,18 +7,39 @@ const source = (relativePath) => readFile(new URL(relativePath, import.meta.url)
 
 test("login redirect is immediate and duplicate-safe without an artificial timer", async () => {
   const login = await source("../auth/pages/LoginPage.tsx");
+  const authenticatedClient = await source("../auth/api/authenticatedClient.ts");
   assert.match(login, /if \(isConnecting \|\| !online\) return/);
   assert.match(login, /window\.location\.assign\(getGitHubLoginUrl\(\)\)/);
   assert.doesNotMatch(login, /setTimeout/);
   assert.match(login, /disabled=\{isConnecting \|\| !online\}/);
+  assert.match(login, /Public and private repository discovery/);
+  assert.match(login, /Continue with GitHub · public \+ private/);
+  assert.match(login, /repo<\/code> scope/);
+  assert.match(login, /explicit <code>PUBLISH<\/code> confirmation/);
+  assert.match(authenticatedClient, /withCredentials:\s*true/);
 });
 
 test("configuration save shows honest indeterminate progress", async () => {
   const page = await source("./pages/ProjectConfigurationPage.tsx");
+  const githubApi = await source("./api/githubApi.ts");
   const overlay = await source("./components/SaveProgressOverlay.tsx");
   assert.doesNotMatch(page, /Math\.random|setInterval|saveProgress/);
   assert.doesNotMatch(overlay, /aria-valuenow|percent/);
   assert.match(overlay, /Configuration save in progress/);
+  assert.match(githubApi, /getApiErrorCode\(error\) === "CONFIGURATION_NOT_FOUND"/);
+  assert.match(githubApi, /return null/);
+  assert.match(page, /savedConfiguration\?\.configured_branch/);
+  assert.match(page, /selectedRepository\.default_branch \?\? branchItems\[0\]\?\.name/);
+});
+
+test("connected account labels do not expose repository visibility as connection status", async () => {
+  const configuration = await source("./pages/ConfigurationPage.tsx");
+  const repositoryAccess = await source("./pages/RepositoryAccessPage.tsx");
+  const progress = await source("./utils/onboardingProgress.ts");
+  assert.match(configuration, /Connected with GitHub/);
+  assert.match(repositoryAccess, /privateAccessAuthorized \? "Connected with GitHub"/);
+  assert.match(progress, /label: "Connected with GitHub"/);
+  assert.doesNotMatch(repositoryAccess, /Private repository access granted/);
 });
 
 test("repository and permission failures expose explicit safe retries", async () => {
