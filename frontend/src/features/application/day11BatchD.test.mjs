@@ -23,6 +23,11 @@ test("dashboard uses a layout skeleton only before real data and preserves stale
   assert.match(dashboard, /Previously loaded dashboard data remains visible/);
   assert.doesNotMatch(dashboard, /catch \(reason\)[\s\S]{0,120}setData\(null\)/);
   assert.match(dashboard, /aria-busy=\{loading\}/);
+  assert.match(dashboard, /data\.workflow_count === 0/);
+  assert.match(dashboard, /className="dashboard-first-workflow"/);
+  assert.match(dashboard, /No AI workflows yet/);
+  assert.match(dashboard, /hasNoWorkflowHistory \? <section/);
+  assert.match(dashboardCss, /\.dashboard-first-workflow/);
 });
 
 test("repository loading and filtering distinguish initial, stale, and filtered-empty states", () => {

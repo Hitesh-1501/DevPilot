@@ -75,7 +75,7 @@ export default function ReadyPage() {
 
         <div className="ready-items">
           {[
-            "GitHub Connected",
+            "Connected with GitHub",
             "Repository Selected",
             "Permissions Granted",
             "Configuration Saved",
