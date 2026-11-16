@@ -9,7 +9,7 @@ export interface OnboardingProgressEvidence {
 }
 
 export const ONBOARDING_STEPS = [
-  { number: 1, label: "GitHub Connected" },
+  { number: 1, label: "Connected with GitHub" },
   { number: 2, label: "Repository Access" },
   { number: 3, label: "Permissions" },
   { number: 4, label: "Configuration" },

@@ -24,7 +24,7 @@ export default function ConfigurationPage() {
   return (
     <OnboardingFrame currentStep={1} className="github-connected" currentStatus={profileStatus === "error" ? "failed" : "active"}>
       <header className="onboarding-page-header" id="github-connected-title-wrap">
-        <h1 id="github-connected-title">GitHub Connected</h1>
+        <h1 id="github-connected-title">Connected with GitHub</h1>
         <p>Your GitHub account is successfully connected to DevPilot.</p>
       </header>
 
@@ -64,7 +64,7 @@ export default function ConfigurationPage() {
                 {profile ? `@${profile.username}` : "GitHub account"}
               </p>
             </div>
-            <span className="devpilot-config__connected"><CircleCheck size={15} /> Connected</span>
+            <span className="devpilot-config__connected"><CircleCheck size={15} /> Connected with GitHub</span>
           </div>
           {profile?.email && <p className="devpilot-config__status">{profile.email}</p>}
           </>
