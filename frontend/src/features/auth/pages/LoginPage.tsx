@@ -58,7 +58,7 @@ export default function LoginPage() {
 
             <button type="button" className={`devpilot-login__github-button${isConnecting ? " is-connecting" : ""}`} onClick={handleGitHubLogin} disabled={isConnecting || !online} aria-busy={isConnecting}>
               {isConnecting ? <Loader2 className="devpilot-login__spinner" size={23} aria-hidden="true" /> : <FaGithub size={24} aria-hidden="true" />}
-              <span>{isConnecting ? "Connecting to GitHub…" : "Continue with GitHub · public + private"}</span>
+              <span>{isConnecting ? "Connecting to GitHub…" : "Continue With Github"}</span>
               {!isConnecting && <ArrowRight size={19} aria-hidden="true" />}
             </button>
             <p className="devpilot-login__scope-disclosure">

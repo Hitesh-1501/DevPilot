@@ -13,7 +13,8 @@ test("login redirect is immediate and duplicate-safe without an artificial timer
   assert.doesNotMatch(login, /setTimeout/);
   assert.match(login, /disabled=\{isConnecting \|\| !online\}/);
   assert.match(login, /Public and private repository discovery/);
-  assert.match(login, /Continue with GitHub · public \+ private/);
+  assert.match(login, /Continue With Github/);
+  assert.doesNotMatch(login, /Continue with GitHub · public \+ private/);
   assert.match(login, /repo<\/code> scope/);
   assert.match(login, /explicit <code>PUBLISH<\/code> confirmation/);
   assert.match(authenticatedClient, /withCredentials:\s*true/);
